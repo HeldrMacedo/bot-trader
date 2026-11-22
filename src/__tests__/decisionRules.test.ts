@@ -12,7 +12,9 @@ const answers = (o: Partial<{ approve: number; probs: number[]; mode: string; fi
   approve_entry: { noul: o.approve ?? 0.9 },
   market_risk: {
     score: 1,
-    probabilities: o.probs ?? [0.5, 0.3, 0.1, 0.05, 0.05],
+    probabilities: Object.fromEntries(
+      (o.probs ?? [0.5, 0.3, 0.1, 0.05, 0.05]).map((p, i) => [String(i), p]),
+    ),
     confidence: 0.9,
   },
   recommended_mode: {
@@ -49,6 +51,20 @@ describe('decidePreTrade', () => {
     expect(d1.reason).toContain('low_approval');
     const d2 = decidePreTrade({ ...a, approve_entry: { noul: NaN } }, cfg());
     expect(d2.action).toBe('veto');
+  });
+
+  it('chaves ausentes em probabilities contam 0; array ou não-objeto veta', () => {
+    const a = answers();
+    const sparse = { ...a, market_risk: { ...a.market_risk, probabilities: { '0': 0.6, '2': 0.1 } } };
+    expect(decidePreTrade(sparse, cfg()).riskAboveMax).toBeCloseTo(0.1);
+    for (const bad of [[0.1, 0.2, 0.3, 0.2, 0.2], 'x', null]) {
+      const d = decidePreTrade(
+        { ...a, market_risk: { ...a.market_risk, probabilities: bad as never } },
+        cfg(),
+      );
+      expect(d.action).toBe('veto');
+      expect(d.reason).toContain('high_risk');
+    }
   });
 
   it('fail-closed: probabilities ausentes/NaN veta por high_risk', () => {

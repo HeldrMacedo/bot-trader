@@ -1,15 +1,18 @@
 // Regras de decisão pré-trade (puro: só tipos do módulo shared).
 import type { BearBot2AiConfig } from './aiConfig.schema';
 
-export interface JevNoulAnswer { noul: number }
+export interface JevNoulAnswer { type?: 'noul'; noul: number }
 export interface JevScoreAnswer {
+  type?: 'score';
+  /** nível esperado (fracionário) */
   score: number;
-  /** índice i = nível de risco i+1 (1 Muito Baixo … 5 Sem filtro) */
-  probabilities: number[];
-  legend?: unknown;
+  /** chave = nível "0".."4" (string); nível i = escala de config i+1 */
+  probabilities: Record<string, number>;
+  legend?: Record<string, string>;
   confidence: number;
 }
 export interface JevChoiceAnswer {
+  type?: 'choice';
   choice: string;
   probabilities: Record<string, number>;
   confidence: number;
@@ -33,6 +36,7 @@ export interface PreTradeDecision {
   reason?: string;
 }
 
+const MAX_RISK_LEVEL_INDEX = 4;
 const EPSILON = 1e-9;
 const RISK_VETO_THRESHOLD = 0.5;
 const ANY_MODE_FITS_MIN = 0.3;
@@ -48,12 +52,17 @@ export function decidePreTrade(
 ): PreTradeDecision {
   const approveEntry = answers.approve_entry.noul;
   const probs = answers.market_risk?.probabilities;
-  const riskAboveMax = !Array.isArray(probs) || probs.some((p) => !Number.isFinite(p))
-    ? NaN
-    : probs.reduce(
-    (sum, p, i) => (i >= config.maxRiskScore ? sum + p : sum), // nível i+1 > max
-    0,
-  );
+  const validProbs =
+    probs !== null && typeof probs === 'object' && !Array.isArray(probs) &&
+    Object.values(probs).every((p) => Number.isFinite(p));
+  let riskAboveMax = NaN; // fail-closed se ausente/inválido
+  if (validProbs) {
+    riskAboveMax = 0;
+    // nível i = nível de config i+1 > max  <=>  i >= maxRiskScore
+    for (let i = config.maxRiskScore; i <= MAX_RISK_LEVEL_INDEX; i++) {
+      riskAboveMax += (probs as Record<string, number>)[String(i)] ?? 0;
+    }
+  }
 
   const failures: string[] = [];
   // fail-closed: valor ausente/NaN também veta
