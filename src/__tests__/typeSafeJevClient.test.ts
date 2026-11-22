@@ -3,10 +3,10 @@ import { TypeSafeJevClient } from '@/server/ai/jev/TypeSafeJevClient';
 import {
   JevTimeoutError, JevRateLimitedError, JevBadRequestError, JevUpstreamError, JevResponseFormatError,
 } from '@/server/ai/jev/JevClient';
-import { JEV_QUESTIONS_V1 } from '@/app/services/ai/shared/jevQuestions';
+import { JEV_QUESTIONS_V1, type JevQuestion } from '@/app/services/ai/shared/jevQuestions';
 
 const KEY = 'sk-secret-12345';
-const questions = JEV_QUESTIONS_V1 as any;
+const questions: Record<string, JevQuestion> = { ...JEV_QUESTIONS_V1 };
 const goodAnswers = {
   approve_entry: { type: 'noul', noul: 0.9 },
   market_risk: {
@@ -49,6 +49,25 @@ describe('TypeSafeJevClient', () => {
     const r = await new TypeSafeJevClient().infer(req());
     expect(r.model).toBe('jev-1.14.0');
     expect(r.usage).toBeUndefined();
+  });
+
+  it('rejeita jev-LATEST e com espaços antes de chamar fetch', async () => {
+    for (const model of ['JEV-LATEST', '  jev-latest', 'Jev-Preview']) {
+      await expect(new TypeSafeJevClient().infer(req({ model }))).rejects.toBeInstanceOf(JevBadRequestError);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('2ª tentativa usa o orçamento restante: timeout total ~timeoutMs', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValueOnce(status(429)).mockImplementationOnce((_u: string, init: any) =>
+      new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('a'), { name: 'AbortError' })))));
+    const p = new TypeSafeJevClient().infer(req({ retries: 1, timeoutMs: 800 }));
+    const assertion = expect(p).rejects.toBeInstanceOf(JevTimeoutError);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2);
+    await assertion;
   });
 
   it('rejeita jev-latest/jev-preview sem chamar fetch', async () => {
@@ -139,6 +158,12 @@ describe('TypeSafeJevClient', () => {
       ['noul fora de 0..1', { answers: { ...goodAnswers, approve_entry: { noul: 1.5 } } }],
       ['noul não numérico', { answers: { ...goodAnswers, approve_entry: { noul: 'sim' } } }],
       ['score sem probabilities', { answers: { ...goodAnswers, market_risk: { score: 1, confidence: 0.5 } } }],
+      ['score probabilities vazio', { answers: { ...goodAnswers, market_risk: { ...goodAnswers.market_risk, probabilities: {} } } }],
+      ['score com nível faltando', { answers: { ...goodAnswers, market_risk: { ...goodAnswers.market_risk, probabilities: { '0': 1, '1': 0, '2': 0, '3': 0 } } } }],
+      ['choice probabilities vazio', { answers: { ...goodAnswers, recommended_mode: { ...goodAnswers.recommended_mode, probabilities: {} } } }],
+      ['choice com rótulo faltando', { answers: { ...goodAnswers, recommended_mode: { ...goodAnswers.recommended_mode, probabilities: { single: 1, combo: 0 } } } }],
+      ['choice fora dos criteria', { answers: { ...goodAnswers, recommended_mode: { ...goodAnswers.recommended_mode, choice: 'xyz' } } }],
+      ['type diferente da pergunta', { answers: { ...goodAnswers, approve_entry: { type: 'choice', noul: 0.9 } } }],
       ['score com probabilities array', { answers: { ...goodAnswers, market_risk: { ...goodAnswers.market_risk, probabilities: [0.5, 0.5] } } }],
       ['choice com probabilities array', { answers: { ...goodAnswers, recommended_mode: { choice: 'single', probabilities: [1], confidence: 1 } } }],
       ['choice sem confidence', { answers: { ...goodAnswers, recommended_mode: { choice: 'single', probabilities: { single: 1 } } } }],

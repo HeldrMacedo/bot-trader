@@ -8,23 +8,33 @@ import {
 
 export const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
 export const RETRY_BACKOFF_MS = 200;
-const FORBIDDEN_MODEL = /^jev-(latest|preview)/;
+const FORBIDDEN_MODEL = /^\s*jev-(latest|preview)/i;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Objeto com exatamente cobertura de `keys` (todas presentes, números finitos). */
+function coversKeys(probs: unknown, keys: string[]): boolean {
+  return isObj(probs) && keys.every((k) => isNum(probs[k]));
+}
+
+// Validação contra a pergunta pedida: um subconjunto de níveis/rótulos (ou {}) seria lido como
+// probabilidade 0 pelas regras de decisão e deixaria passar uma resposta malformada (fail-open).
 function validAnswer(q: JevQuestion, a: unknown): boolean {
   if (!isObj(a)) return false;
+  if (a.type !== undefined && a.type !== q.type) return false;
   switch (q.type) {
     case 'noul':
       return isNum(a.noul) && a.noul >= 0 && a.noul <= 1;
     case 'score':
-      // probabilities: objeto { "0": p, "1": p, ... } (não array); score fracionário.
-      return isNum(a.score) && isObj(a.probabilities) && Object.values(a.probabilities).every(isNum)
+      // probabilities: objeto { "0": p, ..., "n-1": p } cobrindo todos os níveis; score fracionário.
+      return isNum(a.score) && coversKeys(a.probabilities, q.criteria.map((_, i) => String(i)))
         && isNum(a.confidence) && (a.legend === undefined || isObj(a.legend));
-    case 'choice':
-      return typeof a.choice === 'string' && isObj(a.probabilities)
-        && Object.values(a.probabilities).every(isNum) && isNum(a.confidence);
+    case 'choice': {
+      const labels = Object.keys(q.criteria);
+      return typeof a.choice === 'string' && labels.includes(a.choice)
+        && coversKeys(a.probabilities, labels) && isNum(a.confidence);
+    }
     default:
       return false;
   }
