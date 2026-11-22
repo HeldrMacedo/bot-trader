@@ -22,6 +22,12 @@ model User {
   operations  Operation[]
   userModules UserModule[]
   sharedRules SharedRule[]
+  aiSettings      UserAiSettings?
+  aiCredentials   UserAiCredential[]
+  creditBalance   UserCreditBalance?
+  creditLedger    CreditLedger[]
+  aiSessions      AiSession[]
+  aiDecisionLogs  AiDecisionLog[]
   passwordToken   String?
   tokenSentAt     DateTime?
   createdAt DateTime @default(now())
@@ -94,4 +100,100 @@ model UserModule {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, moduleId])
+}
+
+model UserAiSettings {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @unique
+  config    Json     // BearBot2AiConfig validado por zod (sem segredos)
+  version   Int      @default(1) // versão do schema do config
+  activeUnlockedAt DateTime?     // liberação do modo Ativo
+  activeUnlockedBy String?       // 'auto' | 'admin:<id>'
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model UserAiCredential {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  provider   String   @db.VarChar(20) // 'typesafe' | 'gemini' | ...
+  ciphertext String   @db.Text        // base64
+  iv         String   @db.VarChar(32)
+  authTag    String   @db.VarChar(32)
+  keyVersion Int      @default(1)
+  last4      String   @db.VarChar(4)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id])
+  @@unique([userId, provider])
+}
+
+model UserCreditBalance {
+  userId      Int      @id
+  balanceMilli BigInt  @default(0)   // milicréditos; pode ficar negativo após estorno
+  blocked     Boolean  @default(false)
+  auditFlag   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model CreditLedger {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  deltaMilli  BigInt              // + recarga/crédito manual, - consumo/estorno
+  kind        String   @db.VarChar(20) // 'grant' | 'purchase' | 'usage' | 'refund' | 'adjust'
+  reference   String?  @db.VarChar(64) // sessionId, orderNsu, adminId
+  feature     String?  @db.VarChar(32) // 'jev_pre_trade', 'llm_report', ...
+  balanceAfterMilli BigInt
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+}
+
+model AiPricing {
+  feature    String   @id @db.VarChar(32)
+  priceMilli Int      // custo por chamada em milicréditos
+  updatedAt  DateTime @updatedAt
+}
+
+model AiSession {
+  id            String   @id @db.VarChar(36) // UUID
+  userId        Int
+  mode          String   @db.VarChar(10)
+  accessSource  String   @db.VarChar(20)
+  jevModel      String   @db.VarChar(20)
+  isPaper       Boolean
+  jevCalls      Int      @default(0)
+  llmCalls      Int      @default(0)
+  spentMilli    BigInt   @default(0)
+  startedAt     DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  endedAt       DateTime?
+  endReason     String?  @db.VarChar(20)
+  user          User     @relation(fields: [userId], references: [id])
+  @@index([userId, startedAt])
+}
+
+model AiDecisionLog {
+  id               Int      @id @default(autoincrement())
+  userId           Int
+  sessionId        String   @db.VarChar(36)
+  kind             String   @db.VarChar(20) // 'pre_trade' | 'market_scan' | 'post_loss' | 'digit_assist'
+  mode             String   @db.VarChar(10) // shadow | active
+  questionsVersion String   @db.VarChar(10)
+  model            String   @db.VarChar(20)
+  stateSummary     Json     // state rotulado enviado
+  answers          Json
+  action           String   @db.VarChar(20) // 'approve' | 'veto' | 'stale' | 'fallback' | ...
+  latencyMs        Int
+  contractId       String?  @db.VarChar(32) // quando houve operação real
+  realOutcome      String?  @db.VarChar(10) // 'won' | 'lost'
+  hypotheticalOutcome String? @db.VarChar(10) // para vetos/stale
+  stake            Float?
+  payout           Float?
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id])
+  @@index([userId, createdAt])
+  @@index([sessionId])
 }
