@@ -365,3 +365,18 @@ export function isWinCheck(r: number, mode: string, digit: number, comboUnder = 
   }
   return false;
 }
+
+// IA híbrida: tipos derivados do schema zod (fonte única).
+export type {
+  BearBot2AiConfig,
+  AiExecutionMode,
+  AiAccessSource,
+  AiLlmProvider,
+  ZeroCreditsPolicy,
+  JevFallbackPolicy,
+  MarketRadarAction,
+  PostLossAiAction,
+  LlmReportTrigger,
+  LlmCalibrationMode,
+  JevScanIntervalSec,
+} from './ai/shared/aiConfig.schema';
