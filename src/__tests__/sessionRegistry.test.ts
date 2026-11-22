@@ -80,23 +80,48 @@ describe('sessionRegistry', () => {
     expect(await reg.get('uuid-1', 1)).not.toBeNull();
   });
 
-  it('contadores respeitam caps e persistem spentMilli BigInt', async () => {
+  it('reserve respeita caps de forma atômica (concorrência)', async () => {
     const { reg, prisma } = setup();
     await reg.start(base);
-    let e = (await reg.get('uuid-1', 1))!;
-    expect(reg.canCallJev(e)).toBe(true);
-    await reg.incrementJevCalls('uuid-1', 100);
-    await reg.incrementJevCalls('uuid-1', 50);
-    e = (await reg.get('uuid-1', 1))!;
+    const rs = await Promise.all([1, 2, 3, 4].map(() => reg.reserveJevCall('uuid-1', 1)));
+    expect(rs.filter((r) => r.ok).length).toBe(2);
+    expect(rs.find((r) => !r.ok)).toEqual({ ok: false, reason: 'session_cap' });
+    const e = (await reg.get('uuid-1', 1))!;
     expect(e.jevCalls).toBe(2);
-    expect(e.spentMilli).toBe(BigInt(150));
     expect(reg.canCallJev(e)).toBe(false);
-    expect(reg.canCallLlm(e)).toBe(true);
-    await reg.incrementLlmCalls('uuid-1');
-    e = (await reg.get('uuid-1', 1))!;
-    expect(reg.canCallLlm(e)).toBe(false);
+    expect(await reg.reserveLlmCall('uuid-1', 1)).toEqual({ ok: true });
+    expect(await reg.reserveLlmCall('uuid-1', 1)).toEqual({ ok: false, reason: 'session_cap' });
     const last = prisma.aiSession.update.mock.calls.at(-1)![0].data;
-    expect(last).toMatchObject({ llmCalls: 1, jevCalls: 2, spentMilli: BigInt(150) });
+    expect(last).toMatchObject({ llmCalls: 1, jevCalls: 2 });
+  });
+
+  it('reserve valida dono, existência e expiração', async () => {
+    const { reg, advance } = setup();
+    await reg.start(base);
+    expect(await reg.reserveJevCall('uuid-1', 2)).toEqual({ ok: false, reason: 'session_not_found' });
+    expect(await reg.reserveLlmCall('nope', 1)).toEqual({ ok: false, reason: 'session_not_found' });
+    advance(10 * 60_000);
+    expect(await reg.reserveJevCall('uuid-1', 1)).toEqual({ ok: false, reason: 'session_not_found' });
+  });
+
+  it('addSpent soma bigint e persiste; rejeita não-bigint sem mutar', async () => {
+    const { reg, prisma } = setup();
+    await reg.start(base);
+    expect(await reg.addSpent('uuid-1', BigInt(100))).toBe(true);
+    expect(await reg.addSpent('uuid-1', 1.5 as any)).toBe(false);
+    expect(await reg.addSpent('uuid-1', BigInt(-1))).toBe(false);
+    expect(await reg.addSpent('nope', BigInt(1))).toBe(false);
+    expect((await reg.get('uuid-1', 1))!.spentMilli).toBe(BigInt(100));
+    expect(prisma.aiSession.update.mock.calls.at(-1)![0].data.spentMilli).toBe(BigInt(100));
+  });
+
+  it('start devolve db_unavailable se o banco falhar, sem sessão em memória', async () => {
+    const { reg, prisma } = setup();
+    prisma.aiSession.create.mockRejectedValueOnce(new Error('db down'));
+    expect(await reg.start(base)).toEqual({ ok: false, error: 'db_unavailable' });
+    expect(await reg.get('uuid-1', 1)).toBeNull();
+    prisma.userAiSettings.findUnique.mockRejectedValueOnce(new Error('db down'));
+    expect(await reg.start({ ...base, mode: 'active' })).toEqual({ ok: false, error: 'db_unavailable' });
   });
 
   it('end encerra com motivo; get passa a null', async () => {

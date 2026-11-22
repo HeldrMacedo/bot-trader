@@ -9,6 +9,8 @@ export interface RateLimiter {
    * Se o do usuário negar, o global NÃO é consumido.
    */
   allow(args: { userId: number; source: RateSource }): boolean;
+  /** Nº de buckets de usuário em memória (diagnóstico/testes). */
+  size(): number;
 }
 
 interface Bucket { tokens: number; last: number }
@@ -26,6 +28,10 @@ export function createRateLimiter(opts: {
   const parsed = Number(env.JEV_GLOBAL_RPS);
   const globalRps = opts.globalRps ?? (Number.isFinite(parsed) && parsed > 0 ? parsed : 20);
 
+  if (!Number.isFinite(globalRps) || globalRps <= 0) throw new Error('globalRps deve ser > 0');
+  const IDLE_EVICT_MS = 60_000;
+  let lastEvict = now();
+
   const users = new Map<number, Bucket>();
   const global: Bucket = { tokens: globalRps, last: now() };
 
@@ -35,9 +41,20 @@ export function createRateLimiter(opts: {
     b.last = t;
   }
 
+  // Descarta buckets cheios e ociosos há > 60s (equivalente a um bucket novo).
+  function evictIdle(t: number) {
+    if (t - lastEvict < IDLE_EVICT_MS) return;
+    lastEvict = t;
+    for (const [id, b] of users) {
+      if (t - b.last > IDLE_EVICT_MS) users.delete(id); // 60s * 3/s >> burst: já estaria cheio
+    }
+  }
+
   return {
+    size: () => users.size,
     allow({ userId, source }) {
       const t = now();
+      evictIdle(t);
       let u = users.get(userId);
       if (!u) { u = { tokens: USER_BURST, last: t }; users.set(userId, u); }
       refill(u, USER_RATE_PER_SEC, USER_BURST, t);

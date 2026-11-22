@@ -69,4 +69,20 @@ describe('rateLimiter (IA)', () => {
     for (let u = 1; u <= 30; u++) if (rl2.allow({ userId: u, source: 'system_credits' })) ok++;
     expect(ok).toBe(20);
   });
+
+  it('rejeita globalRps inválido', () => {
+    expect(() => createRateLimiter({ now: () => 0, globalRps: 0 })).toThrow();
+    expect(() => createRateLimiter({ now: () => 0, globalRps: NaN })).toThrow();
+  });
+
+  it('evicta buckets ociosos e cheios (>60s) sem alterar o comportamento', () => {
+    const { rl, advance } = setup();
+    for (let u = 1; u <= 100; u++) rl.allow({ userId: u, source: 'own_api_key' });
+    expect(rl.size()).toBe(100);
+    advance(61_000);
+    rl.allow({ userId: 1000, source: 'own_api_key' });
+    expect(rl.size()).toBe(1);
+    for (let i = 0; i < 5; i++) expect(rl.allow({ userId: 1, source: 'own_api_key' })).toBe(true);
+    expect(rl.allow({ userId: 1, source: 'own_api_key' })).toBe(false);
+  });
 });

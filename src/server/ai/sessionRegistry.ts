@@ -26,7 +26,9 @@ export interface SessionEntry {
 
 export type StartResult =
   | { ok: true; session: SessionEntry }
-  | { ok: false; error: 'active_not_unlocked' | 'invalid_mode' };
+  | { ok: false; error: 'active_not_unlocked' | 'invalid_mode' | 'db_unavailable' };
+
+export type ReserveResult = { ok: true } | { ok: false; reason: 'session_not_found' | 'session_cap' };
 
 export interface StartArgs {
   userId: number;
@@ -42,8 +44,14 @@ export interface SessionRegistry {
   /** null se inexistente, encerrada, expirada ou de outro usuário (sem vazar existência). */
   get(sessionId: string, userId: number): Promise<SessionEntry | null>;
   heartbeat(sessionId: string, userId: number): Promise<boolean>;
-  incrementJevCalls(sessionId: string, spentMilli?: number | bigint): Promise<SessionEntry | null>;
-  incrementLlmCalls(sessionId: string, spentMilli?: number | bigint): Promise<SessionEntry | null>;
+  /**
+   * Reserva atômica: checagens e incremento em memória ocorrem de forma síncrona (antes de qualquer await),
+   * então chamadas concorrentes nunca excedem o cap. Chamada reservada que falha a montante continua contando.
+   */
+  reserveJevCall(sessionId: string, userId: number): Promise<ReserveResult>;
+  reserveLlmCall(sessionId: string, userId: number): Promise<ReserveResult>;
+  /** Soma gasto (bigint >= 0) — só após débito bem-sucedido. false se inválido/inexistente. */
+  addSpent(sessionId: string, priceMilli: bigint): Promise<boolean>;
   canCallJev(entry: SessionEntry): boolean;
   canCallLlm(entry: SessionEntry): boolean;
   end(sessionId: string, userId: number, reason: AiEndReason): Promise<boolean>;
@@ -84,25 +92,37 @@ export function createSessionRegistry(deps: {
     return e;
   }
 
-  async function increment(sessionId: string, field: 'jevCalls' | 'llmCalls', spent?: number | bigint) {
-    const e = sessions.get(sessionId);
-    if (!e) return null;
-    e[field] += 1;
-    if (spent !== undefined) e.spentMilli += BigInt(spent);
+  async function persistCounters(e: SessionEntry) {
     try {
       await prisma.aiSession.update({
         where: { id: e.id },
         data: { jevCalls: e.jevCalls, llmCalls: e.llmCalls, spentMilli: e.spentMilli },
       });
     } catch { /* best-effort */ }
-    return e;
+  }
+
+  // Sem await antes das checagens/incremento: atômico no event loop.
+  async function reserve(sessionId: string, userId: number, field: 'jevCalls' | 'llmCalls'): Promise<ReserveResult> {
+    const e = sessions.get(sessionId);
+    if (!e || e.userId !== userId) return { ok: false, reason: 'session_not_found' };
+    if (isExpired(e)) { await finish(e, 'timeout'); return { ok: false, reason: 'session_not_found' }; }
+    const cap = field === 'jevCalls' ? e.maxJevCalls : e.maxLlmCalls;
+    if (e[field] >= cap) return { ok: false, reason: 'session_cap' };
+    e[field] += 1;
+    await persistCounters(e);
+    return { ok: true };
   }
 
   return {
     async start({ userId, mode, accessSource, jevModel, isPaper, config }) {
       if (mode !== 'shadow' && mode !== 'active') return { ok: false, error: 'invalid_mode' };
       if (mode === 'active') {
-        const s = await prisma.userAiSettings.findUnique({ where: { userId } });
+        let s: any;
+        try {
+          s = await prisma.userAiSettings.findUnique({ where: { userId } });
+        } catch {
+          return { ok: false, error: 'db_unavailable' };
+        }
         if (!s?.activeUnlockedAt) return { ok: false, error: 'active_not_unlocked' };
       }
       const t = now();
@@ -111,12 +131,17 @@ export function createSessionRegistry(deps: {
         jevCalls: 0, llmCalls: 0, spentMilli: BigInt(0), startedAt: t, lastSeenAt: t,
         maxJevCalls: config.maxJevCallsPerSession, maxLlmCalls: config.maxLlmCallsPerSession,
       };
-      await prisma.aiSession.create({
-        data: {
-          id: entry.id, userId, mode, accessSource, jevModel, isPaper,
-          startedAt: new Date(t), lastSeenAt: new Date(t),
-        },
-      });
+      // Fail-closed: sem linha no banco não há sessão (cliente cai no fallback).
+      try {
+        await prisma.aiSession.create({
+          data: {
+            id: entry.id, userId, mode, accessSource, jevModel, isPaper,
+            startedAt: new Date(t), lastSeenAt: new Date(t),
+          },
+        });
+      } catch {
+        return { ok: false, error: 'db_unavailable' };
+      }
       sessions.set(entry.id, entry);
       return { ok: true, session: entry };
     },
@@ -133,8 +158,15 @@ export function createSessionRegistry(deps: {
       return true;
     },
 
-    incrementJevCalls: (id, spent) => increment(id, 'jevCalls', spent),
-    incrementLlmCalls: (id, spent) => increment(id, 'llmCalls', spent),
+    reserveJevCall: (id, userId) => reserve(id, userId, 'jevCalls'),
+    reserveLlmCall: (id, userId) => reserve(id, userId, 'llmCalls'),
+    async addSpent(sessionId, priceMilli) {
+      const e = sessions.get(sessionId);
+      if (!e || typeof priceMilli !== 'bigint' || priceMilli < BigInt(0)) return false;
+      e.spentMilli += priceMilli;
+      await persistCounters(e);
+      return true;
+    },
     canCallJev: (e) => e.jevCalls < e.maxJevCalls,
     canCallLlm: (e) => e.llmCalls < e.maxLlmCalls,
 
