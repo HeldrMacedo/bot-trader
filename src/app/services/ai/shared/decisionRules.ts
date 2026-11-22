@@ -47,14 +47,18 @@ export function decidePreTrade(
   config: RulesConfig,
 ): PreTradeDecision {
   const approveEntry = answers.approve_entry.noul;
-  const riskAboveMax = answers.market_risk.probabilities.reduce(
+  const probs = answers.market_risk?.probabilities;
+  const riskAboveMax = !Array.isArray(probs) || probs.some((p) => !Number.isFinite(p))
+    ? NaN
+    : probs.reduce(
     (sum, p, i) => (i >= config.maxRiskScore ? sum + p : sum), // nível i+1 > max
     0,
   );
 
   const failures: string[] = [];
-  if (approveEntry + EPSILON < config.minApprovalProbability) failures.push('low_approval');
-  if (!(riskAboveMax < RISK_VETO_THRESHOLD - EPSILON)) failures.push('high_risk');
+  // fail-closed: valor ausente/NaN também veta
+  if (!(approveEntry + EPSILON >= config.minApprovalProbability)) failures.push('low_approval');
+  if (!(riskAboveMax < RISK_VETO_THRESHOLD)) failures.push('high_risk');
 
   const choice = answers.recommended_mode.choice;
   const modeUsable =

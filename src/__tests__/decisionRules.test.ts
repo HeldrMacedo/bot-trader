@@ -37,6 +37,33 @@ describe('decidePreTrade', () => {
     expect(decidePreTrade(answers({ approve: 0.7 + 0.05 }), cfg()).action).toBe('approve');
   });
 
+  it('tolera ruído de ponto flutuante no limiar e veta abaixo dele', () => {
+    expect(decidePreTrade(answers({ approve: 0.75 - 1e-12 }), cfg()).action).toBe('approve');
+    expect(decidePreTrade(answers({ approve: 0.74 }), cfg()).action).toBe('veto');
+  });
+
+  it('fail-closed: noul ausente/NaN veta por low_approval', () => {
+    const a = answers();
+    const d1 = decidePreTrade({ ...a, approve_entry: { noul: undefined as unknown as number } }, cfg());
+    expect(d1.action).toBe('veto');
+    expect(d1.reason).toContain('low_approval');
+    const d2 = decidePreTrade({ ...a, approve_entry: { noul: NaN } }, cfg());
+    expect(d2.action).toBe('veto');
+  });
+
+  it('fail-closed: probabilities ausentes/NaN veta por high_risk', () => {
+    const a = answers();
+    const d1 = decidePreTrade(
+      { ...a, market_risk: { score: 1, confidence: 1 } as unknown as JevPreTradeAnswers['market_risk'] },
+      cfg(),
+    );
+    expect(d1.action).toBe('veto');
+    expect(d1.reason).toContain('high_risk');
+    const d2 = decidePreTrade(answers({ probs: [0.5, NaN, 0, 0, 0] }), cfg());
+    expect(d2.action).toBe('veto');
+    expect(d2.reason).toContain('high_risk');
+  });
+
   it('veta por aprovação baixa', () => {
     const d = decidePreTrade(answers({ approve: 0.6 }), cfg());
     expect(d.action).toBe('veto');
