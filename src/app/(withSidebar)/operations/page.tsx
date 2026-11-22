@@ -85,7 +85,12 @@ const profitClass = (value: number) => (value > 0 ? "text-green-500" : "text-red
 const dayStart = (day: string) => (day ? new Date(`${day}T00:00:00`).toISOString() : undefined);
 const dayEnd = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOString() : undefined);
 
-const auditTicks = (audit: unknown): AuditTick[] => (Array.isArray(audit) ? (audit as AuditTick[]) : []);
+// audit é a lista de ticks, ou { ticks, ai } quando o bot rodou com IA.
+const auditTicks = (audit: unknown): AuditTick[] => {
+  if (Array.isArray(audit)) return audit as AuditTick[];
+  const ticks = (audit as { ticks?: unknown } | null)?.ticks;
+  return Array.isArray(ticks) ? (ticks as AuditTick[]) : [];
+};
 
 function SummaryCard({ label, value, valueClass = "" }: { label: string; value: string; valueClass?: string }) {
   return (

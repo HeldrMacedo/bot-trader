@@ -104,6 +104,17 @@ describe('OperationsPage', () => {
     expect(details.textContent).toContain('Start Time');
   });
 
+  it('shows the audit ticks of an operation saved with AI metadata (audit = { ticks, ai })', async () => {
+    const base = operation(1) as any;
+    mocks.getOperations.mockResolvedValue(report([{ ...base, audit: { ticks: base.audit, ai: { mode: 'shadow' } } }], 1));
+    render(<OperationsPage />);
+
+    fireEvent.click(await screen.findByTestId('operation-row-1'));
+    const details = await screen.findByTestId('operation-details-1');
+    expect(details.textContent).toContain('519.89');
+    expect(details.textContent).toContain('Start Time');
+  });
+
   it('hides "Mostrar mais" when a fresh search returns every operation', async () => {
     // Page one: 2 of 3 loaded, so there is more.
     mocks.getOperations.mockResolvedValueOnce(report([operation(1), operation(2)], 3));

@@ -82,6 +82,17 @@ describe('POST /api/operation', () => {
     expect(data.expiryTime).toEqual(new Date(1794353056 * 1000));
   });
 
+  it('keeps the AI metadata block (audit = { ticks, ai }) sent by the bots', async () => {
+    const audit = { ticks: body.audit, ai: { mode: 'shadow', action: 'approve', latencyMs: 212 } };
+    await post({ ...body, audit });
+    expect(mocks.create.mock.calls[0][0].data.audit).toEqual(audit);
+  });
+
+  it('drops an audit object without a ticks array', async () => {
+    await post({ ...body, audit: { ai: { mode: 'shadow' } } });
+    expect(mocks.create.mock.calls[0][0].data.audit).toBeUndefined();
+  });
+
   it('derives outcome from the sign of the profit', async () => {
     await post({ ...body, result: '-0.35' });
     await post({ ...body, result: '0.20' });

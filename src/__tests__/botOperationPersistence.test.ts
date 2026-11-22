@@ -93,4 +93,35 @@ describe('persistBotOperation', () => {
     expect(() => persistBotOperation({ profit: 1 } as any, account('real'))).not.toThrow();
     errSpy.mockRestore();
   });
+  describe('metadados de IA (ARQUITETURA_IA.md 8.3)', () => {
+    const ai = {
+      mode: 'shadow' as const, accessSource: 'system_credits' as const, sessionId: 's-1',
+      jevModel: 'jev-1.14.0', approveEntry: 0.81, riskAboveMax: 0.12, action: 'approve' as const,
+      latencyMs: 212, fallbackApplied: false,
+    };
+
+    it('com metadados, grava audit.ai junto dos ticks', () => {
+      persistBotOperation(poc, account('real'), ai);
+      const saved = saveOperationMock.mock.calls[0][0];
+      expect(saved.audit).toEqual({ ticks: poc.audit_details.all_ticks, ai });
+    });
+
+    it('sem metadados, o audit continua sendo a lista de ticks', () => {
+      persistBotOperation(poc, account('real'));
+      persistBotOperation(poc, account('real'), null);
+      expect(saveOperationMock.mock.calls[0][0].audit).toEqual(poc.audit_details.all_ticks);
+      expect(saveOperationMock.mock.calls[1][0].audit).toEqual(poc.audit_details.all_ticks);
+    });
+
+    it('metadados não mudam a regra: conta demo continua sem gravação', () => {
+      persistBotOperation(poc, account('vrt'), ai);
+      expect(saveOperationMock).not.toHaveBeenCalled();
+    });
+
+    it('POC sem ticks: audit.ai é gravado com ticks vazios', () => {
+      const { audit_details: _omit, ...noTicks } = poc;
+      persistBotOperation(noTicks, account('real'), ai);
+      expect(saveOperationMock.mock.calls[0][0].audit).toEqual({ ticks: [], ai });
+    });
+  });
 });

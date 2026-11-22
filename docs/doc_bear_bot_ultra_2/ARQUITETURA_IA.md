@@ -422,6 +422,8 @@ Para operações reais executadas com IA ativa ou shadow, `persistBotOperation` 
 
 Sem migração de coluna. Regra 6 do CLAUDE.md preservada: só conta real, nunca lança exceção.
 
+Forma gravada (Task 1.13): `audit` era a lista de ticks da Deriv; com IA vira `{ ticks: [...], ai: {...} }` (além dos campos acima, `fallbackApplied` e `reason` quando houver). Sem IA, ou com `persistAiMetadata = false`, continua a lista. `toOperationData` aceita as duas formas e a tela de operações lê os ticks de ambas. O bloco `ai` só é gravado se a resposta do pre-trade chegou antes da liquidação.
+
 ### 8.4 Paper trading
 
 - IA funciona igual (incluindo consumo de créditos), `AiSession.isPaper = true`.

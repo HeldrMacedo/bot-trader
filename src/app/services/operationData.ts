@@ -47,6 +47,19 @@ export interface OperationPayload {
   audit?: unknown;
 }
 
+/**
+ * audit aceito: a lista de ticks da Deriv, ou { ticks, ai } quando o bot rodou
+ * com IA (ARQUITETURA_IA.md 8.3). Qualquer outra forma é descartada.
+ */
+const toAuditOrUndefined = (audit: unknown) => {
+  if (Array.isArray(audit)) return audit;
+  if (audit && typeof audit === 'object' && Array.isArray((audit as any).ticks)) {
+    const { ticks, ai } = audit as { ticks: unknown[]; ai?: unknown };
+    return ai && typeof ai === 'object' && !Array.isArray(ai) ? { ticks, ai } : { ticks };
+  }
+  return undefined;
+};
+
 export function toOperationData(userId: number, payload: OperationPayload) {
   const profit = parseFloat(String(payload.result));
   return {
@@ -73,6 +86,6 @@ export function toOperationData(userId: number, payload: OperationPayload) {
     expiryTime: epochToDate(payload.expiryTime),
     shortcode: toStringOrNull(payload.shortcode),
     // Prisma rejects a plain null on Json columns; undefined leaves the column NULL.
-    audit: Array.isArray(payload.audit) ? payload.audit : undefined,
+    audit: toAuditOrUndefined(payload.audit),
   };
 }

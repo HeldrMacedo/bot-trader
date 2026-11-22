@@ -1,6 +1,23 @@
 import { saveOperation } from './operationService';
 import { buildOperationRecord } from '../(withSidebar)/home/components/finishedTrade';
 
+/**
+ * Metadados de IA gravados em Operation.audit.ai (ARQUITETURA_IA.md 8.3).
+ * Com IA, o audit vira { ticks, ai }; sem IA continua sendo a lista de ticks.
+ */
+export interface AiOperationMeta {
+  mode: 'shadow' | 'active';
+  accessSource: 'system_credits' | 'own_api_key' | null;
+  sessionId: string;
+  jevModel: string | null;
+  approveEntry?: number;
+  riskAboveMax?: number;
+  action: 'approve' | 'veto';
+  latencyMs: number;
+  fallbackApplied: boolean;
+  reason?: string;
+}
+
 interface AccountLike {
   name?: string;
   activeToken?: string | null;
@@ -18,13 +35,20 @@ interface AccountLike {
  * Never throws: a failed save must not break the bot's settlement flow,
  * which drives PnL, martingale and the trade lock.
  */
-export function persistBotOperation(poc: any, accountInfo: AccountLike | null | undefined): void {
+export function persistBotOperation(
+  poc: any,
+  accountInfo: AccountLike | null | undefined,
+  ai?: AiOperationMeta | null,
+): void {
   try {
     if (!poc || !accountInfo?.tokens) return;
     const active = accountInfo.tokens.find((t) => t.token === accountInfo.activeToken);
     if (!active || active.is_virtual) return;
 
-    const record = buildOperationRecord(poc, accountInfo.name || 'Conta Deriv');
+    const built = buildOperationRecord(poc, accountInfo.name || 'Conta Deriv');
+    const record = ai
+      ? { ...built, audit: { ticks: Array.isArray(built.audit) ? built.audit : [], ai } }
+      : built;
     const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
 
     Promise.resolve(saveOperation({ ...record, token, isVirtual: false })).catch((err: unknown) => {

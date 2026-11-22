@@ -145,4 +145,58 @@ describe('useBearBot2 - grava operações liquidadas na tabela Operation', () =>
     expect(mockSend).not.toHaveBeenCalledWith(expect.objectContaining({ buy: expect.anything() }));
     expect(persistMock).not.toHaveBeenCalled();
   });
+  describe('metadados de IA (ponte para useBearBotAi)', () => {
+    const meta = {
+      mode: 'shadow', accessSource: 'system_credits', sessionId: 's-1', jevModel: 'jev-1.14.0',
+      approveEntry: 0.81, riskAboveMax: 0.12, action: 'approve', latencyMs: 212, fallbackApplied: false,
+    };
+
+    it('repassa os metadados do provedor de IA para persistBotOperation', async () => {
+      const { result } = renderHook(() => useBearBot());
+      const provider = vi.fn().mockReturnValue(meta);
+      act(() => { result.current.aiBridge.setAiMetaProvider(provider); });
+
+      await act(async () => { result.current.manualFire('over'); });
+      const poc = soldPoc(7000, 0.3);
+      act(() => { emitPoc(poc); });
+
+      expect(provider).toHaveBeenCalledWith(expect.objectContaining({ contractId: 7000, origin: 'manual' }));
+      expect(persistMock).toHaveBeenCalledWith(poc, expect.objectContaining({ activeToken: 'real_token' }), meta);
+    });
+
+    it('sem provedor (ou provedor sem dados), a chamada fica igual à de hoje', async () => {
+      const { result } = renderHook(() => useBearBot());
+      await act(async () => { result.current.manualFire('over'); });
+      act(() => { emitPoc(soldPoc(7000, 0.3)); });
+      expect(persistMock.mock.calls[0]).toHaveLength(2);
+
+      act(() => { result.current.aiBridge.setAiMetaProvider(() => null); });
+      await act(async () => { vi.advanceTimersByTime(3000); }); // tradeCooldownMs
+      await act(async () => { result.current.manualFire('over'); });
+      act(() => { emitPoc(soldPoc(7001, 0.3)); });
+      expect(persistMock.mock.calls[1]).toHaveLength(2);
+    });
+
+    it('provedor que lança não derruba a liquidação nem a gravação', async () => {
+      const { result } = renderHook(() => useBearBot());
+      act(() => { result.current.aiBridge.setAiMetaProvider(() => { throw new Error('boom'); }); });
+      await act(async () => { result.current.manualFire('over'); });
+      act(() => { emitPoc(soldPoc(7000, -0.35)); });
+      expect(persistMock).toHaveBeenCalledTimes(1);
+      expect(result.current.state.trades).toHaveLength(1);
+      expect(result.current.state.tradeLock).toBe(false);
+    });
+
+    it('emite o evento de liquidação com contractId, stake, payout e origem', async () => {
+      const { result } = renderHook(() => useBearBot());
+      const events: any[] = [];
+      act(() => { result.current.aiBridge.onSettlement((e) => events.push(e)); });
+      await act(async () => { result.current.manualFire('over'); });
+      act(() => { emitPoc({ ...soldPoc(7000, 0.3), buy_price: '0.35', payout: '0.65' }); });
+      expect(events).toEqual([expect.objectContaining({
+        contractId: 7000, profit: 0.3, isLoss: false, stake: 0.35, payout: 0.65,
+        isPaper: false, final: true, origin: 'manual',
+      })]);
+    });
+  });
 });

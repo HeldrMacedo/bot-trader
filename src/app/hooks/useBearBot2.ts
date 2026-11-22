@@ -1,12 +1,50 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { BearBotEngine, createEngine } from '../services/BearBot2Engine';
 import { DerivService } from '../services/DerivService';
-import { persistBotOperation } from '../services/botOperationPersistence';
+import { persistBotOperation, type AiOperationMeta } from '../services/botOperationPersistence';
 import {
   BotConfig, BotState, MARKETS, ProposalEntry,
 } from '../services/bearbot2.types';
 
 const SAFETY_TIMEOUT_MS = 30_000;
+
+/** Origem da entrada: gatilho do motor (onAutoTrade) ou disparo manual/UI. */
+export type TradeOrigin = 'auto' | 'manual';
+
+/** Liquidação de um contrato (real) ou de um trade simulado (paper, contractId null). */
+export interface BearBot2SettlementEvent {
+  contractId: number | null;
+  /** Kind usado na liquidação (perna ou 'combo'). */
+  kind: string;
+  profit: number;
+  isLoss: boolean;
+  stake: number | null;
+  /** `payout` do POC da Deriv; no paper, o valor devolvido (stake + lucro, ou 0). */
+  payout: number | null;
+  isPaper: boolean;
+  /** true quando a trava foi liberada (trade simples, ou última perna do combo). */
+  final: boolean;
+  origin: TradeOrigin;
+}
+
+export interface AiMetaRequest { contractId: number; origin: TradeOrigin }
+export type AiMetaProvider = (req: AiMetaRequest) => AiOperationMeta | null | undefined;
+
+/**
+ * Ponte para a camada de IA (useBearBotAi, Fase 1 Shadow). Só observa: não muda a
+ * ordem nem o tempo do executeTrade. Listeners e provedor que lançam são isolados.
+ */
+export interface BearBot2AiBridge {
+  engine: BearBotEngine;
+  onSettlement(listener: (event: BearBot2SettlementEvent) => void): () => void;
+  setAiMetaProvider(provider: AiMetaProvider | null): void;
+}
+
+const toNumberOrNull = (v: unknown): number | null => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 export function extractLastDigit(price: number, symbol: string): number | null {
   const pipSizes: Record<string, number> = {
@@ -45,7 +83,17 @@ export function useBearBot() {
   const proposalsRef = useRef<Record<string, ProposalEntry>>({});
   const playWinSoundRef = useRef<() => void>(() => { });
   const playLossSoundRef = useRef<() => void>(() => { });
-  const executeTradeRef = useRef<(kind: string) => Promise<void>>(async () => { });
+  const executeTradeRef = useRef<(kind: string, origin?: TradeOrigin) => Promise<void>>(async () => { });
+  /** Origem do trade aberto agora (para a ponte de IA). */
+  const tradeOriginRef = useRef<TradeOrigin>('manual');
+  const settlementListenersRef = useRef<Set<(event: BearBot2SettlementEvent) => void>>(new Set());
+  const aiMetaProviderRef = useRef<AiMetaProvider | null>(null);
+
+  const emitSettlement = useCallback((event: BearBot2SettlementEvent) => {
+    settlementListenersRef.current.forEach((listener) => {
+      try { listener(event); } catch (err) { console.error('AI settlement listener error:', err); }
+    });
+  }, []);
 
   const clearSafetyTimeouts = useCallback(() => {
     safetyTimeouts.current.forEach(clearTimeout);
@@ -152,13 +200,14 @@ export function useBearBot() {
   }, [getProp]);
 
   // ── Trade Execution ──
-  const executeTrade = useCallback(async (kind: string) => {
+  const executeTrade = useCallback(async (kind: string, origin: TradeOrigin = 'manual') => {
     const engine = engineRef.current;
     const proposalMap = buildProposalMap();
     const prep = engine.prepareTrade(kind, proposalMap);
     if (!prep) return;
 
     pendingKindRef.current = prep.kind;
+    tradeOriginRef.current = origin;
 
     if (prep.isPaper) {
       const result = engine.simulateTrade(kind);
@@ -167,6 +216,7 @@ export function useBearBot() {
         pendingKindRef.current = null;
         return;
       }
+      const paperStake = +engine.getState().curStake.toFixed(2);
       armSafetyTimeout('paper');
       setTimeout(() => {
         clearSafetyTimeouts();
@@ -174,6 +224,11 @@ export function useBearBot() {
         pendingKindRef.current = null;
         if (!result.isLoss) playWinSoundRef.current();
         else playLossSoundRef.current();
+        emitSettlement({
+          contractId: null, kind, profit: result.profit, isLoss: result.isLoss,
+          stake: paperStake, payout: result.profit > 0 ? +(paperStake + result.profit).toFixed(2) : 0,
+          isPaper: true, final: !engine.getState().tradeLock, origin,
+        });
       }, 800);
       return;
     }
@@ -274,7 +329,7 @@ export function useBearBot() {
       openContractsRef.current.clear();
       console.error('Trade error:', e);
     }
-  }, [armSafetyTimeout, clearSafetyTimeouts, buildProposalMap, invalidateConsumedProposals, refreshProposals]);
+  }, [armSafetyTimeout, clearSafetyTimeouts, buildProposalMap, invalidateConsumedProposals, refreshProposals, emitSettlement]);
 
   executeTradeRef.current = executeTrade;
 
@@ -327,7 +382,16 @@ export function useBearBot() {
 
     openContractsRef.current.delete(contractId);
 
-    persistBotOperation(contract, accountInfoRef.current);
+    const origin = tradeOriginRef.current;
+    let aiMeta: AiOperationMeta | null | undefined = null;
+    try {
+      aiMeta = aiMetaProviderRef.current?.({ contractId, origin });
+    } catch (err) {
+      console.error('AI meta provider error:', err);
+      aiMeta = null;
+    }
+    if (aiMeta) persistBotOperation(contract, accountInfoRef.current, aiMeta);
+    else persistBotOperation(contract, accountInfoRef.current);
 
     engineRef.current.settleContract(profit, isLoss, kind, exitDig, audit);
 
@@ -339,7 +403,16 @@ export function useBearBot() {
       if (!isLoss) playWinSoundRef.current();
       else playLossSoundRef.current();
     }
-  }, [clearSafetyTimeouts]);
+
+    emitSettlement({
+      contractId, kind, profit, isLoss,
+      stake: toNumberOrNull(contract.buy_price),
+      payout: toNumberOrNull(contract.payout),
+      isPaper: false,
+      final: !engineRef.current.getState().tradeLock,
+      origin,
+    });
+  }, [clearSafetyTimeouts, emitSettlement]);
 
   useEffect(() => {
     const derivService = DerivService.getInstance();
@@ -356,7 +429,7 @@ export function useBearBot() {
     });
 
     const unsubAutoTrade = engine.onAutoTrade((kind) => {
-      setTimeout(() => executeTradeRef.current(kind), 0);
+      setTimeout(() => executeTradeRef.current(kind, 'auto'), 0);
     });
 
     const checkConnection = () => {
@@ -575,6 +648,17 @@ export function useBearBot() {
     return engineRef.current.computeDynamicDifferDigit(sym || engineRef.current.getConfig().activeSym);
   }, []);
 
+  const aiBridge = useMemo<BearBot2AiBridge>(() => ({
+    engine: engineRef.current,
+    onSettlement(listener) {
+      settlementListenersRef.current.add(listener);
+      return () => { settlementListenersRef.current.delete(listener); };
+    },
+    setAiMetaProvider(provider) {
+      aiMetaProviderRef.current = provider;
+    },
+  }), []);
+
   return {
     state,
     config,
@@ -589,6 +673,7 @@ export function useBearBot() {
     isConnected,
     accountInfo,
     switchAccount,
-    getDynamicDifferDigit
+    getDynamicDifferDigit,
+    aiBridge,
   };
 }
