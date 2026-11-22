@@ -8,6 +8,7 @@ import {
   DynamicDigitDetail, DynamicDigitResult,
   AI_MODE_WEIGHTS, AI_MIN_SCORE_DEFAULT, aiScoreMatches, topOpportunityCandidate, resolveAIWeights,
 } from './bearbot2.types';
+import type { AiSnapshot, AiContractKind } from './ai/shared/jevState';
 
 function clampRateLimits(updates: Partial<BotConfig>): Partial<BotConfig> {
   const next = { ...updates };
@@ -159,6 +160,12 @@ export class BearBotEngine {
   /** Stake enviado na compra; a entrada pode ser editada com o contrato aberto. */
   private tradeStake: number | null = null;
   private settled: Record<string, boolean> = {};
+  /**
+   * Contagem de Loss Virtual no instante do último reset, por mercado. O gatilho
+   * zera o VL antes de avisar onAutoTrade; o snapshot da IA lê este valor. Só
+   * escrita nos resets e nunca lida por decisões do motor.
+   */
+  private vlCountAtReset: Record<string, number> = {};
   private lastManualSwitch = 0;
   private listeners: Set<(state: BotState) => void> = new Set();
   private logListeners: Set<(log: { ts: string; msg: string; type: string }) => void> = new Set();
@@ -726,8 +733,9 @@ export class BearBotEngine {
   }
 
   private vlReset() {
-    this.state.vlCount = 0; this.state.vlSeen = 0;
     const sym = this.config.activeSym;
+    this.vlCountAtReset[sym] = this.state.vlCount;
+    this.state.vlCount = 0; this.state.vlSeen = 0;
     this.ticksSinceReset[sym] = 0;
     this.autoDigitTarget[sym] = null;
     this.autoDigitActive[sym] = null;
@@ -737,7 +745,9 @@ export class BearBotEngine {
   }
 
   private vlResetM(sym: string) {
-    const st = this.vlM(sym); st.count = 0; st.seen = 0;
+    const st = this.vlM(sym);
+    this.vlCountAtReset[sym] = st.count;
+    st.count = 0; st.seen = 0;
     this.ticksSinceReset[sym] = 0;
     this.autoDigitTarget[sym] = null;
     this.autoDigitActive[sym] = null;
@@ -751,6 +761,7 @@ export class BearBotEngine {
 
   private vlResetAllM() {
     this.vlMState = {};
+    this.vlCountAtReset = {};
     this.multiCand = {};
     this.ticksSinceReset = {};
     this.autoDigitTarget = {};
@@ -1808,6 +1819,74 @@ export class BearBotEngine {
       return [{ ct: 'DIGITOVER', barrier: maxD }, { ct: 'DIGITUNDER', barrier: minD }];
     }
     return [];
+  }
+
+  // ── IA híbrida (Fase 1 · Shadow) ──
+  /**
+   * Snapshot numérico SÓ LEITURA para a IA (ARQUITETURA_IA.md 5.1/6). Puro: não
+   * muta estado, não chama notify, não agenda timers nem acessa rede. Chamado no
+   * onAutoTrade, quando o gatilho já zerou o VL: por isso usa o score e a
+   * contagem congelados no gatilho enquanto a entrada está pendente.
+   * `sessionBase`: banca inicial da sessão (o motor não conhece saldo); sem ela
+   * o drawdown é medido como fração do Stop Loss configurado.
+   */
+  getAiSnapshot(kind: string, sessionBase?: number): AiSnapshot {
+    const cfg = this.config;
+    const sym = cfg.activeSym;
+    const k: AiContractKind = kind === 'differ' || kind === 'over' || kind === 'under' || kind === 'combo'
+      ? kind : cfg.mode;
+    const u = cfg.comboUnder ?? 4;
+    const o = cfg.comboOver ?? 5;
+    let barrier = cfg.digit;
+    if (k === 'combo') barrier = Math.max(u, o);
+    else if (k === 'differ' && cfg.differDynamicDigit) barrier = this.resolveDynamicBarrier();
+
+    const pending = this.pendingEntryScore !== null;
+    const intel = this.state.marketIntel[sym];
+    const opportunityScore = this.pendingEntryScore
+      ?? (this.state.tradeLock ? this.tradeEntryScore : null)
+      ?? intel?.opportunityScore ?? 0;
+    const liveVl = this.vlMState[sym]?.count ?? this.state.vlCount;
+    const virtualLossCount = pending ? (this.vlCountAtReset[sym] ?? liveVl) : liveVl;
+
+    const digits = this.tickData[sym]?.digits || [];
+    const recent = digits.slice(-20);
+    const freq = recent.length ? recent.filter(d => d === barrier).length / recent.length : 0.1;
+    const accuracy = (arr: number[]) => arr.length
+      ? arr.filter(d => isWinCheck(d, k, barrier, u, o)).length / arr.length : 0;
+
+    let consecutiveLosses = 0;
+    for (const t of this.state.trades) {
+      if (Boolean(t.paper) !== cfg.paperMode) continue;
+      if (t.resultado !== 'LOSS') break;
+      consecutiveLosses++;
+    }
+
+    let peak = Math.max(0, this.state.pnl);
+    for (const t of this.state.trades) {
+      const acc = Number(t.acumulado);
+      if (Number.isFinite(acc) && acc > peak) peak = acc;
+    }
+    const base = sessionBase !== undefined && sessionBase > 0 ? sessionBase : Math.abs(cfg.stopLoss);
+    const sessionDrawdown = base > 0 ? Math.max(0, peak - this.state.pnl) / base : 0;
+
+    return {
+      symbol: sym,
+      displayName: MARKETS.find(m => m.sym === sym)?.nm ?? sym,
+      kind: k,
+      barrier,
+      opportunityScore,
+      virtualLossCount,
+      virtualLossTrigger: cfg.vlOn ? cfg.vlQty : 0,
+      digitFreqDeviation: freq - 0.1,
+      crossMarketSync: intel?.syncScore ?? 0,
+      recentVirtualAccuracy: accuracy(recent),
+      sessionVirtualAccuracy: accuracy(digits),
+      sessionDrawdown,
+      consecutiveLosses,
+      candidate: k === 'combo' ? 'combo' : 'single',
+      isPaper: cfg.paperMode,
+    };
   }
 
   // ── Export ──
