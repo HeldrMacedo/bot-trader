@@ -19,6 +19,18 @@
 - `NEXT_PUBLIC_APPID` é público por design. Tokens de trading só trafegam via OTP (`/api/deriv-otp`) e ficam na conta do usuário em `localStorage`.
 - Tokens no `localStorage` são legíveis por qualquer XSS: não adicionar HTML não sanitizado nem scripts de terceiros.
 
+## IA híbrida (Jev / LLM)
+
+Variáveis **somente de servidor** (nunca prefixar com `NEXT_PUBLIC_`; nomes listados em `.env.example`, sem valores):
+
+- `TYPESAFE_API_KEY`: chave do sistema para o Jev.
+- `JEV_MODEL`: versão fixa do modelo (`jev-1.14.0`; aliases `jev-latest`/`jev-preview` proibidos).
+- `JEV_GLOBAL_RPS`: teto global de req/s da chave do sistema.
+- `GEMINI_API_KEY`, `GEMINI_MODEL_REPORT`, `GEMINI_MODEL_FAST`: LLM (Gemini).
+- `AI_CREDENTIALS_KEY`: chave AES-256-GCM das credenciais BYOK. Ausente = BYOK desabilitado (fail closed).
+
+Chaves nunca vão ao cliente nem aos logs; GETs expõem só `hasKey`/`last4`/`byokAvailable`.
+
 ## Checklist de mudança
 
 - [ ] Nova rota API: está protegida pelo middleware ou deliberadamente pública e listada em `PUBLIC_PATHS`?
