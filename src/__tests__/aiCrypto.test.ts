@@ -49,6 +49,18 @@ describe('ai crypto (BYOK)', () => {
     expect(() => decryptSecret({ ...enc, ciphertext: ct.toString('base64') })).toThrow();
   });
 
+  it('authTag truncado (prefixo válido) é rejeitado', () => {
+    const enc = encryptSecret('segredo-xyz');
+    const tag = Buffer.from(enc.authTag, 'base64').subarray(0, 8);
+    expect(() => decryptSecret({ ...enc, authTag: tag.toString('base64') })).toThrow();
+  });
+
+  it('iv com tamanho diferente de 12 bytes é rejeitado', () => {
+    const enc = encryptSecret('segredo-xyz');
+    const iv = Buffer.from(enc.iv, 'base64').subarray(0, 8);
+    expect(() => decryptSecret({ ...enc, iv: iv.toString('base64') })).toThrow();
+  });
+
   it('chave mestra diferente falha ao decifrar', () => {
     const enc = encryptSecret('segredo-xyz');
     process.env.AI_CREDENTIALS_KEY = randomBytes(32).toString('base64');

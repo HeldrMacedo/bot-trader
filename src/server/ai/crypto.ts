@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 const KEY_BYTES = 32;
 export const CURRENT_KEY_VERSION = 1 as const;
 
@@ -43,13 +44,14 @@ export function isByokAvailable(): boolean {
  * retorna '' (não expor o segredo inteiro).
  */
 export function last4Of(plain: string): string {
-  return plain.length >= 4 ? plain.slice(-4) : '';
+  const chars = Array.from(plain);
+  return chars.length >= 4 ? chars.slice(-4).join('') : '';
 }
 
 export function encryptSecret(plain: string): EncryptedSecret {
   const key = requireKey();
   const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv(ALGORITHM, key, iv);
+  const cipher = createCipheriv(ALGORITHM, key, iv, { authTagLength: TAG_BYTES });
   const ciphertext = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return {
     ciphertext: ciphertext.toString('base64'),
@@ -70,8 +72,12 @@ export function decryptSecret(input: {
     throw new Error(`keyVersion não suportada: ${input.keyVersion}`);
   }
   const key = requireKey();
-  const decipher = createDecipheriv(ALGORITHM, key, Buffer.from(input.iv, 'base64'));
-  decipher.setAuthTag(Buffer.from(input.authTag, 'base64'));
+  const iv = Buffer.from(input.iv, 'base64');
+  const authTag = Buffer.from(input.authTag, 'base64');
+  if (iv.length !== IV_BYTES) throw new Error('iv inválido');
+  if (authTag.length !== TAG_BYTES) throw new Error('authTag inválido');
+  const decipher = createDecipheriv(ALGORITHM, key, iv, { authTagLength: TAG_BYTES });
+  decipher.setAuthTag(authTag);
   return Buffer.concat([
     decipher.update(Buffer.from(input.ciphertext, 'base64')),
     decipher.final(),
