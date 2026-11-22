@@ -33,7 +33,7 @@ describe('POST /api/admin/ai/credits/grant', () => {
     expect(m.grant).toHaveBeenCalledWith({ userId: 5, amountMilli: BigInt(2500), reference: 'admin:1' });
     expect(await res.json()).toEqual({ userId: 5, balanceMilli: '2500', credits: 2.5 });
   });
-  it.each([{ userId: 5, credits: 0 }, { userId: 5, credits: -1 }, { userId: 1.5, credits: 1 }, { userId: 5, credits: 0.0004 }, { userId: 5 }])(
+  it.each([{ userId: 5, credits: 0 }, { userId: 5, credits: -1 }, { userId: 1.5, credits: 1 }, { userId: 5, credits: 0.0004 }, { userId: 5, credits: 1000001 }, { userId: 5, credits: Infinity }, { userId: 5 }])(
     '400 on %j', async (b) => {
       expect((await post(b)).status).toBe(400);
       expect(m.grant).not.toHaveBeenCalled();

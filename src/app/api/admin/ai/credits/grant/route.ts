@@ -8,7 +8,7 @@ import { creditService } from '@/server/ai/creditService';
 
 const BodySchema = z.object({
   userId: z.number().int().positive(),
-  credits: z.number().positive().finite(),
+  credits: z.number().positive().max(1000000).finite(),
 });
 
 export async function POST(request: NextRequest) {

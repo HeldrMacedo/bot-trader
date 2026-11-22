@@ -56,6 +56,20 @@ describe('POST /api/ai/credentials/test', () => {
     const j = await (await post({ provider: 'typesafe' })).json();
     expect(j).toEqual({ ok: false, error: code });
   });
+  it('jev-latest in env falls back to pinned model', async () => {
+    vi.stubEnv('JEV_MODEL', 'jev-latest');
+    const fake = new FakeJevClient();
+    setJevClientForTests(fake);
+    await post({ provider: 'typesafe' });
+    expect(fake.calls[0].model).toBe('jev-1.14.0');
+    vi.unstubAllEnvs();
+  });
+  it('generic decrypt failure returns ok:false invalid_key', async () => {
+    m.dec.mockImplementation(() => { throw new Error('bad tag'); });
+    setJevClientForTests(new FakeJevClient());
+    const res = await post({ provider: 'typesafe' });
+    expect(await res.json()).toEqual({ ok: false, error: 'invalid_key' });
+  });
   it('maps decrypt failure to byok_unavailable 503', async () => {
     const { ByokUnavailableError } = await import('@/server/ai/crypto');
     m.dec.mockImplementation(() => { throw new ByokUnavailableError(); });

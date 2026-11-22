@@ -4,7 +4,7 @@ import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { requireAiUser } from '@/server/ai/requireAiUser';
 import { decryptSecret, ByokUnavailableError } from '@/server/ai/crypto';
-import { getJevClient } from '@/server/ai/jev/jevClientFactory';
+import { getJevClient, resolveJevModel } from '@/server/ai/jev/jevClientFactory';
 import {
   JevTimeoutError, JevRateLimitedError, JevBadRequestError,
 } from '@/server/ai/jev/JevClient';
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
   const started = Date.now();
   try {
     const r = await getJevClient().infer({
-      model: process.env.JEV_MODEL || 'jev-1.14.0',
+      model: resolveJevModel(),
       state: { ping: true },
       questions: { ping: { type: 'noul', instructions: 'A conexão está funcionando?' } },
       timeoutMs: 3000,
