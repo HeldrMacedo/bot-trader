@@ -77,10 +77,19 @@ describe('POST /api/ai/session/start', () => {
     expect((await res.json()).error).toBe('active_not_unlocked');
   });
 
-  it('400 invalid_mode', async () => {
+  it('400 invalid_body for mode outside shadow|active', async () => {
     const res = await start(req({ mode: 'normal', isPaper: false }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('invalid_mode');
+    expect((await res.json()).error).toBe('invalid_body');
+    expect(m.sessionCreate).not.toHaveBeenCalled();
+  });
+
+  it('starts active once unlocked', async () => {
+    m.settingsFindUnique.mockResolvedValue({ config: { mode: 'active' }, activeUnlockedAt: new Date() });
+    const res = await start(req({ mode: 'active', isPaper: false }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(m.sessionCreate.mock.calls[0][0].data.mode).toBe('active');
   });
 
   it('400 invalid_body / invalid_json', async () => {

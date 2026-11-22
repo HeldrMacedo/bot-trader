@@ -243,20 +243,35 @@ describe('runPreTrade', () => {
     expect(b.decision.action).toBe('approve');
   });
 
-  it('debit no_credits after success (race): still returns decision, logs', async () => {
+  it('debit no_credits after success (race): inference discarded, fallback no_credits, pending action fallback', async () => {
+    setup({ jev: new FakeJevClient({ answers: { ...approveAnswers, approve_entry: { type: 'noul', noul: 0.1 } } }) });
     m.debit.mockResolvedValue({ ok: false, reason: 'no_credits' });
     const b = await ok200();
-    expect(b.decision.action).toBe('approve');
-    expect(b.fallbackApplied).toBe(false);
+    expect(b.fallbackApplied).toBe(true);
+    expect(b.reason).toBe('no_credits');
+    expect(b.decision).toEqual({ action: 'approve', fallbackApplied: true, reason: 'no_credits' });
+    expect(b.decision.approveEntry).toBeUndefined();
     expect(m.addSpent).not.toHaveBeenCalled();
     expect(m.log).toHaveBeenCalled();
+    expect(deps.pending.get(b.decisionId, 7)).toMatchObject({ action: 'fallback', answers: {} });
   });
 
-  it('debit throws after success: still returns decision', async () => {
+  it('debit throws after success: inference discarded, fallback internal_error, no addSpent', async () => {
     m.debit.mockRejectedValue(new Error('db'));
     const b = await ok200();
-    expect(b.decision.action).toBe('approve');
+    expect(b.fallbackApplied).toBe(true);
+    expect(b.reason).toBe('internal_error');
+    expect(m.addSpent).not.toHaveBeenCalled();
+    expect(deps.pending.get(b.decisionId, 7)).toMatchObject({ action: 'fallback' });
+  });
+
+  it('addSpent throws after successful debit: decision still returned, accurate log', async () => {
+    m.addSpent.mockRejectedValue(new Error('x'));
+    const b = await ok200();
     expect(b.fallbackApplied).toBe(false);
+    expect(b.decision.action).toBe('approve');
+    expect(m.log.mock.calls.some((c: any[]) => /spentMilli/.test(c[0]))).toBe(true);
+    expect(m.log.mock.calls.some((c: any[]) => /debitar/.test(c[0]))).toBe(false);
   });
 
   it('jev disabled in config -> fallback disabled, no Jev call', async () => {
@@ -266,6 +281,16 @@ describe('runPreTrade', () => {
     expect(jev.calls).toHaveLength(0);
     expect(m.reserveJevCall).not.toHaveBeenCalled();
   });
+
+  it.each([{ jevEnabled: false }, { preTradeGateEnabled: false }])(
+    'disabled always approves even with skip_entry (%o)',
+    async (patch) => {
+      setup({ config: { ...patch, fallbackPolicy: 'skip_entry' } });
+      const b = await ok200();
+      expect(b.decision).toEqual({ action: 'approve', fallbackApplied: true, reason: 'disabled' });
+      expect(b.fallbackApplied).toBe(true);
+    },
+  );
 
   it('stores a pending record for success (server state/answers)', async () => {
     setup({ session: session({ isPaper: true, mode: 'active' }) });

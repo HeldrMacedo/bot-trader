@@ -118,7 +118,10 @@ export async function runPreTrade(
     const latencyMs = Math.max(0, now() - t0);
     record('fallback', {}, session.jevModel, latencyMs);
     const body: PreTradeResponse = {
-      decisionId, decision: fallbackDecision(config, reason), source, latencyMs,
+      // 'disabled' (gate desligado pelo usuário) nunca bloqueia: sempre aprova, independente de fallbackPolicy.
+      decisionId,
+      decision: reason === 'disabled' ? { action: 'approve', fallbackApplied: true, reason } : fallbackDecision(config, reason),
+      source, latencyMs,
       model: session.jevModel, fallbackApplied: true, reason,
     };
     if (circuitOpen) body.circuitOpen = true;
@@ -165,13 +168,23 @@ export async function runPreTrade(
     deps.breaker.recordSuccess(sessionId);
 
     if (cred.chargeable) {
-      // Débito só após sucesso. Falha no débito (corrida de saldo/banco) não pune o usuário: decisão segue.
+      // Débito só após sucesso. Sem débito confirmado não há inferência entregue (anti-bypass de cobrança:
+      // pré-cheques concorrentes podem todos passar) -> descarta a resposta do Jev e aplica fallback.
+      let d;
       try {
-        const d = await deps.creditService.debit({ userId, feature: PRE_TRADE_FEATURE, sessionId });
-        if (d.ok === false) log('débito recusado após chamada bem-sucedida (corrida de saldo)', { userId, sessionId });
-        else await deps.registry.addSpent(sessionId, BigInt(d.priceMilli));
+        d = await deps.creditService.debit({ userId, feature: PRE_TRADE_FEATURE, sessionId });
       } catch (e) {
-        log('falha ao debitar após chamada bem-sucedida', { userId, sessionId, name: (e as Error)?.name });
+        log('falha ao debitar após chamada bem-sucedida; inferência descartada', { userId, sessionId, name: (e as Error)?.name });
+        return fallback('internal_error');
+      }
+      if (d.ok === false) {
+        log('débito recusado após chamada bem-sucedida (corrida de saldo); inferência descartada', { userId, sessionId });
+        return fallback('no_credits');
+      }
+      try {
+        await deps.registry.addSpent(sessionId, BigInt(d.priceMilli));
+      } catch (e) {
+        log('débito feito, mas falhou ao somar spentMilli da sessão', { userId, sessionId, name: (e as Error)?.name });
       }
     }
 

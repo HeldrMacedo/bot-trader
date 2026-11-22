@@ -8,8 +8,7 @@ import { loadAiConfig } from '@/server/ai/aiConfigStore';
 import { resolveJevModel } from '@/server/ai/jev/jevClientFactory';
 import { parseBody, sweepSessions } from '@/server/ai/routeHelpers';
 
-// mode validado pelo registry (invalid_mode); isPaper obrigatório.
-const BodySchema = z.object({ mode: z.string(), isPaper: z.boolean() });
+const BodySchema = z.object({ mode: z.enum(['shadow', 'active']), isPaper: z.boolean() });
 
 const STATUS: Record<string, number> = { active_not_unlocked: 403, invalid_mode: 400, db_unavailable: 503 };
 
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
 
   const res = await getSessionRegistry().start({
     userId: auth.userId,
-    mode: body.data.mode as any,
+    mode: body.data.mode,
     accessSource: config.accessSource,
     jevModel: resolveJevModel(),
     isPaper: body.data.isPaper,

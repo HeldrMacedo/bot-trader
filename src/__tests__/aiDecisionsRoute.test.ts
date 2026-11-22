@@ -85,6 +85,20 @@ describe('POST /api/ai/decisions', () => {
     expect((await POST(req({ decisionId: ID, stake: 'a' }))).status).toBe(400);
   });
 
+  it('concurrent POSTs for the same decision write only once', async () => {
+    put(ID);
+    let release: () => void = () => {};
+    m.create.mockImplementationOnce(() => new Promise((r) => { release = () => r({ id: 1 }); }));
+    const p1 = POST(req({ decisionId: ID, realOutcome: 'won' }));
+    await new Promise((r) => setTimeout(r, 0));
+    const r2 = await POST(req({ decisionId: ID, realOutcome: 'won' }));
+    release();
+    const r1 = await p1;
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(404);
+    expect(m.create).toHaveBeenCalledTimes(1);
+  });
+
   it('DB failure: 503 and record kept for retry', async () => {
     put(ID);
     m.create.mockRejectedValueOnce(new Error('db'));

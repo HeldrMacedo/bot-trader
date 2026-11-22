@@ -38,6 +38,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400 });
   }
 
+  // Remove antes de gravar: POSTs concorrentes da mesma decisão não gravam duas vezes.
+  pendingDecisions.delete(b.decisionId);
   try {
     await prisma.aiDecisionLog.create({
       data: {
@@ -59,9 +61,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch {
-    // Registro pendente mantido: o cliente pode tentar de novo dentro do TTL.
+    // Restaura o registro: o cliente pode tentar de novo (TTL reinicia).
+    pendingDecisions.put(b.decisionId, rec);
     return NextResponse.json({ error: 'db_unavailable' }, { status: 503 });
   }
-  pendingDecisions.delete(b.decisionId);
   return NextResponse.json({ stored: true });
 }
