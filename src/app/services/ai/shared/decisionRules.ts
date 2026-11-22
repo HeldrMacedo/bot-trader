@@ -4,7 +4,7 @@ import type { BearBot2AiConfig } from './aiConfig.schema';
 export interface JevNoulAnswer { noul: number }
 export interface JevScoreAnswer {
   score: number;
-  /** índice = nível de risco (0 primeiro) */
+  /** índice i = nível de risco i+1 (1 Muito Baixo … 5 Sem filtro) */
   probabilities: number[];
   legend?: unknown;
   confidence: number;
@@ -48,7 +48,7 @@ export function decidePreTrade(
 ): PreTradeDecision {
   const approveEntry = answers.approve_entry.noul;
   const riskAboveMax = answers.market_risk.probabilities.reduce(
-    (sum, p, level) => (level > config.maxRiskScore ? sum + p : sum),
+    (sum, p, i) => (i >= config.maxRiskScore ? sum + p : sum), // nível i+1 > max
     0,
   );
 

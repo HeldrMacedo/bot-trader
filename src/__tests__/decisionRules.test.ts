@@ -25,11 +25,11 @@ const answers = (o: Partial<{ approve: number; probs: number[]; mode: string; fi
 
 describe('decidePreTrade', () => {
   it('aprova quando approve >= min e risco acima do máximo < 0.5', () => {
-    const d = decidePreTrade(answers(), cfg()); // max=2 -> níveis 3,4 = 0.1
+    const d = decidePreTrade(answers(), cfg()); // max=2 -> índices 2,3,4 (níveis 3..5) = 0.2
     expect(d.action).toBe('approve');
     expect(d.fallbackApplied).toBe(false);
     expect(d.approveEntry).toBe(0.9);
-    expect(d.riskAboveMax).toBeCloseTo(0.1);
+    expect(d.riskAboveMax).toBeCloseTo(0.2);
   });
 
   it('aprova no limite exato (0.75 com 0.75)', () => {
@@ -47,7 +47,7 @@ describe('decidePreTrade', () => {
     const d = decidePreTrade(answers({ probs: [0.1, 0.1, 0.2, 0.3, 0.3] }), cfg());
     expect(d.action).toBe('veto');
     expect(d.reason).toBe('high_risk');
-    expect(d.riskAboveMax).toBeCloseTo(0.6);
+    expect(d.riskAboveMax).toBeCloseTo(0.8);
   });
 
   it('risco exatamente 0.5 veta (estritamente < 0.5)', () => {
@@ -66,6 +66,14 @@ describe('decidePreTrade', () => {
     const probs = [0.1, 0.1, 0.1, 0.3, 0.4];
     expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 2 })).action).toBe('veto');
     expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 4 })).action).toBe('approve');
+    expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 5 })).action).toBe('approve');
+  });
+
+  it('índice i = nível i+1: max=2 soma índices 2,3,4; max=1 soma 1..4; max=5 é 0', () => {
+    const probs = [0.1, 0.2, 0.3, 0.15, 0.25];
+    expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 2 })).riskAboveMax).toBeCloseTo(0.7);
+    expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 1 })).riskAboveMax).toBeCloseTo(0.9);
+    expect(decidePreTrade(answers({ probs }), cfg({ maxRiskScore: 5 })).riskAboveMax).toBe(0);
   });
 
   it('recommendedMode ignorado (null) se allowComboRouting=false', () => {
