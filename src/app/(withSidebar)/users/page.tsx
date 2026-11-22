@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { User } from "@prisma/client";
 import { deleteUser, getUsers, createUser, updateUser, getModules } from "./actions";
 import UserModal from "./UserModal";
+import GrantCreditsModal from "./GrantCreditsModal";
 import { UserGroupIcon } from "@heroicons/react/24/outline";
 import { useRouter } from "next/navigation";
 
@@ -39,6 +40,7 @@ export default function UsersPage() {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserWithModules | null>(null);
+  const [grantUser, setGrantUser] = useState<UserWithModules | null>(null);
 
   const loadUsers = async () => {
     const token = localStorage.getItem("access_token") || "";
@@ -215,6 +217,27 @@ export default function UsersPage() {
                       </svg>
                     </button>
                     <button
+                      onClick={() => setGrantUser(user)}
+                      title="Conceder créditos"
+                      aria-label="Conceder créditos"
+                      className="text-green-500 hover:text-green-400"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.5}
+                        stroke="currentColor"
+                        className="size-6"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                        />
+                      </svg>
+                    </button>
+                    <button
                       onClick={() => handleDelete(user.id.toString())}
                       className="text-red-600 hover:text-red-900"
                     >
@@ -283,6 +306,12 @@ export default function UsersPage() {
           onSubmit={handleSubmit}
           initialData={editingUser}
           availableModules={modules}
+        />
+
+        <GrantCreditsModal
+          isOpen={!!grantUser}
+          user={grantUser ? { id: grantUser.id, name: grantUser.name } : null}
+          onClose={() => setGrantUser(null)}
         />
       </div>
     </div>
