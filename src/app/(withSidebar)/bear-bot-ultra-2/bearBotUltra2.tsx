@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useBearBot } from '../../hooks/useBearBot2';
+import { useBearBotAi } from '../../hooks/useBearBotAi';
+import { aiClient, type AiSettingsResponse } from '../../services/aiClient';
+import AiConfigTab from './components/AiConfigTab';
 import { buildLoserSet } from '../../services/bearbot2.types';
 import { toast } from 'react-toastify';
 import MarketGrid from './components/MarketGrid';
@@ -33,13 +36,43 @@ function validateNumber(val: string, min: number, max: number, allowZero: boolea
   return v;
 }
 
-export default function BearBotUltra() {
+interface BearBotUltraProps {
+  /** Usuário tem o Module `bear-bot-ai` ativo (page.tsx via useModuleAccess). */
+  hasAiModule?: boolean;
+}
+
+export default function BearBotUltra({ hasAiModule = false }: BearBotUltraProps = {}) {
   const {
     state, config, updateConfig, executeTrade, startBot, stopBot, abortOp,
     resetStats, manualFire, exportCSV, isConnected, accountInfo, switchAccount,
-    getDynamicDifferDigit
+    getDynamicDifferDigit, aiBridge
   } = useBearBot();
   const activeAccount = accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
+
+  // ── IA híbrida (Fase 1, Shadow). Sem o Module nada é buscado; em modo normal
+  // só o GET de settings (para saber o modo) e o hook fica inerte.
+  const [activeTab, setActiveTab] = useState<'bot' | 'ai'>('bot');
+  const [aiSettings, setAiSettings] = useState<AiSettingsResponse | null>(null);
+  useEffect(() => {
+    if (!hasAiModule) return;
+    let alive = true;
+    aiClient.getSettings().then((s) => { if (alive) setAiSettings(s); }).catch(() => {});
+    return () => { alive = false; };
+  }, [hasAiModule]);
+  // Saldo congelado no instante em que o robô liga (base do drawdown do snapshot).
+  const sessionBaseRef = useRef<number | undefined>(undefined);
+  if (!config.autoOn) {
+    const b = Number(activeAccount?.balance);
+    sessionBaseRef.current = Number.isFinite(b) ? b : undefined;
+  }
+  const ai = useBearBotAi({
+    bridge: aiBridge,
+    config: aiSettings?.config,
+    running: !!config.autoOn,
+    isPaper: !!config.paperMode,
+    sessionBase: sessionBaseRef.current,
+    enabled: hasAiModule,
+  });
   const isAuthenticated = !!activeAccount;
   const tradesThisHourCount = state.tradesThisHour.filter((t) => t > Date.now() - 3_600_000).length;
   const cooldownLeftMs = state.lastTradeTime > 0
@@ -283,7 +316,23 @@ export default function BearBotUltra() {
         </div>
       </div>
 
-      {/* Grid Principal */}
+      {hasAiModule && (
+        <div role="tablist" className="px-4 pt-4 flex gap-2">
+          {([['bot', 'Painel do Robô'], ['ai', 'Configuração da IA']] as const).map(([id, label]) => (
+            <button key={id} role="tab" type="button" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}
+              className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all ${activeTab === id ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-[#131925] text-[#8593aa] border-[#222c3f] hover:text-[#eef2f8]'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {hasAiModule && activeTab === 'ai' ? (
+        <div className="w-full p-4 max-w-3xl">
+          <AiConfigTab settings={aiSettings} onSettingsSaved={setAiSettings} sessionId={ai.sessionId} aiStatus={ai.active ? ai.status : undefined} />
+        </div>
+      ) : (
+      /* Grid Principal */
       <div className="w-full p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
 
         {/* Coluna Esquerda (3/12) */}
@@ -858,10 +907,12 @@ export default function BearBotUltra() {
 
         {/* Coluna Direita: IA Detalhada & Logs (3/12) */}
         <div className="lg:col-span-3 flex flex-col gap-4">
-          <IntelPanel config={config} state={state} />
+          <IntelPanel config={config} state={state}
+            aiShadow={ai.active && aiSettings ? { mode: aiSettings.config.mode, lastDecision: ai.lastDecision } : undefined} />
           <TradeLogComponent state={state} onExport={exportCSV} onReset={resetStats} />
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -2,10 +2,41 @@
 
 import { BotConfig, BotState, MARKETS, aiScoreMatches, buildLoserSet } from '../../../services/bearbot2.types';
 import HelpTip from './HelpTip';
+import type { AiLastDecision } from '../../../hooks/useBearBotAi';
+import type { AiExecutionMode } from '../../../services/ai/shared/aiConfig.schema';
 
 interface IntelPanelProps {
   config: BotConfig;
   state: BotState;
+  /** Última decisão do Jev em Shadow (useBearBotAi). Sem isso o painel fica como antes. */
+  aiShadow?: { mode: AiExecutionMode; lastDecision: AiLastDecision | null };
+}
+
+const pct = (v: number | undefined) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '—');
+
+/** Fase 1: o Jev só observa ('active' ainda roda como shadow), então o texto é condicional. */
+function AiShadowCard({ decision }: { decision: AiLastDecision }) {
+  const approve = decision.action === 'approve';
+  return (
+    <div className={`p-3 border rounded-lg flex flex-col gap-1 ${approve ? 'bg-[#0d1f14] border-green-800' : 'bg-[#1f0d0f] border-red-800'}`}>
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] text-[#8593aa] uppercase tracking-wider">🤖 IA Shadow (Simulação)</span>
+        {decision.fallbackApplied && (
+          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded border border-yellow-500/40 text-yellow-400 bg-yellow-500/10">
+            fallback: {decision.reason ?? 'desconhecido'}
+          </span>
+        )}
+      </div>
+      <span className={`text-xs font-bold ${approve ? 'text-green-400' : 'text-red-400'}`}>
+        {approve ? 'Jev: aprovaria' : 'Jev: vetaria'}
+      </span>
+      <div className="grid grid-cols-3 gap-2 text-[10px] font-mono">
+        <div className="flex flex-col"><span className="text-gray-500">Aprovação</span><span data-testid="ai-shadow-approve" className="font-bold text-cyan-400">{pct(decision.approveEntry)}</span></div>
+        <div className="flex flex-col"><span className="text-gray-500">Risco &gt; máx.</span><span data-testid="ai-shadow-risk" className="font-bold text-yellow-400">{pct(decision.riskAboveMax)}</span></div>
+        <div className="flex flex-col"><span className="text-gray-500">Latência</span><span data-testid="ai-shadow-latency" className="font-bold text-gray-300">{Math.round(decision.latencyMs)} ms</span></div>
+      </div>
+    </div>
+  );
 }
 
 function getIntelColor(score: number) {
@@ -34,7 +65,7 @@ function getRecLabel(rec: string) {
   }
 }
 
-export default function IntelPanel({ config, state }: IntelPanelProps) {
+export default function IntelPanel({ config, state, aiShadow }: IntelPanelProps) {
   const intel = state.marketIntel[config.activeSym];
   const colors = intel ? getIntelColor(intel.opportunityScore) : getIntelColor(0);
   const arr = state.tickData[config.activeSym]?.digits || [];
@@ -71,6 +102,10 @@ export default function IntelPanel({ config, state }: IntelPanelProps) {
       <h2 className="text-sm font-bold uppercase tracking-wider text-[#8593aa] flex items-center gap-2">
         <span className="text-lg">🧠</span> ANÁLISE DO MERCADO ATIVO
       </h2>
+
+      {aiShadow && aiShadow.mode !== 'normal' && aiShadow.lastDecision && (
+        <AiShadowCard decision={aiShadow.lastDecision} />
+      )}
 
       {intel ? (
         <>

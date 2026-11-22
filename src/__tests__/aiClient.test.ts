@@ -218,6 +218,31 @@ describe('aiClient', () => {
     expect(await aiClient.recordDecision(payload)).toEqual({ ok: false, stored: false });
   });
 
+  it('credenciais BYOK: GET lista, POST envia a chave uma vez, DELETE e test por provider', async () => {
+    fetchMock.mockResolvedValue(json(200, { byokAvailable: true, credentials: [] }));
+    expect(await aiClient.getCredentials()).toEqual({ byokAvailable: true, credentials: [] });
+    expect(lastCall()[0]).toBe('/api/ai/credentials');
+    expect(lastCall()[1].method).toBe('GET');
+
+    fetchMock.mockResolvedValue(json(200, { provider: 'typesafe', hasKey: true, last4: 'abcd' }));
+    expect(await aiClient.saveCredential('typesafe', 'sk-xyz-abcd')).toEqual({ provider: 'typesafe', hasKey: true, last4: 'abcd' });
+    expect(lastCall()[1].method).toBe('POST');
+    expect(bodyOf(lastCall())).toEqual({ provider: 'typesafe', apiKey: 'sk-xyz-abcd' });
+
+    fetchMock.mockResolvedValue(json(200, { provider: 'typesafe', hasKey: false, last4: null }));
+    await aiClient.deleteCredential('typesafe');
+    expect(lastCall()[0]).toBe('/api/ai/credentials?provider=typesafe');
+    expect(lastCall()[1].method).toBe('DELETE');
+
+    fetchMock.mockResolvedValue(json(200, { ok: true, latencyMs: 120 }));
+    expect(await aiClient.testCredential('typesafe')).toEqual({ ok: true, latencyMs: 120 });
+    expect(lastCall()[0]).toBe('/api/ai/credentials/test');
+    expect(bodyOf(lastCall())).toEqual({ provider: 'typesafe' });
+
+    fetchMock.mockResolvedValue(json(503, { error: 'byok_unavailable' }));
+    await expect(aiClient.saveCredential('typesafe', 'k')).rejects.toBeInstanceOf(AiClientError);
+  });
+
   it('sem token no localStorage não envia Authorization (cookie ainda vale)', async () => {
     localStorage.clear();
     fetchMock.mockResolvedValue(json(200, { ok: true }));

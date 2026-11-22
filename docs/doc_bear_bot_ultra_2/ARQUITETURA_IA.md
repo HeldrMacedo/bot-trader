@@ -488,6 +488,8 @@ Variáveis novas: `TYPESAFE_API_KEY`, `JEV_MODEL` (padrão `jev-1.14.0`), `JEV_G
 - Badges no `MarketGrid` (Fase 2), botão "Explicar decisão atual" no `IntelPanel` (Fase 3), modal de compra de créditos (Fase 4).
 - Ação admin "Conceder créditos" e "Liberar modo Ativo" em `users/`.
 
+**Entregue na Fase 1:** `AiConfigTab.tsx` com blocos 1, 2 (créditos ou BYOK da chave Jev/`typesafe`, que só mostra `••••last4`), 3 parcial (gate, confiança, risco, fallback, timeout, single/combo; radar, pós-loss e dígito aparecem desabilitados como "Fase 2"), 4 como aviso de Fase 3, 5 (circuit breaker e limites por sessão) e 6 (saldo, consumo da sessão e persistência de metadados). A aba aparece só com o Module `bear-bot-ai` (`page.tsx` → `useModuleAccess('bear-bot-ai')` → prop `hasAiModule`). `bearBotUltra2.tsx` busca settings uma vez e monta `useBearBotAi`. O `sessionBase` é o saldo da conta congelado quando o robô liga. O `IntelPanel` mostra a última decisão do Jev (aprovaria/vetaria, % de aprovação, % de risco acima do máximo, latência e o motivo do fallback). Em `users/`, `GrantCreditsModal.tsx` concede créditos. "Liberar modo Ativo" e o progresso da elegibilidade ficam para a Fase 2.
+
 ---
 
 ## 13. Divergências em relação à especificação

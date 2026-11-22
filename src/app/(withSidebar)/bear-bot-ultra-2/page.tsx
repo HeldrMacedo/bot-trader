@@ -6,6 +6,8 @@ import BearBotUltra from "./bearBotUltra2";
 
 export default function Page() {
   const { hasAccess, loading } = useModuleAccess("BearBotUltra2.0");
+  // Aba "Configuração da IA" só para quem tem o Module da IA híbrida.
+  const { hasAccess: hasAiModule } = useModuleAccess("bear-bot-ai");
 
   return (
     <div>
@@ -29,7 +31,7 @@ export default function Page() {
           </div>
         </div>
       ) : hasAccess ? (
-        <BearBotUltra />
+        <BearBotUltra hasAiModule={hasAiModule} />
       ) : (
         <HasAcessComponet />
       )}

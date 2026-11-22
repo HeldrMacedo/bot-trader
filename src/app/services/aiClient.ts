@@ -43,6 +43,15 @@ export interface AiBalanceResponse {
 }
 export interface AiStartSessionResponse { sessionId: string; config: BearBot2AiConfig }
 
+/** Provedores BYOK das rotas /api/ai/credentials (typesafe = Jev). */
+export type AiCredentialProvider = 'typesafe' | 'gemini';
+/** Só metadados: a chave nunca volta ao navegador. */
+export interface AiCredentialStatus { provider: AiCredentialProvider; hasKey: boolean; last4: string | null }
+export interface AiCredentialsResponse { byokAvailable: boolean; credentials: AiCredentialStatus[] }
+export type AiCredentialTestResult =
+  | { ok: true; latencyMs: number }
+  | { ok: false; error: 'invalid_key' | 'rate_limited' | 'timeout' | 'upstream' | string };
+
 export interface AiPreTradeResult {
   /** null quando a decisão é local (não há registro pendente no servidor). */
   decisionId: string | null;
@@ -153,6 +162,23 @@ export const aiClient = {
   getBalance(sessionId?: string): Promise<AiBalanceResponse> {
     const qs = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
     return strict('GET', `/api/ai/credits/balance${qs}`);
+  },
+
+  getCredentials(): Promise<AiCredentialsResponse> {
+    return strict('GET', '/api/ai/credentials');
+  },
+
+  /** Envia a chave uma única vez; a resposta traz só hasKey/last4. */
+  saveCredential(provider: AiCredentialProvider, apiKey: string): Promise<AiCredentialStatus> {
+    return strict('POST', '/api/ai/credentials', { provider, apiKey });
+  },
+
+  deleteCredential(provider: AiCredentialProvider): Promise<AiCredentialStatus> {
+    return strict('DELETE', `/api/ai/credentials?provider=${encodeURIComponent(provider)}`);
+  },
+
+  testCredential(provider: AiCredentialProvider): Promise<AiCredentialTestResult> {
+    return strict('POST', '/api/ai/credentials/test', { provider });
   },
 
   async startSession(args: { mode: AiSessionMode; isPaper: boolean }): Promise<AiStartSessionResponse | null> {
