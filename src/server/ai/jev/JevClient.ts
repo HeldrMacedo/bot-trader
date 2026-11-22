@@ -13,10 +13,14 @@ export interface JevInferRequest {
   retries?: 0 | 1;
 }
 
+export interface JevUsage { input_tokens: number; output_tokens: number }
+
 export interface JevInferResult {
   answers: Record<string, unknown>;
   latencyMs: number;
+  /** Versão que de fato rodou (resposta); cai no modelo requisitado se ausente. */
   model: string;
+  usage?: JevUsage;
 }
 
 export interface JevClient {

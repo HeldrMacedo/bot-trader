@@ -6,7 +6,7 @@ describe('JEV_QUESTIONS_V1', () => {
   it('approve_entry e any_mode_fits são noul', () => {
     expect(JEV_QUESTIONS_V1.approve_entry.type).toBe('noul');
     expect(JEV_QUESTIONS_V1.any_mode_fits.type).toBe('noul');
-    expect(JEV_QUESTIONS_V1.approve_entry.question.length).toBeGreaterThan(20);
+    expect(JEV_QUESTIONS_V1.approve_entry.instructions.length).toBeGreaterThan(20);
   });
   it('market_risk é score com 5 níveis', () => {
     const q = JEV_QUESTIONS_V1.market_risk;

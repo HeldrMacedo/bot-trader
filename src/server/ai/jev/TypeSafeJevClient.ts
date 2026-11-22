@@ -3,7 +3,7 @@
 import type { JevQuestion } from '@/app/services/ai/shared/jevQuestions';
 import {
   JevBadRequestError, JevRateLimitedError, JevResponseFormatError, JevTimeoutError, JevUpstreamError,
-  type JevClient, type JevInferRequest, type JevInferResult,
+  type JevClient, type JevUsage, type JevInferRequest, type JevInferResult,
 } from './JevClient';
 
 export const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
@@ -19,7 +19,9 @@ function validAnswer(q: JevQuestion, a: unknown): boolean {
     case 'noul':
       return isNum(a.noul) && a.noul >= 0 && a.noul <= 1;
     case 'score':
-      return isNum(a.score) && Array.isArray(a.probabilities) && a.probabilities.every(isNum) && isNum(a.confidence);
+      // probabilities: objeto { "0": p, "1": p, ... } (não array); score fracionário.
+      return isNum(a.score) && isObj(a.probabilities) && Object.values(a.probabilities).every(isNum)
+        && isNum(a.confidence) && (a.legend === undefined || isObj(a.legend));
     case 'choice':
       return typeof a.choice === 'string' && isObj(a.probabilities)
         && Object.values(a.probabilities).every(isNum) && isNum(a.confidence);
@@ -28,16 +30,25 @@ function validAnswer(q: JevQuestion, a: unknown): boolean {
   }
 }
 
-/** Resposta esperada: `{ answers: { <nome>: <resposta> } }` (formato não documentado; premissa). */
-function validate(body: unknown, questions: Record<string, JevQuestion>): Record<string, unknown> {
+/** Resposta oficial: `{ model, answers: { <nome>: { type, ... } }, usage }`. */
+function validate(body: unknown, questions: Record<string, JevQuestion>): ParsedBody {
   if (!isObj(body) || !isObj(body.answers)) throw new JevResponseFormatError('Jev: resposta sem "answers"');
   for (const [name, q] of Object.entries(questions)) {
     if (!validAnswer(q, body.answers[name])) {
       throw new JevResponseFormatError(`Jev: resposta inválida para a pergunta "${name}"`);
     }
   }
-  return body.answers;
+  const usage = isObj(body.usage) && isNum(body.usage.input_tokens) && isNum(body.usage.output_tokens)
+    ? { input_tokens: body.usage.input_tokens, output_tokens: body.usage.output_tokens }
+    : undefined;
+  return {
+    answers: body.answers,
+    model: typeof body.model === 'string' && body.model ? body.model : undefined,
+    usage,
+  };
 }
+
+interface ParsedBody { answers: Record<string, unknown>; model?: string; usage?: JevUsage }
 
 export interface TypeSafeJevClientOptions {
   sleep?: (ms: number) => Promise<void>;
@@ -57,19 +68,25 @@ export class TypeSafeJevClient implements JevClient {
     const start = Date.now();
     const deadline = start + req.timeoutMs;
     try {
-      const answers = await this.attempt(req, deadline);
-      return { answers, latencyMs: Date.now() - start, model: req.model };
+      const p = await this.attempt(req, deadline);
+      return this.result(p, req, start);
     } catch (err) {
       const retryable = err instanceof JevRateLimitedError || (err instanceof JevUpstreamError && err.network);
       // Orçamento total: a 2ª tentativa só ocorre se sobrar tempo além do backoff.
       if (!(req.retries === 1 && retryable) || deadline - Date.now() <= RETRY_BACKOFF_MS) throw err;
       await this.sleep(RETRY_BACKOFF_MS);
-      const answers = await this.attempt(req, deadline);
-      return { answers, latencyMs: Date.now() - start, model: req.model };
+      const p = await this.attempt(req, deadline);
+      return this.result(p, req, start);
     }
   }
 
-  private async attempt(req: JevInferRequest, deadline: number): Promise<Record<string, unknown>> {
+  private result(p: ParsedBody, req: JevInferRequest, start: number): JevInferResult {
+    const r: JevInferResult = { answers: p.answers, latencyMs: Date.now() - start, model: p.model ?? req.model };
+    if (p.usage) r.usage = p.usage;
+    return r;
+  }
+
+  private async attempt(req: JevInferRequest, deadline: number): Promise<ParsedBody> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), Math.max(1, deadline - Date.now()));
     try {

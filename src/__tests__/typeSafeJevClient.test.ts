@@ -8,12 +8,16 @@ import { JEV_QUESTIONS_V1 } from '@/app/services/ai/shared/jevQuestions';
 const KEY = 'sk-secret-12345';
 const questions = JEV_QUESTIONS_V1 as any;
 const goodAnswers = {
-  approve_entry: { noul: 0.9 },
-  market_risk: { score: 1, probabilities: [0.1, 0.7, 0.1, 0.05, 0.05], legend: 'baixo', confidence: 0.8 },
-  recommended_mode: { choice: 'single', probabilities: { single: 0.8, combo: 0.1, skip: 0.1 }, confidence: 0.7 },
-  any_mode_fits: { noul: 0.8 },
+  approve_entry: { type: 'noul', noul: 0.9 },
+  market_risk: {
+    type: 'score', score: 1.2, confidence: 0.8, legend: { '0': 'a', '1': 'b' },
+    probabilities: { '0': 0.1, '1': 0.7, '2': 0.1, '3': 0.05, '4': 0.05 },
+  },
+  recommended_mode: { type: 'choice', choice: 'single', probabilities: { single: 0.8, combo: 0.1, skip: 0.1 }, confidence: 0.7 },
+  any_mode_fits: { type: 'noul', noul: 0.8 },
 };
-const ok = (body: unknown = { answers: goodAnswers }) =>
+const goodBody = { model: 'jev-1.14.2', answers: goodAnswers, usage: { input_tokens: 300, output_tokens: 0 } };
+const ok = (body: unknown = goodBody) =>
   ({ ok: true, status: 200, json: async () => body }) as any;
 const status = (s: number) => ({ ok: false, status: s, json: async () => ({}) }) as any;
 const req = (extra: object = {}) => ({
@@ -35,8 +39,16 @@ describe('TypeSafeJevClient', () => {
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(JSON.parse(init.body)).toEqual({ model: 'jev-1.14.0', state: { a: 1 }, questions });
     expect(r.answers).toEqual(goodAnswers);
-    expect(r.model).toBe('jev-1.14.0');
+    expect(r.model).toBe('jev-1.14.2'); // versão que de fato rodou
+    expect(r.usage).toEqual({ input_tokens: 300, output_tokens: 0 });
     expect(typeof r.latencyMs).toBe('number');
+  });
+
+  it('usa o model requisitado quando a resposta não traz model', async () => {
+    fetchMock.mockResolvedValue(ok({ answers: goodAnswers }));
+    const r = await new TypeSafeJevClient().infer(req());
+    expect(r.model).toBe('jev-1.14.0');
+    expect(r.usage).toBeUndefined();
   });
 
   it('rejeita jev-latest/jev-preview sem chamar fetch', async () => {
@@ -127,6 +139,7 @@ describe('TypeSafeJevClient', () => {
       ['noul fora de 0..1', { answers: { ...goodAnswers, approve_entry: { noul: 1.5 } } }],
       ['noul não numérico', { answers: { ...goodAnswers, approve_entry: { noul: 'sim' } } }],
       ['score sem probabilities', { answers: { ...goodAnswers, market_risk: { score: 1, confidence: 0.5 } } }],
+      ['score com probabilities array', { answers: { ...goodAnswers, market_risk: { ...goodAnswers.market_risk, probabilities: [0.5, 0.5] } } }],
       ['choice com probabilities array', { answers: { ...goodAnswers, recommended_mode: { choice: 'single', probabilities: [1], confidence: 1 } } }],
       ['choice sem confidence', { answers: { ...goodAnswers, recommended_mode: { choice: 'single', probabilities: { single: 1 } } } }],
     ];

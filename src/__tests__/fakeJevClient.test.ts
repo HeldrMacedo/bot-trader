@@ -15,7 +15,10 @@ describe('FakeJevClient', () => {
     const an: any = a.answers;
     expect(an.approve_entry.noul).toBeGreaterThanOrEqual(0);
     expect(an.approve_entry.noul).toBeLessThanOrEqual(1);
-    expect(an.market_risk.probabilities).toHaveLength(5);
+    expect(Object.keys(an.market_risk.probabilities)).toEqual(['0', '1', '2', '3', '4']);
+    expect(an.market_risk.type).toBe('score');
+    expect(an.approve_entry.type).toBe('noul');
+    expect(an.recommended_mode.type).toBe('choice');
     expect(an.market_risk.score).toBeGreaterThanOrEqual(0);
     expect(Object.keys(an.recommended_mode.probabilities).sort()).toEqual(['combo', 'single', 'skip']);
     expect(['combo', 'single', 'skip']).toContain(an.recommended_mode.choice);
@@ -29,9 +32,9 @@ describe('FakeJevClient', () => {
   });
 
   it('answers fixas sobrepõem por pergunta', async () => {
-    const f = new FakeJevClient({ answers: { approve_entry: { noul: 0.01 } } });
+    const f = new FakeJevClient({ answers: { approve_entry: { type: 'noul', noul: 0.01 } } });
     const r: any = await f.infer(req());
-    expect(r.answers.approve_entry).toEqual({ noul: 0.01 });
+    expect(r.answers.approve_entry).toEqual({ type: 'noul', noul: 0.01 });
     expect(r.answers.market_risk).toBeDefined();
   });
 

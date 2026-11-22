@@ -3,9 +3,9 @@
 
 export const QUESTIONS_VERSION = 'v1';
 
-export interface JevNoulQuestion { type: 'noul'; question: string }
-export interface JevScoreQuestion { type: 'score'; question: string; criteria: string[] }
-export interface JevChoiceQuestion { type: 'choice'; question: string; criteria: Record<string, string> }
+export interface JevNoulQuestion { type: 'noul'; instructions: string }
+export interface JevScoreQuestion { type: 'score'; instructions: string; criteria: string[] }
+export interface JevChoiceQuestion { type: 'choice'; instructions: string; criteria: Record<string, string> }
 export type JevQuestion = JevNoulQuestion | JevScoreQuestion | JevChoiceQuestion;
 
 export interface JevQuestionsV1 {
@@ -26,12 +26,12 @@ function deepFreeze<T>(obj: T): T {
 export const JEV_QUESTIONS_V1: Readonly<JevQuestionsV1> = deepFreeze({
   approve_entry: {
     type: 'noul',
-    question:
+    instructions:
       'Entrar agora? Sim se oportunidade alta ou média, sem drawdown severo e com menos de três perdas consecutivas. Não se oportunidade baixa.',
   },
   market_risk: {
     type: 'score',
-    question: 'Risco de entrar agora? Nível 0 é o menor.',
+    instructions: 'Risco de entrar agora? Nível 0 é o menor.',
     criteria: [
       'mínimo: oportunidade alta, sem perdas consecutivas',
       'baixo: oportunidade alta ou média, até uma perda',
@@ -42,7 +42,7 @@ export const JEV_QUESTIONS_V1: Readonly<JevQuestionsV1> = deepFreeze({
   },
   recommended_mode: {
     type: 'choice',
-    question: 'Qual modo de entrada?',
+    instructions: 'Qual modo de entrada?',
     criteria: {
       single: 'um contrato; risco baixo ou médio',
       combo: 'dois contratos; só com oportunidade alta, sem perdas consecutivas',
@@ -51,6 +51,6 @@ export const JEV_QUESTIONS_V1: Readonly<JevQuestionsV1> = deepFreeze({
   },
   any_mode_fits: {
     type: 'noul',
-    question: 'Algum modo (single, combo ou skip) serve? Não se os sinais forem contraditórios.',
+    instructions: 'Algum modo (single, combo ou skip) serve? Não se os sinais forem contraditórios.',
   },
 });
