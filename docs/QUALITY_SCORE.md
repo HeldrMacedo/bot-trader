@@ -1,6 +1,6 @@
 # Qualidade por domínio
 
-Atualizado em 2026-11-21. Nota 0–5 (0 = sem garantia, 5 = coberto, documentado e verificado mecanicamente). Baseada em inspeção de testes/docs, **não** em cobertura medida, salvo onde indicado. Reavaliar ao fechar um plano ou pagar dívida.
+Atualizado em 2026-11-22. Nota 0–5 (0 = sem garantia, 5 = coberto, documentado e verificado mecanicamente). Baseada em inspeção de testes/docs, **não** em cobertura medida, salvo onde indicado. Reavaliar ao fechar um plano ou pagar dívida.
 
 | Domínio | Testes | Docs | Nota | Lacuna principal |
 |---------|--------|------|------|------------------|
@@ -11,6 +11,7 @@ Atualizado em 2026-11-21. Nota 0–5 (0 = sem garantia, 5 = coberto, documentado
 | Operações/Histórico | `operation*`, `history*`, `manualFinishedTrade` | nenhum doc dedicado | 3 | Falta doc de contrato de `Operation` |
 | Autenticação | `auth`, `login`, `register`, `resetPassword`, `middleware`, `rateLimiter` | `AUTH_ROUTES.md`, [SECURITY.md](SECURITY.md) | 3 | Rate limit só em memória |
 | Deriv (`DerivService`) | `derivServiceOtpAuth`, `derivTokenDiagnostics`, `derivProfitTableRange` | `DERIV_OAUTH_MIGRATION.md` | 2 | Reconexão e canais pouco testados |
+| IA híbrida (`ai`, Fase 1) | ~35 arquivos novos (schema, estado/regras, cliente Jev, cripto, créditos, sessão/breaker/rate limit, rotas, hook, UI); sem rede real (fakes) | [ARQUITETURA_IA.md](doc_bear_bot_ultra_2/ARQUITETURA_IA.md), plano ativo | 3 | Estado em memória (processo único); migração e seed não verificados em MySQL real; sem E2E contra o Jev real; elegibilidade do Ativo só na Fase 2 |
 | Docs/Harness | `docsHarness.test.ts` | este índice | 3 | Sem lint de arquitetura nem agente de limpeza recorrente |
 
 ## Camadas

@@ -2,7 +2,7 @@
 
 - Especificação: [../../doc_bear_bot_ultra_2/ESPECIFICACAO_IA.md](../../doc_bear_bot_ultra_2/ESPECIFICACAO_IA.md)
 - Arquitetura (fonte da verdade técnica): [../../doc_bear_bot_ultra_2/ARQUITETURA_IA.md](../../doc_bear_bot_ultra_2/ARQUITETURA_IA.md)
-- Criado: 2026-11-22 · Estado: **não iniciado**
+- Criado: 2026-11-22 · Estado: **Fase 1 concluída** (Fases 2–4 não iniciadas)
 
 ## Objetivo
 
@@ -23,55 +23,55 @@ Entregar, em 4 fases independentes e mergeáveis, a camada de IA opcional do `be
 Saída: usuário com o Module `bear-bot-ai` configura a IA, escolhe BYOK ou créditos (concedidos pelo admin), roda o bot em Shadow e vê as decisões do Jev em cada entrada, gravadas para análise. Nada bloqueia compra.
 
 ### 1.1 Dependências e ambiente
-- [ ] Adicionar `zod` (`npm i zod`). Teste: `aiConfig.schema.test.ts` importa `z` (falha antes da instalação).
-- [ ] Documentar variáveis em `docs/SECURITY.md` e `.env.example` (sem valores): `TYPESAFE_API_KEY`, `JEV_MODEL`, `JEV_GLOBAL_RPS`, `GEMINI_API_KEY`, `GEMINI_MODEL_REPORT`, `GEMINI_MODEL_FAST`, `AI_CREDENTIALS_KEY`.
+- [x] Adicionar `zod` (`npm i zod`). Teste: `aiConfig.schema.test.ts` importa `z` (falha antes da instalação).
+- [x] Documentar variáveis em `docs/SECURITY.md` e `.env.example` (sem valores): `TYPESAFE_API_KEY`, `JEV_MODEL`, `JEV_GLOBAL_RPS`, `GEMINI_API_KEY`, `GEMINI_MODEL_REPORT`, `GEMINI_MODEL_FAST`, `AI_CREDENTIALS_KEY`.
 
 ### 1.2 Schema de configuração (puro)
-- [ ] Teste `aiConfig.schema.test.ts`: padrões da spec (modo `normal`, gate ligado, `minApprovalProbability` 0.75, `maxRiskScore` 2, timeout 400, fallback `fallback_local`, circuit 3, tetos 500/20); rejeita `minApprovalProbability` fora de 0.50–0.95 e passo ≠ 0.05; rejeita `jevTimeoutMs` fora de 200–1000; rejeita `jevModelVersion` que comece com `jev-latest`/`jev-preview`; `parse({})` devolve config padrão completa.
-- [ ] Implementar `src/app/services/ai/shared/aiConfig.schema.ts` com `BearBot2AiConfigSchema` e `type BearBot2AiConfig = z.infer<...>`; reexportar tipos em `bearbot2.types.ts`.
+- [x] Teste `aiConfig.schema.test.ts`: padrões da spec (modo `normal`, gate ligado, `minApprovalProbability` 0.75, `maxRiskScore` 2, timeout 400, fallback `fallback_local`, circuit 3, tetos 500/20); rejeita `minApprovalProbability` fora de 0.50–0.95 e passo ≠ 0.05; rejeita `jevTimeoutMs` fora de 200–1000; rejeita `jevModelVersion` que comece com `jev-latest`/`jev-preview`; `parse({})` devolve config padrão completa.
+- [x] Implementar `src/app/services/ai/shared/aiConfig.schema.ts` com `BearBot2AiConfigSchema` e `type BearBot2AiConfig = z.infer<...>`; reexportar tipos em `bearbot2.types.ts`.
 
 ### 1.3 `buildJevState` e perguntas (puro)
-- [ ] Teste `jevState.test.ts`: cada faixa de `JEV_BUCKETS` nas fronteiras (valor igual ao limite, ±epsilon); saída não contém nenhum número cru exceto contagens pequenas de VL ("3 de 3"); estimativa de tokens (state + `JEV_QUESTIONS_V1`) ≤ 350 para o pior caso; snapshot de paper e real geram o mesmo state.
-- [ ] Teste `jevQuestions.test.ts`: `JEV_QUESTIONS_V1` tem `approve_entry` (noul), `market_risk` (score, 5 níveis), `recommended_mode` (choice single/combo/skip), `any_mode_fits` (noul); objeto congelado; `QUESTIONS_VERSION = 'v1'`.
-- [ ] Implementar `jevState.ts` e `jevQuestions.ts`.
+- [x] Teste `jevState.test.ts`: cada faixa de `JEV_BUCKETS` nas fronteiras (valor igual ao limite, ±epsilon); saída não contém nenhum número cru exceto contagens pequenas de VL ("3 de 3"); estimativa de tokens (state + `JEV_QUESTIONS_V1`) ≤ 350 para o pior caso; snapshot de paper e real geram o mesmo state.
+- [x] Teste `jevQuestions.test.ts`: `JEV_QUESTIONS_V1` tem `approve_entry` (noul), `market_risk` (score, 5 níveis), `recommended_mode` (choice single/combo/skip), `any_mode_fits` (noul); objeto congelado; `QUESTIONS_VERSION = 'v1'`.
+- [x] Implementar `jevState.ts` e `jevQuestions.ts`.
 
 ### 1.4 Regras de decisão (puro)
-- [ ] Teste `decisionRules.test.ts`:
+- [x] Teste `decisionRules.test.ts`:
   - aprova com `approve_entry ≥ min` e `P(risco > max) < 0.5`;
   - veta se qualquer condição falha;
   - `recommended_mode` ignorado se `allowComboRouting = false` ou `any_mode_fits < 0.3`;
   - fallback: `fallback_local` → `approve`, `skip_entry` → `veto`, ambos com `fallbackApplied = true` e `reason`.
-- [ ] Implementar `decisionRules.ts` (`decidePreTrade(answers, config)`, `fallbackDecision(config, reason)`).
+- [x] Implementar `decisionRules.ts` (`decidePreTrade(answers, config)`, `fallbackDecision(config, reason)`).
 
 ### 1.5 Cliente Jev (servidor)
-- [ ] Teste `typeSafeJevClient.test.ts` (fetch mockado): envia `POST https://api.typesafe.ai/v1/systemone` com `Authorization: Bearer`, `model` da config, `state`, `questions`; aborta no timeout e lança `JevTimeoutError`; mapeia 429/529 para `JevRateLimitedError`, 400/422 para `JevBadRequestError`, outros para `JevUpstreamError`; **zero retry** quando `retries = 0`; com `retries = 1` refaz uma vez após backoff só em 429/529/rede; valida resposta (answers com os nomes pedidos) e rejeita formato inesperado.
-- [ ] Implementar `src/server/ai/jev/JevClient.ts`, `TypeSafeJevClient.ts`, `FakeJevClient.ts` (respostas determinísticas por seed, para dev e testes).
+- [x] Teste `typeSafeJevClient.test.ts` (fetch mockado): envia `POST https://api.typesafe.ai/v1/systemone` com `Authorization: Bearer`, `model` da config, `state`, `questions`; aborta no timeout e lança `JevTimeoutError`; mapeia 429/529 para `JevRateLimitedError`, 400/422 para `JevBadRequestError`, outros para `JevUpstreamError`; **zero retry** quando `retries = 0`; com `retries = 1` refaz uma vez após backoff só em 429/529/rede; valida resposta (answers com os nomes pedidos) e rejeita formato inesperado.
+- [x] Implementar `src/server/ai/jev/JevClient.ts`, `TypeSafeJevClient.ts`, `FakeJevClient.ts` (respostas determinísticas por seed, para dev e testes).
 
 ### 1.6 Criptografia BYOK
-- [ ] Teste `aiCrypto.test.ts`: round-trip; IV diferente a cada `encrypt`; `authTag` adulterado falha; sem `AI_CREDENTIALS_KEY` → `isByokAvailable() === false` e `encrypt` lança; `last4` correto.
-- [ ] Implementar `src/server/ai/crypto.ts` (Node `crypto`, AES-256-GCM, `keyVersion = 1`).
+- [x] Teste `aiCrypto.test.ts`: round-trip; IV diferente a cada `encrypt`; `authTag` adulterado falha; sem `AI_CREDENTIALS_KEY` → `isByokAvailable() === false` e `encrypt` lança; `last4` correto.
+- [x] Implementar `src/server/ai/crypto.ts` (Node `crypto`, AES-256-GCM, `keyVersion = 1`).
 
 ### 1.7 Schema Prisma
-- [ ] Adicionar modelos `UserAiSettings`, `UserAiCredential`, `UserCreditBalance`, `CreditLedger`, `AiPricing`, `AiSession`, `AiDecisionLog` (seção 8.1 da arquitetura) e relações em `User`. Migração `add_ai_hybrid_foundation`. Seed de `AiPricing` com preços iniciais e do Module `bear-bot-ai`.
-- [ ] Teste `prismaAiSchema.test.ts`: lê `prisma/schema.prisma` e garante que os modelos existem e que `balanceMilli`/`deltaMilli` são `BigInt` (guarda contra regressão para Float).
+- [x] (migração e seed escritos à mão, **não verificados em MySQL real**: rodar `prisma migrate deploy` e `npm run db:seed:ai`; ver dívida #17) Adicionar modelos `UserAiSettings`, `UserAiCredential`, `UserCreditBalance`, `CreditLedger`, `AiPricing`, `AiSession`, `AiDecisionLog` (seção 8.1 da arquitetura) e relações em `User`. Migração `add_ai_hybrid_foundation`. Seed de `AiPricing` com preços iniciais e do Module `bear-bot-ai`.
+- [x] Teste `prismaAiSchema.test.ts`: lê `prisma/schema.prisma` e garante que os modelos existem e que `balanceMilli`/`deltaMilli` são `BigInt` (guarda contra regressão para Float).
 
 ### 1.8 Serviço de créditos
-- [ ] Teste `creditService.test.ts` (Prisma mockado com `$transaction`): `grant` soma e cria ledger `grant` com `balanceAfterMilli`; `debit` só debita se saldo ≥ preço e conta não bloqueada (update condicional), cria ledger `usage` com `feature` e `reference = sessionId`; `debit` sem saldo retorna `{ ok: false, reason: 'no_credits' }` sem ledger; preço lido de `AiPricing`; todos os valores inteiros.
-- [ ] Implementar `src/server/ai/creditService.ts`.
+- [x] Teste `creditService.test.ts` (Prisma mockado com `$transaction`): `grant` soma e cria ledger `grant` com `balanceAfterMilli`; `debit` só debita se saldo ≥ preço e conta não bloqueada (update condicional), cria ledger `usage` com `feature` e `reference = sessionId`; `debit` sem saldo retorna `{ ok: false, reason: 'no_credits' }` sem ledger; preço lido de `AiPricing`; todos os valores inteiros.
+- [x] Implementar `src/server/ai/creditService.ts`.
 
 ### 1.9 Sessão, rate limit e circuit breaker
-- [ ] Teste `rateLimiter.ai.test.ts` (relógio injetado): bucket por usuário 3/s rajada 5; bucket global só para `system_credits`; reabastece com o tempo.
-- [ ] Teste `circuitBreaker.test.ts`: abre após N falhas consecutivas; sucesso zera; estado por `sessionId`.
-- [ ] Teste `sessionRegistry.test.ts`: `start` cria sessão (UUID) com modo/versão/isPaper; rejeita `mode = 'active'` se o usuário não está liberado; contadores respeitam `maxJevCallsPerSession`; sessão sem heartbeat por 10 min é encerrada com `endReason = 'timeout'`; sessão de outro usuário → não encontrada.
-- [ ] Implementar `rateLimiter.ts`, `circuitBreaker.ts`, `sessionRegistry.ts` em `src/server/ai/`.
+- [x] Teste `rateLimiter.ai.test.ts` (relógio injetado): bucket por usuário 3/s rajada 5; bucket global só para `system_credits`; reabastece com o tempo.
+- [x] Teste `circuitBreaker.test.ts`: abre após N falhas consecutivas; sucesso zera; estado por `sessionId`.
+- [x] Teste `sessionRegistry.test.ts`: `start` cria sessão (UUID) com modo/versão/isPaper; rejeita `mode = 'active'` se o usuário não está liberado; contadores respeitam `maxJevCallsPerSession`; sessão sem heartbeat por 10 min é encerrada com `endReason = 'timeout'`; sessão de outro usuário → não encontrada.
+- [x] Implementar `rateLimiter.ts`, `circuitBreaker.ts`, `sessionRegistry.ts` em `src/server/ai/`.
 
 ### 1.10 `resolveAiCredentials` e `requireAiUser`
-- [ ] Teste `resolveAiCredentials.test.ts`: BYOK com chave → descriptografa, `chargeable = false`; BYOK sem chave → `invalid_key`; BYOK com `AI_CREDENTIALS_KEY` ausente → `byok_unavailable`; créditos com saldo → chave do sistema, `chargeable = true`; créditos sem saldo ou conta bloqueada → `no_credits`.
-- [ ] Teste `requireAiUser.test.ts`: sem JWT → 401; usuário sem Module `bear-bot-ai` → 403; com Module → `{ userId }`.
-- [ ] Implementar.
+- [x] Teste `resolveAiCredentials.test.ts`: BYOK com chave → descriptografa, `chargeable = false`; BYOK sem chave → `invalid_key`; BYOK com `AI_CREDENTIALS_KEY` ausente → `byok_unavailable`; créditos com saldo → chave do sistema, `chargeable = true`; créditos sem saldo ou conta bloqueada → `no_credits`.
+- [x] Teste `requireAiUser.test.ts`: sem JWT → 401; usuário sem Module `bear-bot-ai` → 403; com Module → `{ userId }`.
+- [x] Implementar.
 
 ### 1.11 Rotas da Fase 1
-- [ ] Testes de rota (um arquivo por rota, Prisma e Jev falsos):
+- [x] Testes de rota (um arquivo por rota, Prisma e Jev falsos):
   - `GET/PUT /api/ai/settings`: valida com zod, rejeita `mode = 'active'` sem liberação, nunca aceita/retorna chaves.
   - `POST/GET/DELETE /api/ai/credentials` e `POST /api/ai/credentials/test`: GET devolve só `hasKey`/`last4`/`byokAvailable`; POST criptografa; test usa `FakeJevClient`/provider.
   - `GET /api/ai/credits/balance`: saldo em créditos (milli/1000) e consumo da sessão.
@@ -79,27 +79,27 @@ Saída: usuário com o Module `bear-bot-ai` configura a IA, escolhe BYOK ou cré
   - `POST /api/ai/session/start|heartbeat|end`.
   - `POST /api/ai/jev/pre-trade`: pipeline completo (seção 7.2): sucesso debita e responde decisão; timeout responde fallback sem débito e incrementa breaker; breaker aberto responde fallback sem chamar Jev; teto da sessão atingido responde fallback `session_cap`; rate limit responde fallback `rate_limited`; resposta sempre 200 com corpo tipado.
   - `POST /api/ai/decisions`: grava `AiDecisionLog` só se a sessão não é paper; liga `contractId`/`realOutcome`/`hypotheticalOutcome`.
-- [ ] Implementar rotas. Webhook ainda não existe; nenhuma rota pública nova nesta fase.
+- [x] Implementar rotas. Webhook ainda não existe; nenhuma rota pública nova nesta fase.
 
 ### 1.12 Motor: snapshot (sem mudança de comportamento)
-- [ ] Teste `bearBot2AiSnapshot.test.ts`: `getAiSnapshot(kind)` retorna ativo, score, VL, sincronia, acurácia, drawdown, perdas consecutivas, candidato single/combo; estado do motor idêntico antes/depois (deep equal); não chama `notify`.
-- [ ] Teste `bearBot2AiNormalModeParity.test.ts`: sequência fixa de ticks com e sem `useBearBotAi` montado em `mode = 'normal'` produz a mesma lista de trades e zero chamadas a `fetch`.
-- [ ] Implementar `getAiSnapshot` em `BearBot2Engine.ts`.
+- [x] Teste `bearBot2AiSnapshot.test.ts`: `getAiSnapshot(kind)` retorna ativo, score, VL, sincronia, acurácia, drawdown, perdas consecutivas, candidato single/combo; estado do motor idêntico antes/depois (deep equal); não chama `notify`.
+- [x] (paridade no nível do motor aqui; a versão com o hook montado ficou em 1.13: `bearBot2AiNormalModeParity.hook.test.tsx`) Teste `bearBot2AiNormalModeParity.test.ts`: sequência fixa de ticks com e sem `useBearBotAi` montado em `mode = 'normal'` produz a mesma lista de trades e zero chamadas a `fetch`.
+- [x] Implementar `getAiSnapshot` em `BearBot2Engine.ts`.
 
 ### 1.13 Cliente e hook
-- [ ] Teste `aiClient.test.ts`: chama as rotas com credenciais do usuário; erro de rede vira decisão de fallback local (nunca lança para o hook).
-- [ ] Teste `useBearBotAi.shadow.test.tsx`: em `shadow`, ao `onAutoTrade` o hook chama `preTrade` **e** a compra acontece no mesmo tick sem esperar a resposta; ao liquidar, envia `decisions` com `contractId` e resultado; em paper, mantém log local e não chama `decisions`; em `normal`, não chama nada; `session/start` ao iniciar o bot e `session/end` em stop/Stop Win/Stop Loss.
-- [ ] Teste `bearBot2PersistOperation.test.ts` (estender): com metadados de IA, `audit.ai` é gravado; sem IA, `audit` inalterado.
-- [ ] Implementar `src/app/services/aiClient.ts`, `src/app/hooks/useBearBotAi.ts`, extensão opcional de `persistBotOperation`.
+- [x] Teste `aiClient.test.ts`: chama as rotas com credenciais do usuário; erro de rede vira decisão de fallback local (nunca lança para o hook).
+- [x] Teste `useBearBotAi.shadow.test.tsx`: em `shadow`, ao `onAutoTrade` o hook chama `preTrade` **e** a compra acontece no mesmo tick sem esperar a resposta; ao liquidar, envia `decisions` com `contractId` e resultado; em paper, mantém log local e não chama `decisions`; em `normal`, não chama nada; `session/start` ao iniciar o bot e `session/end` em stop/Stop Win/Stop Loss.
+- [x] Teste `bearBot2PersistOperation.test.ts` (estender): com metadados de IA, `audit.ai` é gravado; sem IA, `audit` inalterado.
+- [x] Implementar `src/app/services/aiClient.ts`, `src/app/hooks/useBearBotAi.ts`, extensão opcional de `persistBotOperation`.
 
 ### 1.14 UI
-- [ ] Teste `AiConfigTab.test.tsx`: aba só aparece com o Module; modo Normal recolhe blocos com o selo "IA Desativada — Operando 100% no motor local"; `active` desabilitado com progresso da elegibilidade; BYOK mostra `••••last4` e nunca a chave; saldo exibido; salvar chama `PUT /api/ai/settings`.
-- [ ] Teste `IntelPanel.aiShadow.test.tsx`: mostra última decisão do Jev (aprovaria/vetaria, probabilidade, latência).
-- [ ] Implementar `components/AiConfigTab.tsx` (blocos 1, 2, 3 parcial, 5, 6) e ação admin "Conceder créditos" em `users/`.
+- [ ] (parcial: o progresso numérico da elegibilidade vai para a Fase 2, junto da rota `eligibility`; o resto foi entregue) Teste `AiConfigTab.test.tsx`: aba só aparece com o Module; modo Normal recolhe blocos com o selo "IA Desativada — Operando 100% no motor local"; `active` desabilitado com progresso da elegibilidade; BYOK mostra `••••last4` e nunca a chave; saldo exibido; salvar chama `PUT /api/ai/settings`.
+- [x] Teste `IntelPanel.aiShadow.test.tsx`: mostra última decisão do Jev (aprovaria/vetaria, probabilidade, latência).
+- [x] Implementar `components/AiConfigTab.tsx` (blocos 1, 2, 3 parcial, 5, 6) e ação admin "Conceder créditos" em `users/`.
 
 ### 1.15 Fechamento da Fase 1
-- [ ] Atualizar `docs/doc_bear_bot_ultra_2/README.md` (seção IA curta com link para a arquitetura), `docs/ARCHITECTURE.md` (domínio `ai`), `docs/RELIABILITY.md` (timeouts, breaker, fallback), `docs/QUALITY_SCORE.md`.
-- [ ] `npm test` verde; log de progresso.
+- [x] Atualizar `docs/doc_bear_bot_ultra_2/README.md` (seção IA curta com link para a arquitetura), `docs/ARCHITECTURE.md` (domínio `ai`), `docs/RELIABILITY.md` (timeouts, breaker, fallback), `docs/QUALITY_SCORE.md`.
+- [x] `npm test` verde; log de progresso.
 
 ---
 
@@ -233,12 +233,32 @@ Pré-requisito para habilitar o Ativo em produção: dados da Shadow da Fase 1 (
 | 2026-11-22 | F4 na Fase 2; F6 e F8 na Fase 4; F7 na Fase 3 | spec não posicionava |
 | 2026-11-22 | F7 usa state rotulado + respostas do Jev, modelo rápido, cache 30 s | coerência e custo |
 | 2026-11-22 | Plano em arquivo único `2026-11-22-bear-bot-ia-hibrida.md` (convenção de `active/`), não em pasta | convenção do repositório |
+| 2026-11-22 | `maxRiskScore` é 1..5; `riskAboveMax` = soma das probabilidades dos níveis `i >= maxRiskScore` (API do Jev indexada em 0) | spec:145; corrigiu a brief da 1.4 |
+| 2026-11-22 | Formato oficial do Jev: perguntas com `instructions`; `score.probabilities` é objeto por nível; resposta `{model, answers, usage}`; validação estrita de respostas | `jev-api-shape.md`; evita veto sempre/400 |
+| 2026-11-22 | Sessão só inicia em `shadow` ou `active` (`normal` não precisa de sessão); na Fase 1 `active` roda como shadow | gate bloqueante é Fase 2 |
+| 2026-11-22 | Cliente envia `AiSnapshot`; servidor monta o `state` e guarda a decisão pendente em memória (`decisionId`, TTL 10 min); `/decisions` grava, cliente não forja respostas | segurança e autoridade do servidor |
+| 2026-11-22 | Débito falho após sucesso do Jev (sem saldo ou exceção) descarta a inferência e devolve fallback `no_credits`/`internal_error` | evitar inferência não paga (corrida de débito) |
+| 2026-11-22 | Gate desligado (`jevEnabled`/`preTradeGateEnabled` false) sempre aprova (`reason: disabled`), qualquer `fallbackPolicy` | desligar não pode vetar |
+| 2026-11-22 | Teto de 200 decisões pendentes por usuário (evicta as do próprio) e 50.000 global | um usuário não expulsa os outros |
+| 2026-11-22 | `Operation.audit` vira `{ticks, ai}` quando há metadados de IA; sem IA continua a lista de ticks | sem migração; `toOperationData` aceita ambas |
+| 2026-11-22 | `JEV_MODEL` só vale se casar `jev-N.N.N` (`resolveJevModel`); `AI_FAKE_JEV` ignorado em produção | modelo fixo; fake nunca em produção |
+| 2026-11-22 | Reserva de teto por sessão conta mesmo se a chamada falhar; `addSpent` só no débito | teto não burlável por falhas |
 
 ## Log de progresso
 
 | Data | Fase/Tarefa | Nota |
 |------|-------------|------|
 | 2026-11-22 | — | Plano e arquitetura escritos; spec renomeada para `ESPECIFICACAO_IA.md` |
+| 2026-11-22 | 1.1–1.2 | `zod`, env vars documentadas, `aiConfig.schema` |
+| 2026-11-22 | 1.3–1.4 | `buildJevState`/`jevQuestions`, `decisionRules` (mapeamento 1..5, objeto de probabilidades) |
+| 2026-11-22 | 1.5–1.6 | `TypeSafeJevClient`/`FakeJevClient` no formato oficial; AES-256-GCM com `authTagLength` fixo |
+| 2026-11-22 | 1.7–1.8 | Schema Prisma, migração, seed; `creditService` em milicréditos |
+| 2026-11-22 | 1.9–1.10 | `rateLimiter`, `circuitBreaker`, `sessionRegistry` (reserva atômica); `resolveAiCredentials`, `requireAiUser` |
+| 2026-11-22 | 1.11a/b | Rotas settings, credentials, balance, grant admin, session, pre-trade, decisions; correções de segurança (débito, eviction por usuário) |
+| 2026-11-22 | 1.12 | `getAiSnapshot` no motor sem mudança de comportamento |
+| 2026-11-22 | 1.13 | `aiClient`, `useBearBotAi` (Shadow não bloqueante), ponte no `useBearBot2`, `audit.ai` |
+| 2026-11-22 | 1.14 | `AiConfigTab`, card Shadow no `IntelPanel`, ação admin "Conceder créditos" |
+| 2026-11-22 | 1.15 | **Fase 1 concluída**: docs atualizados, dívida #12 paga, `npm test` verde. Pendente: migração/seed em MySQL real (dívida #17) |
 
 ## Pendências de decisão
 

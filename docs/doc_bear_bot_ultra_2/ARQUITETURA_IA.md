@@ -3,7 +3,7 @@
 Documento de arquitetura da funcionalidade descrita em [ESPECIFICACAO_IA.md](ESPECIFICACAO_IA.md).
 Plano de execução (fases e tarefas TDD): [../exec-plans/active/2026-11-22-bear-bot-ia-hibrida.md](../exec-plans/active/2026-11-22-bear-bot-ia-hibrida.md).
 
-Estado: **planejado, não implementado**. Decisões tomadas em sessão de grilling em 2026-11-22 (registradas no log de decisões do plano).
+Estado: **Fase 1 (Shadow) implementada**; Fases 2–4 planejadas. Contratos das rotas entregues em §7.6. Decisões tomadas em sessão de grilling em 2026-11-22 (registradas no log de decisões do plano).
 
 Onde este documento diverge da especificação, **este documento prevalece** — as divergências estão listadas na seção 13.
 
@@ -280,6 +280,36 @@ A resposta **sempre** é 200 com um corpo tipado contendo a decisão ou o fallba
 - `own_api_key`: busca `UserAiCredential` do provedor, descriptografa; sem chave → `invalid_key`. Sem débito.
 - `system_credits`: usa `TYPESAFE_API_KEY` / `GEMINI_API_KEY`; exige `UserCreditBalance.balanceMilli ≥ preço` e conta não bloqueada.
 - `AI_CREDENTIALS_KEY` ausente → BYOK desabilitado (fail closed): GET de credenciais retorna `byokAvailable: false`, POST retorna 503.
+
+### 7.6 Contratos das rotas da Fase 1
+
+Auth em todas: `requireAiUser` (JWT + Module `bear-bot-ai`; 401/403 próprios), exceto o grant admin. Erros de corpo comuns: 400 `invalid_json` | `invalid_body {issues}`.
+
+| Método e caminho | Corpo | Resposta 200 | Erros |
+|------------------|-------|--------------|-------|
+| `GET /api/ai/settings` | — | `{ config, activeUnlocked }` | — |
+| `PUT /api/ai/settings` | `BearBot2AiConfig` | `{ config, activeUnlocked }` | 400 `secrets_not_allowed` (chave em qualquer profundidade), 400 `invalid_config {issues}`, 403 `active_not_unlocked` |
+| `GET /api/ai/credentials` | — | `{ byokAvailable, credentials: [{provider, hasKey, last4}] }` | — |
+| `POST /api/ai/credentials` | `{ provider, apiKey }` | `{ provider, hasKey: true, last4 }` | 400, 503 `byok_unavailable` |
+| `DELETE /api/ai/credentials?provider=` | — | `{ provider, hasKey: false, last4: null }` | 400 `invalid_provider` |
+| `POST /api/ai/credentials/test` | `{ provider }` | typesafe: `{ ok: true, latencyMs }` ou `{ ok: false, error: invalid_key\|rate_limited\|timeout\|upstream }` | 404 `no_key`, 503 `byok_unavailable`, 501 gemini |
+| `GET /api/ai/credits/balance[?sessionId=]` | — | `{ credits, balanceMilli (string), blocked, session?: {jevCalls, llmCalls, spentMilli} }` | — |
+| `POST /api/admin/ai/credits/grant` | `{ userId, credits }` (1..1.000.000) | `{ userId, balanceMilli, credits }` | 401/403 (admin), 400 `invalid_amount`, 404 `user_not_found` |
+| `POST /api/ai/session/start` | `{ mode: shadow\|active, isPaper }` | `{ sessionId, config }` | 403 `active_not_unlocked`, 503 `db_unavailable` |
+| `POST /api/ai/session/heartbeat` | `{ sessionId }` | `{ ok: true }` (≥ 1 a cada 10 min) | 404 `session_not_found` |
+| `POST /api/ai/session/end` | `{ sessionId, reason: stop_win\|stop_loss\|manual\|timeout\|circuit }` | `{ ok: true }` | 404 `session_not_found` |
+| `POST /api/ai/jev/pre-trade` | `{ sessionId, snapshot: AiSnapshot }` (o cliente nunca envia `state`) | **sempre 200**: `{ decisionId, decision, source, latencyMs, model, fallbackApplied, reason?, circuitOpen? }` | 400, 404 `session_not_found` |
+| `POST /api/ai/decisions` | `{ decisionId, contractId?, realOutcome?, hypotheticalOutcome?, stake?, payout? }` | `{ stored: boolean }` (`false` em paper) | 404 `decision_not_found` (desconhecida, expirada em 10 min, de outro usuário ou já gravada), 503 `db_unavailable` |
+
+Notas do pre-trade:
+
+- `reason` (só em fallback): `circuit_open`, `session_cap`, `rate_limited`, `timeout`, `upstream`, `bad_request`, `no_credits`, `invalid_key`, `byok_unavailable`, `system_key_missing`, `disabled`, `internal_error`. Veto por regra após chamada bem-sucedida não tem `reason` de topo (`decision.reason` = `low_approval` / `high_risk`).
+- `disabled` (Jev ou gate desligados) sempre aprova, qualquer que seja `fallbackPolicy`.
+- `circuitOpen: true`: o cliente encerra a sessão com `reason: 'circuit'` e volta a `normal`.
+- Débito só após sucesso do Jev; se o débito falha (`no_credits` ou exceção), a inferência é **descartada** e a resposta é fallback (`no_credits` / `internal_error`).
+- `decisionId` fica em memória (TTL 10 min, teto de 200 pendentes por usuário, 50.000 global); `/decisions` consome o registro uma vez. Em paper, `{ stored: false }` e nada é gravado.
+- Modelo do Jev: `resolveJevModel()` aceita `JEV_MODEL` só se casar `jev-\d+.\d+.\d+`; senão `jev-1.14.0`. `AI_FAKE_JEV=1` (FakeJevClient) é ignorado quando `NODE_ENV=production`.
+- `maxRiskScore` é 1..5; `riskAboveMax` = soma das probabilidades dos níveis `i >= maxRiskScore` (a API do Jev é indexada em 0).
 
 ---
 

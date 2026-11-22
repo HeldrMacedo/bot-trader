@@ -29,6 +29,8 @@ Variáveis **somente de servidor** (nunca prefixar com `NEXT_PUBLIC_`; nomes lis
 - `GEMINI_API_KEY`, `GEMINI_MODEL_REPORT`, `GEMINI_MODEL_FAST`: LLM (Gemini).
 - `AI_CREDENTIALS_KEY`: chave AES-256-GCM das credenciais BYOK. Ausente = BYOK desabilitado (fail closed).
 
+`AI_FAKE_JEV=1` usa o `FakeJevClient` (dev/teste) e é **ignorado** com `NODE_ENV=production`. `JEV_MODEL` só vale se casar `jev-N.N.N`; senão usa `jev-1.14.0`.
+
 Chaves nunca vão ao cliente nem aos logs; GETs expõem só `hasKey`/`last4`/`byokAvailable`.
 
 ## Checklist de mudança

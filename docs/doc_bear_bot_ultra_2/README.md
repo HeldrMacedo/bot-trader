@@ -618,3 +618,11 @@ Todo contrato **real** comprado por este robô é gravado na tabela `Operation` 
 - **Só contratos do próprio robô:** POCs de outros módulos ou reenviados na reconexão do WebSocket são ignorados. Cada perna do Combo é gravada como uma operação.
 - **Sem duplicidade:** o robô grava cada `contract_id` uma vez, e a rota rejeita `operationId` repetido.
 - **Falha não trava o robô:** erro de rede ou POC incompleto vai para o console. PnL, martingale e trava de trade seguem normalmente.
+
+---
+
+## IA (Fase 1 — Shadow)
+
+Camada opcional de IA (Jev/System One) para usuários com o Module `bear-bot-ai`. Na Fase 1 só observa: em cada entrada automática o `useBearBotAi` consulta o Jev **sem bloquear a compra** e registra o que aprovaria ou vetaria (card no `IntelPanel`, `audit.ai` em `Operation`, `AiDecisionLog` em conta real). Modo `normal` é idêntico ao anterior: nenhuma chamada externa. Configuração na aba "Configuração da IA" (`components/AiConfigTab.tsx`).
+
+Arquitetura, contratos das rotas e regras: [ARQUITETURA_IA.md](ARQUITETURA_IA.md). Plano: [../exec-plans/active/2026-11-22-bear-bot-ia-hibrida.md](../exec-plans/active/2026-11-22-bear-bot-ia-hibrida.md).

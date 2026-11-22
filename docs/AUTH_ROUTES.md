@@ -96,6 +96,23 @@ Todas as rotas **não listadas acima** exigem autenticação. Os módulos sob `(
 
 ---
 
+## Rotas da IA híbrida
+
+Todas protegidas pelo middleware (não são públicas). Rotas `/api/ai/*` usam `requireAiUser` (`src/server/ai/requireAiUser.ts`): JWT válido (cookie `auth_token` ou `Authorization: Bearer`) **e** Module `bear-bot-ai` (401 sem JWT, 403 sem o Module).
+
+| Rota | Auth |
+|------|------|
+| `GET/PUT /api/ai/settings` | `requireAiUser` |
+| `GET/POST/DELETE /api/ai/credentials`, `POST /api/ai/credentials/test` | `requireAiUser` |
+| `GET /api/ai/credits/balance` | `requireAiUser` |
+| `POST /api/ai/session/start`, `heartbeat`, `end` | `requireAiUser` (sessão pertence ao usuário) |
+| `POST /api/ai/jev/pre-trade`, `POST /api/ai/decisions` | `requireAiUser` (sessão/decisão do próprio usuário) |
+| `POST /api/admin/ai/credits/grant` | admin (`verifyAdminToken`; Bearer ou cookie) |
+
+Contratos em [ARQUITETURA_IA.md](doc_bear_bot_ultra_2/ARQUITETURA_IA.md) §7.6.
+
+---
+
 ## Função `logout`
 
 Use sempre `logout()` de `userService.js` — ela limpa `localStorage` **e** invalida o cookie:

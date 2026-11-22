@@ -12,6 +12,7 @@ Next.js 16 (App Router, webpack) + React 19 + TypeScript. Backend = API Routes d
 | BotTrader | `(withSidebar)/bottrader/`, `services/copyTrading*.ts`, `wsListener.ts`, `tradeExecutor.ts`, `signalProcessor.ts`, `models/BotConfig.ts`, API `start`/`stop`/`status` | Copy Trader demo→real, roda no servidor |
 | Operações | `(withSidebar)/operations,history,reports`, `services/operation*.{ts,js}`, `botOperationPersistence.ts`, API `operation`, `markup-statistics` | Persistência e relatórios de operações reais |
 | Conta/Acesso | `login/`, `register`, `profile/`, `users/`, `lib/auth.js`, `lib/rateLimiter.js`, `middleware.ts`, API `login`, `logout`, `register`, `check-token`, `forgot-password`, `reset-password`, `profile`, `modules`, `user-modules` | Autenticação JWT, módulos por usuário |
+| IA híbrida (`ai`) | `services/ai/shared/` (puro), `src/server/ai/`, API `src/app/api/ai/*` e `api/admin/ai/*`, `services/aiClient.ts`, `hooks/useBearBotAi.ts`, `bear-bot-ultra-2/components/AiConfigTab.tsx` | Jev (Shadow na Fase 1) para o Ultra 2, créditos/BYOK, sessão, rate limit, breaker. Ver [ARQUITETURA_IA.md](doc_bear_bot_ultra_2/ARQUITETURA_IA.md) |
 | Deriv | `services/DerivService.tsx`, `derivConfig.ts`, `derivTokenDiagnostics.ts`, API `deriv-auth`, `deriv-otp` | OAuth PKCE, OTP, canais WebSocket |
 
 ## Camadas (dentro de cada bot)
@@ -29,6 +30,14 @@ Dependências permitidas apontam **para a esquerda**:
 - Engines de um bot não importam engines de outro. Código comum sobe para `services/` com nome neutro.
 
 Estas regras hoje são convenção; a verificação mecânica está na [dívida técnica](exec-plans/tech-debt-tracker.md).
+
+## Domínio `ai` (dependências)
+
+- `services/ai/shared/*`: só `zod` (sem React, `window`, Prisma, `fetch`).
+- `BearBot2Engine`: importa apenas tipos de `shared`; nunca `aiClient`, rede, React nem `await`.
+- `useBearBotAi` → `aiClient`, engine, `shared`; nunca Prisma nem chaves.
+- `src/server/ai/**` e `src/app/api/ai/**`: Prisma (singleton `src/lib/prisma.ts`), adapters e `shared`; nunca React/código de cliente.
+- Estado de sessão, breaker, rate limit e decisões pendentes vive em memória do processo (ver [RELIABILITY.md](RELIABILITY.md)).
 
 ## Deriv (resumo)
 
