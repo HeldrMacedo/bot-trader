@@ -1,23 +1,23 @@
-# Graph Report - bot-trader  (2026-11-21)
+# Graph Report - bot-trader  (2026-11-22)
 
 ## Corpus Check
-- 318 files · ~734,371 words
+- 389 files · ~777,813 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 1887 nodes · 3306 edges · 144 communities (90 shown, 45 thin omitted)
-- Extraction: 96% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 113 edges (avg confidence: 0.86)
+- 2441 nodes · 4427 edges · 187 communities (127 shown, 47 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 120 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5212748d`
+- Built from commit: `93ccf7ef`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - WsListener
 - DerivService
-- Graphify Pipeline
+- BFS/DFS Traversal Modes
 - CopyTradingService
 - BearBotEngine
 - Deriv Account & Markup API
@@ -35,7 +35,7 @@
 - login/route.js
 - bearBotUltra2.test.tsx
 - DerivConnection
-- bearBot2Engine.test.ts
+- Fase 1 — Fundação, cobrança manual e Gate em Shadow
 - derivServiceOtpAuth.test.ts
 - Fase B — Núcleo puro
 - bearBot2FocusVirtualLossGate.test.ts
@@ -43,16 +43,16 @@
 - TradePlatform Architecture Overview
 - Remoção do parâmetro loginid (multi-conta)
 - Canal Market Público (ws/public)
-- userService.js
+- SideBar.tsx
 - TicksTest.tsx
 - index.md
-- Fase 1 — Valor imediato e baixo risco
+- TypeSafeJevClient.ts
 - bearBotUltra.test.tsx
 - src/middleware.ts (proteção server-side)
 - Score de Oportunidade
 - Bot Copy Trader (demo → real replication)
-- MarketGrid.tsx
-- BotState
+- IntelPanel.tsx
+- bearBot2AiNormalModeParity.test.ts
 - copyTradingService.ts
 - bearBotUltra2PostLoss.test.tsx
 - Contagem sob Foco (Focus-Scoped VL Counting)
@@ -70,21 +70,21 @@
 - Pending: Database Persistence via Prisma/MySQL
 - Bear Bot Ultra 10.0 Refactor Code Review
 - Login Page Trading Illustration
-- userService.test.ts
+- userService.js
 - BotConfig
 - CopyTradingService (uma instância por usuário)
 - bearBotUltra2.tsx
 - Relatório Oficial de Code Review: Módulo Bear Bot Differ (v3.5 Refatorado)
 - differDynamicDigit (BotConfig flag)
 - Bear Bot Pro Logo Image
-- sharedRules.test.ts
+- session/start/route.ts
 - EngineState
 - middleware.ts
 - resetPassword.test.js
-- Bear Bot Ultra 2 — Proposta de Funcionalidades com API de Inteligência Artificial
+- Especificação de Funcionalidades: IA Híbrida (Jev + LLM API) — Bear Bot Ultra 2
 - bearBot2QuickBuy.test.ts
 - Arquitetura
-- DifferGenome
+- .runPipeline
 - eslint.config.mjs
 - Globe Glyph Path (grid-lined sphere, #666 fill)
 - Vercel Logo Mark (SVG Triangle)
@@ -115,7 +115,7 @@
 - next.config.mjs
 - nextjs
 - next
-- query-string
+- aiConfig.schema.ts
 - react
 - react-icons
 - react-toastify
@@ -145,35 +145,74 @@
 - Pilar: Força do Padrão A→B (patternStrength)
 - Segurança
 - useBearBot2.ts
-- copyTradingPersistOperation.test.ts
-- operationRoute.test.js
+- resolveAiCredentials.ts
+- test/route.ts
 - operationsPage.test.tsx
 - Planos ativos
 - Qualidade por domínio
+- aiClient.ts
+- jevState.ts
+- useBearBotAi.ts
+- requireAiUser.ts
+- AiConfigTab.tsx
+- SessionRegistry
+- useBearBotAi.shadow.test.tsx
+- creditService.ts
+- preTradeService.test.ts
+- pendingDecisions.ts
+- preTradeService.ts
+- Arquitetura — IA Híbrida (Jev + LLM) no Bear Bot Ultra 2
+- requireAiUser
+- decisionRules.ts
+- jevQuestions.ts
+- bottraderx.tsx
+- Graphify Pipeline
+- prismaAiSchema.test.ts
+- pre-trade/route.ts
+- rateLimiter.ts
+- MemoryStorage
+- Graphify Always-On Rule
+- DerivService WebSocket Singleton
+- aiJevPreTradeRoute.test.ts
+- bearBot2PersistOperation.test.ts
+- Extraction Subagent Prompt
+- GrantCreditsModal.tsx
+- Incremental --update Flow
+- 7. Servidor: rotas e serviços
+- next/server
+- Graph Health Check
+- 8. Dados (Prisma)
+- UserModal.tsx
+- aiSessionHeartbeatRoute.test.ts
+- AiAccessSource
+- bearDifferManualTarget.test.ts
+- Golden principles
+- @prisma/client
+- zod
 
 ## God Nodes (most connected - your core abstractions)
 1. `BearDifferEngine` - 99 edges
 2. `DerivService` - 88 edges
-3. `BearBotEngine` - 79 edges
-4. `createEngine()` - 38 edges
+3. `BearBotEngine` - 81 edges
+4. `createEngine()` - 41 edges
 5. `CopyTradingService` - 35 edges
 6. `WsListener` - 30 edges
 7. `EngineState` - 27 edges
 8. `TradeExecutor` - 25 edges
-9. `createDifferEngine()` - 23 edges
-10. `DerivConnection` - 22 edges
+9. `requireAiUser()` - 25 edges
+10. `createDifferEngine()` - 23 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Motor 2.0 e Classificação das 17 Lógicas` --implements--> `BearDifferEngine`  [EXTRACTED]
   docs/doc_bear_bot_differ/README.md → src/app/services/BearDifferEngine.ts
+- `Controle FDR de Benjamini-Hochberg (q=0.10)` --implements--> `benjaminiHochberg()`  [EXTRACTED]
+  docs/doc_bear_bot_differ/README.md → src/app/services/BearDifferMath.ts
 - `M_frio — Markov Transition Inverse (30%)` --semantically_similar_to--> `Pilar: Força do Padrão A→B (patternStrength)`  [INFERRED] [semantically similar]
   docs/superpowers/specs/2026-08-17-differ-dynamic-digit-design.md → src/app/(withSidebar)/bear-bot-ultra-2/score_oportunidade.md
 - `A_frio — Anomaly Resistance (15%)` --semantically_similar_to--> `Teste Qui-Quadrado (30-tick minimum)`  [INFERRED] [semantically similar]
   docs/superpowers/specs/2026-08-17-differ-dynamic-digit-design.md → src/app/(withSidebar)/bear-bot-ultra-2/cronograma_de_ativacao_por_ticks.md
 - `Extração de Dígitos via Pip Size por Ativo` --implements--> `extractDifferDigit()`  [EXTRACTED]
   docs/doc_bear_bot_differ/README.md → src/app/hooks/useBearDiffer.ts
-- `Controle FDR de Benjamini-Hochberg (q=0.10)` --implements--> `benjaminiHochberg()`  [EXTRACTED]
-  docs/doc_bear_bot_differ/README.md → src/app/services/BearDifferMath.ts
 
 ## Import Cycles
 - None detected.
@@ -195,19 +234,19 @@
 - **Account Transaction/History Endpoint Family** — docs_documentacao_deriv_api_reference_docs_account_portfolio_portfolio, docs_documentacao_deriv_api_reference_docs_account_profit_table_profit_table, docs_documentacao_deriv_api_reference_docs_account_statement_statement, docs_documentacao_deriv_api_reference_docs_account_transaction_transaction, docs_documentacao_deriv_api_reference_docs_options_legacy_legacy_statement_legacy_statement [INFERRED 0.85]
 - **Connection Health and Session Hygiene Endpoints** — docs_documentacao_deriv_api_reference_docs_system_ping_ping, docs_documentacao_deriv_api_reference_docs_system_time_server_time, docs_documentacao_deriv_api_reference_docs_system_health_health_check, docs_documentacao_deriv_api_reference_docs_subscription_forget_forget, docs_documentacao_deriv_api_reference_docs_subscription_forget_all_forget_all [INFERRED 0.85]
 
-## Communities (144 total, 45 thin omitted)
+## Communities (187 total, 47 thin omitted)
 
 ### Community 0 - "WsListener"
 Cohesion: 0.14
 Nodes (3): WsListener, ContractInfo, DurationInfo
 
-### Community 2 - "Graphify Pipeline"
-Cohesion: 0.05
-Nodes (52): graph.json Artifact, GRAPH_REPORT.md Audit Report, Graphify Always-On Rule, Graphify Agent Wiki, URL Ingest (graphify add), Watch Mode, Graphify MCP Server, Token Reduction Benchmark (+44 more)
+### Community 2 - "BFS/DFS Traversal Modes"
+Cohesion: 0.17
+Nodes (12): graph.json Artifact, Graphify MCP Server, BFS/DFS Traversal Modes, graphify explain, Inline NetworkX Traversal Fallback, Constrained Query Expansion, save-result Feedback Loop, graphify path (Shortest Path) (+4 more)
 
 ### Community 3 - "CopyTradingService"
-Cohesion: 0.13
-Nodes (3): CopyTradingService, createService(), createServiceWithEventControl()
+Cohesion: 0.10
+Nodes (5): CopyTradingService, createService(), saveMock, createService(), createServiceWithEventControl()
 
 ### Community 4 - "BearBotEngine"
 Cohesion: 0.08
@@ -219,35 +258,35 @@ Nodes (49): Account Management WebSocket Endpoint Group, balance Endpoint, Clien
 
 ### Community 6 - "bearbot2.types.ts"
 Cohesion: 0.09
-Nodes (25): topOpportunityCandidate(), AI_MIN_SCORE_DEFAULT, BotMode, ComboPending, DerivAccount, DerivAuthState, DynamicDigitDetail, ExecMode (+17 more)
+Nodes (26): aiScoreMatches(), topOpportunityCandidate(), AI_MIN_SCORE_DEFAULT, BotMode, ComboPending, DerivAccount, DerivAuthState, DynamicDigitDetail (+18 more)
 
 ### Community 7 - "devDependencies"
 Cohesion: 0.04
-Nodes (47): cross-env, eslint, eslint-config-next, @eslint/eslintrc, jsdom, devDependencies, cross-env, eslint (+39 more)
+Nodes (48): cross-env, eslint, eslint-config-next, @eslint/eslintrc, jsdom, devDependencies, cross-env, eslint (+40 more)
 
 ### Community 8 - "useBearDiffer.ts"
-Cohesion: 0.07
-Nodes (24): Contrato Differ na Deriv, Gestão de Martingale Normal e Parcial, Manual do Usuário Bear Bot Differ, Arquitetura das 8 Abas Analíticas, Scanner de Vigilância Multivariado (5s), Gatilho de Loss Virtual com Repick, Separação de Responsabilidades (SoC) Bear Differ, extractDifferDigit() (+16 more)
+Cohesion: 0.08
+Nodes (22): extractDifferDigit(), propKey(), useBearDiffer(), PIP_FALLBACK, BearBotDiffer(), mockSwitchAccount, toastError, toastInfo (+14 more)
 
 ### Community 10 - "buy Endpoint"
 Cohesion: 0.06
 Nodes (54): Demo vs Real Account Types, create_account Endpoint, Deriv REST Error Response Format (errors[] + meta), Options Account Object Schema, get_accounts Endpoint, Options OAuth2 Scopes (trade / account_manage), Options Setup REST API, Demo-Only Balance Reset Constraint ($10,000 default) (+46 more)
 
 ### Community 11 - "operations/page.tsx"
-Cohesion: 0.17
-Nodes (20): getOperationFilterOptions(), AuditTick, auditTicks(), BreakdownTable(), DateRange, dayEnd(), dayStart(), formatDateTime() (+12 more)
+Cohesion: 0.21
+Nodes (15): getOperationFilterOptions(), AuditTick, auditTicks(), BreakdownTable(), DateRange, dayEnd(), dayStart(), formatDateTime() (+7 more)
 
 ### Community 12 - "useModuleAccess"
-Cohesion: 0.10
-Nodes (20): useModuleAccess(), BearBotDiffer(), Page(), Page(), Page(), BotTraderX(), Configure, Console (+12 more)
+Cohesion: 0.29
+Nodes (7): useModuleAccess(), Page(), Page(), Page(), HasAcessComponet(), mockUseModuleAccess, mockUseModuleAccess
 
 ### Community 13 - "compilerOptions"
 Cohesion: 0.07
 Nodes (29): dom, dom.iterable, esnext, .next/dev/types/**/*.ts, next-env.d.ts, .next/types/**/*.ts, node_modules, **/*.ts (+21 more)
 
 ### Community 14 - "BearDifferEngine.ts"
-Cohesion: 0.05
-Nodes (39): AutoSource, BASE_GENOME, BiasTestResult, DEFAULT_DIFFER_CONFIG, DEFAULT_DIFFER_MARKETS, DifferAudit, DifferConfig, LogicPick (+31 more)
+Cohesion: 0.06
+Nodes (40): AutoSource, BASE_GENOME, BiasTestResult, DEFAULT_DIFFER_CONFIG, DEFAULT_DIFFER_MARKETS, DifferAudit, DifferConfig, DifferMarket (+32 more)
 
 ### Community 15 - "DerivApiClient"
 Cohesion: 0.11
@@ -258,20 +297,20 @@ Cohesion: 0.15
 Nodes (8): MockAudioContext, mockGetStorageDerivAccount, mockOn, mockRemoveById, mockSend, mockSubscribe, mockSwitchAccount, registeredListeners
 
 ### Community 17 - "login/route.js"
-Cohesion: 0.12
-Nodes (16): getClientIp(), POST(), prisma, getClientIp(), POST(), prisma, GET(), prisma (+8 more)
+Cohesion: 0.16
+Nodes (13): getClientIp(), POST(), prisma, getClientIp(), POST(), prisma, signToken(), checkRateLimit() (+5 more)
 
 ### Community 18 - "bearBotUltra2.test.tsx"
 Cohesion: 0.14
 Nodes (10): localStorageMock, MockAudioContext, mockExtractLastDigit, mockGetStorageDerivAccount, mockOn, mockRemoveById, mockSend, mockSubscribe (+2 more)
 
-### Community 20 - "bearBot2Engine.test.ts"
-Cohesion: 0.22
-Nodes (5): AI_WEIGHTS, AIModeName, feedABPattern(), seedLoserPressure(), seedPatternIntel()
+### Community 20 - "Fase 1 — Fundação, cobrança manual e Gate em Shadow"
+Cohesion: 0.05
+Nodes (42): 1.10 `resolveAiCredentials` e `requireAiUser`, 1.11 Rotas da Fase 1, 1.12 Motor: snapshot (sem mudança de comportamento), 1.13 Cliente e hook, 1.14 UI, 1.15 Fechamento da Fase 1, 1.1 Dependências e ambiente, 1.2 Schema de configuração (puro) (+34 more)
 
 ### Community 21 - "derivServiceOtpAuth.test.ts"
-Cohesion: 0.08
-Nodes (6): IdleWebSocket, MemoryStorage, FakeWebSocket, MemoryStorage, seedOAuthSession(), toastError
+Cohesion: 0.14
+Nodes (4): FakeWebSocket, MemoryStorage, seedOAuthSession(), toastError
 
 ### Community 22 - "Fase B — Núcleo puro"
 Cohesion: 0.07
@@ -282,8 +321,8 @@ Cohesion: 0.10
 Nodes (34): BreakdownTable(), DerivToken, EquityChart(), formatMoney(), formatPercent(), formatRatio(), HistoryPage(), PAD (+26 more)
 
 ### Community 25 - "TradePlatform Architecture Overview"
-Cohesion: 0.09
-Nodes (24): Serena Project Configuration, TypeScript Language Server Backend, AdvancedRulesEngine (Modo Avancado), Dual-Layer Auth and Route Protection, Bear Bot Ultra 2, bot-strategy Module (Discontinued), BotTrader Copy Trader, DerivService WebSocket Singleton (+16 more)
+Cohesion: 0.14
+Nodes (15): Serena Project Configuration, TypeScript Language Server Backend, AdvancedRulesEngine (Modo Avancado), Dual-Layer Auth and Route Protection, Bear Bot Ultra 2, BotTrader Copy Trader, LegacyBridge Integration Layer, Martingale Stake Formula (+7 more)
 
 ### Community 26 - "Remoção do parâmetro loginid (multi-conta)"
 Cohesion: 0.18
@@ -293,21 +332,21 @@ Nodes (13): client_id (alfanumérico) vs app_id (numérico), DerivService.tsx (s
 Cohesion: 0.18
 Nodes (14): CSP connect-src em next.config.mjs, Endpoint legado websockets/v3 retorna InvalidSymbol, Canal Market Público (ws/public), TicksTest.tsx (consumo de ticks na home), bearbot2.types.ts (buildLoserSet / isWinCheck), Modo COMBO (Dual-Leg Simultâneo), extractLastDigit e Pip Size por símbolo, active_symbols (Legacy vs New) (+6 more)
 
-### Community 28 - "userService.js"
-Cohesion: 0.20
-Nodes (13): ForgotPasswordModal(), LoginPage(), Home(), updateUserProfile(), checkToken(), getUser(), logout(), registerUser() (+5 more)
+### Community 28 - "SideBar.tsx"
+Cohesion: 0.33
+Nodes (7): updateUserProfile(), getUser(), logout(), Sidebar(), HomeLayout(), ProfileModal(), ProfileModalProps
 
 ### Community 29 - "TicksTest.tsx"
 Cohesion: 0.17
 Nodes (13): BearBotUltra(), Authentication, AuthenticationHandle, TicksGraph(), AccountSelectorProps, extractDigit(), getDecimalPlaces(), getSymbolLabel() (+5 more)
 
 ### Community 30 - "index.md"
-Cohesion: 0.25
-Nodes (5): Planos e revisões concluídos, Dívida técnica, Golden principles, Verificação mecânica atual, graphify update Command Note
+Cohesion: 0.30
+Nodes (3): Planos e revisões concluídos, Dívida técnica, graphify update Command Note
 
-### Community 31 - "Fase 1 — Valor imediato e baixo risco"
-Cohesion: 0.15
-Nodes (13): 4.1 Relatório de Sessão Inteligente, 4.2 Assistente de Configuração (Copiloto), 4.3 Chat Explicativo do Robô, 4.4 Alertas de Risco, 4.5 Auditoria Honesta do Score e do Radar de Dígitos, 4.6 Laboratório de Estratégias (Comparação A/B no Paper Trading), 4.7 Detector de Comportamento de Risco (Anti-Tilt), 4.8 Diagnóstico de Falhas de Execução (+5 more)
+### Community 31 - "TypeSafeJevClient.ts"
+Cohesion: 0.12
+Nodes (21): JevQuestion, JevBadRequestError, JevInferRequest, JevInferResult, JevRateLimitedError, JevResponseFormatError, JevTimeoutError, JevUpstreamError (+13 more)
 
 ### Community 32 - "bearBotUltra.test.tsx"
 Cohesion: 0.20
@@ -325,13 +364,13 @@ Nodes (13): F_frio — Frequência Inversa Multi-Janela (40%), Fase 'Coletando D
 Cohesion: 0.17
 Nodes (12): Loss Virtual Modes (consec / accum), Pilar: Progresso de Loss Virtual (vlProgress), Bot Copy Trader (demo → real replication), Limite de Martingale (reset vs stop), Pause Time (cooldown between real trades), Quantity Loss (demo losses before real entry), Stake Multiple (Martingale multiplier), Stop Loss / Stop Win (real account limits) (+4 more)
 
-### Community 36 - "MarketGrid.tsx"
-Cohesion: 0.12
-Nodes (16): AI_MODE_WEIGHTS, AIMode, AIWeights, DEFAULT_BOT_STATE, DEFAULT_CONFIG, MarketIntelligence, AI_MODE_LABELS, AI_WEIGHT_FIELDS (+8 more)
+### Community 36 - "IntelPanel.tsx"
+Cohesion: 0.08
+Nodes (33): AiLastDecision, AiExecutionMode, AI_MODE_WEIGHTS, AIMode, AIWeights, BotConfig, BotState, DEFAULT_BOT_STATE (+25 more)
 
-### Community 37 - "BotState"
-Cohesion: 0.24
-Nodes (11): BotConfig, BotState, DynamicDigitResult, TradeLog, DynamicDigitPanel(), DynamicDigitPanelProps, getScoreColor(), IntelPanelProps (+3 more)
+### Community 37 - "bearBot2AiNormalModeParity.test.ts"
+Cohesion: 0.33
+Nodes (4): TradeLog, run(), SCENARIOS, T0
 
 ### Community 38 - "copyTradingService.ts"
 Cohesion: 0.19
@@ -382,12 +421,12 @@ Cohesion: 0.18
 Nodes (11): Anti-Cascade Reset (prevenção de disparos em cascata), Dígito Automático no Differ (differAutoDigit), Radar de Dígitos Dinâmicos (differDynamicDigit), Sub-Score de Resistência à Anomalia (15%), Sub-Score de Frequência Multi-Janela (40%), Sub-Score de Markov Inverso (30%), Sub-Score de Trigramas Inversos (15%), Contagem sob Foco (vlFocusOnly) (+3 more)
 
 ### Community 50 - "createEngine"
-Cohesion: 0.09
-Nodes (14): createEngine(), feedHighPressure(), runAuto(), feedHighPressure(), multiEngine(), runAuto(), feedHighPressure(), runAuto() (+6 more)
+Cohesion: 0.07
+Nodes (19): createEngine(), feedHighPressure(), runAuto(), feedHighPressure(), multiEngine(), runAuto(), feedHighPressure(), runAuto() (+11 more)
 
 ### Community 51 - "dependencies"
 Cohesion: 0.22
-Nodes (9): axios, dependencies, axios, @prisma/client, react-dom, resend, @prisma/client, react-dom (+1 more)
+Nodes (9): axios, dependencies, axios, query-string, react-dom, resend, query-string, react-dom (+1 more)
 
 ### Community 53 - "Bear Bot Ultra 10.0 Refactor Code Review"
 Cohesion: 0.25
@@ -397,13 +436,17 @@ Nodes (9): BUG: prepareCombo Payload Rejected by Deriv API, Decoupled Engine Pat
 Cohesion: 0.36
 Nodes (9): Buy / Sell Signal Iconography, Candlestick Chart Panel (STOCKS), Blue / Green / Red Trading Palette, Flat Vector Stock-Art Illustration Style, Login Page Trading Illustration, Login Page Hero Artwork Slot, Lorem Ipsum Placeholder Asset Labels, Trading Dashboard Visual Motif (+1 more)
 
+### Community 55 - "userService.js"
+Cohesion: 0.27
+Nodes (8): ForgotPasswordModal(), LoginPage(), Home(), checkToken(), registerUser(), userLogin(), localStorageMock, mockFetch
+
 ### Community 57 - "CopyTradingService (uma instância por usuário)"
 Cohesion: 0.25
 Nodes (9): BotTrader (Bot Copy Trader), CopyTradingManager (singleton server-side), CopyTradingService (uma instância por usuário), Martingale (progressão geométrica), Reconexão automática de WebSockets, SignalProcessor, TradeSignal (símbolo, tipo, duração, barrier), WsListener (WebSocket conta demo) (+1 more)
 
 ### Community 58 - "bearBotUltra2.tsx"
 Cohesion: 0.11
-Nodes (18): aiScoreMatches(), buildLoserSet(), BearBotUltra(), sanitizeDecimalInput(), validateNumber(), HelpTip(), HelpTipProps, getIntelColor() (+10 more)
+Nodes (16): buildLoserSet(), DynamicDigitResult, BearBotUltra(), BearBotUltraProps, sanitizeDecimalInput(), validateNumber(), DynamicDigitPanel(), DynamicDigitPanelProps (+8 more)
 
 ### Community 59 - "Relatório Oficial de Code Review: Módulo Bear Bot Differ (v3.5 Refatorado)"
 Cohesion: 0.17
@@ -417,13 +460,13 @@ Nodes (8): bearBotUltra2AutoDigitUI.test.tsx (planned suite), tryFireMultiCandid
 Cohesion: 0.43
 Nodes (8): Bear Bot Ultra Module Branding, BEAR BOT Wordmark, Bearish Trading Brand Theme, Bear Bot Pro Logo Image, White Bear Silhouette Mark, Green Rising / Red Falling Bar Chart Motif, Dark Charcoal Brand Palette, PRO Badge with Blue Bot-Face Emblem
 
-### Community 62 - "sharedRules.test.ts"
-Cohesion: 0.29
-Nodes (5): ../app/api/shared-rules/route, BASE_RULE, makeRequest(), makeToken(), mocks
+### Community 62 - "session/start/route.ts"
+Cohesion: 0.12
+Nodes (24): BodySchema, POST(), BodySchema, POST(), BodySchema, POST(), STATUS, parseBody() (+16 more)
 
 ### Community 63 - "EngineState"
 Cohesion: 0.11
-Nodes (27): AnomalyLogItem, DifferLogItem, DifferMarket, DifferTradeRecord, WatchAlertItem, WatchEntry, WatchStatus, EngineState (+19 more)
+Nodes (26): AnomalyLogItem, DifferLogItem, DifferTradeRecord, WatchAlertItem, WatchEntry, WatchStatus, EngineState, benjaminiHochberg() (+18 more)
 
 ### Community 64 - "middleware.ts"
 Cohesion: 0.29
@@ -433,21 +476,21 @@ Nodes (4): config, isPublicPath(), middleware(), PUBLIC_PATHS
 Cohesion: 0.29
 Nodes (3): prisma, freshTokenSentAt, mocks
 
-### Community 66 - "Bear Bot Ultra 2 — Proposta de Funcionalidades com API de Inteligência Artificial"
-Cohesion: 0.20
-Nodes (9): 1. Objetivo, 2. Premissa importante: o que a IA pode e o que não pode fazer, 3. Ponto de partida, 5. Ideias avaliadas e não recomendadas, 6. Como a integração funciona, 7. Plano de implementação sugerido, 8. Conclusão, Bear Bot Ultra 2 — Proposta de Funcionalidades com API de Inteligência Artificial (+1 more)
+### Community 66 - "Especificação de Funcionalidades: IA Híbrida (Jev + LLM API) — Bear Bot Ultra 2"
+Cohesion: 0.07
+Nodes (30): 1. Visão Geral e Arquitetura em 3 Camadas, 2. Modos de Operação Global, 3.1 Funcionalidades com Jev (System 1 — Alta Frequência / Baixa Latência), 3.2 Funcionalidades com LLM API (System 2 — Análise e Gestão), 3. Catálogo de Funcionalidades, 4. Especificação da Aba "Configuração da IA", 5. Contrato de Dados (TypeScript), 6.1 Endpoints de Inferência (Jev e LLM) (+22 more)
 
 ### Community 67 - "bearBot2QuickBuy.test.ts"
 Cohesion: 0.18
 Nodes (8): MockAudioContext, mockGetStorageDerivAccount, mockOn, mockRemoveById, mockSend, mockSubscribe, mockSwitchAccount, registeredListeners
 
 ### Community 68 - "Arquitetura"
-Cohesion: 0.22
-Nodes (9): Arquitetura, Autenticação, Camadas (dentro de cada bot), Deriv (resumo), Mapa de domínios, Persistência, Precisão de dígitos por símbolo, Removido (não existe mais no código) (+1 more)
+Cohesion: 0.20
+Nodes (10): Arquitetura, Autenticação, Camadas (dentro de cada bot), Deriv (resumo), Domínio `ai` (dependências), Mapa de domínios, Persistência, Precisão de dígitos por símbolo (+2 more)
 
-### Community 69 - "DifferGenome"
-Cohesion: 0.33
-Nodes (3): Pontuação Composta de Dígitos (scoreAll), DifferGenome, PipelineCandidate
+### Community 69 - ".runPipeline"
+Cohesion: 0.31
+Nodes (4): Esteira Genética e Validação Tripla, Pontuação Composta de Dígitos (scoreAll), DifferGenome, PipelineCandidate
 
 ### Community 70 - "eslint.config.mjs"
 Cohesion: 0.40
@@ -482,19 +525,23 @@ Cohesion: 0.67
 Nodes (3): Document Page Glyph with Folded Corner, File Icon (SVG), Next.js Starter Template Icon Asset
 
 ### Community 83 - "toOperationData"
-Cohesion: 0.18
-Nodes (12): POST(), prisma, epochToDate(), OperationPayload, toFloatOrNull(), toIntOrNull(), toOperationData(), toStringOrNull() (+4 more)
+Cohesion: 0.16
+Nodes (14): POST(), prisma, epochToDate(), OperationPayload, toAuditOrUndefined(), toFloatOrNull(), toIntOrNull(), toOperationData() (+6 more)
+
+### Community 100 - "aiConfig.schema.ts"
+Cohesion: 0.07
+Nodes (22): AiAccessSourceSchema, AiExecutionModeSchema, AiLlmProvider, AiLlmProviderSchema, BearBot2AiConfigSchema, JevFallbackPolicy, JevFallbackPolicySchema, JevScanIntervalSec (+14 more)
 
 ### Community 112 - "derivTokenDiagnostics.ts"
 Cohesion: 0.53
 Nodes (3): POST(), describeTokenResponse(), TokenResponseSummary
 
 ### Community 124 - "BearDifferMath.ts"
-Cohesion: 0.12
-Nodes (25): Regras de Ouro de Gestão de Risco Differ, Controle FDR de Benjamini-Hochberg (q=0.10), Critério de Kelly Fracionário (Half & Quarter Kelly), Extração de Dígitos via Pip Size por Ativo, Manual Técnico de Arquitetura Bear Bot Differ, Modelagem Estatística Pura (Lanczos, Chi2, Gamma, Binomial), Motor 2.0 e Classificação das 17 Lógicas, Esteira Genética e Validação Tripla (+17 more)
+Cohesion: 0.11
+Nodes (30): Contrato Differ na Deriv, Gestão de Martingale Normal e Parcial, Manual do Usuário Bear Bot Differ, Arquitetura das 8 Abas Analíticas, Regras de Ouro de Gestão de Risco Differ, Scanner de Vigilância Multivariado (5s), Gatilho de Loss Virtual com Repick, Separação de Responsabilidades (SoC) Bear Differ (+22 more)
 
 ### Community 125 - "derivConfig.ts"
-Cohesion: 0.29
+Cohesion: 0.27
 Nodes (9): buildDerivWsUrl(), DerivConnection, fetchAccountIdFromPat(), fetchOtpWebsocketUrl(), getDerivAppId(), isPatToken(), parseDerivToken(), ParsedToken (+1 more)
 
 ### Community 126 - "botOperationPersistence.ts"
@@ -506,20 +553,20 @@ Cohesion: 0.20
 Nodes (9): mockConnect, mockConnectToMaster, mockDisconnect, mockProcessSignal, mockSetAppMarkupPercentage, mockSetCurrency, mockSetDuplicateProtection, mockSetEnabled (+1 more)
 
 ### Community 128 - "report.ts"
-Cohesion: 0.14
-Nodes (14): BreakdownRow, CONTRACT_LABELS, CSV_HEADER, csvCell(), csvDate(), csvNumber(), ExportableOperation, GroupTotal (+6 more)
+Cohesion: 0.16
+Nodes (17): BreakdownRow, CONTRACT_LABELS, contractLabel(), CSV_HEADER, csvCell(), csvDate(), csvNumber(), ExportableOperation (+9 more)
 
 ### Community 129 - "multi-mercado-execucao-manual.md"
 Cohesion: 0.29
 Nodes (6): 1. Varredura Simultânea (Paralelismo), 2. A Métrica de Exaustão (Os Cálculos), 3. A Tomada de Decisão (O Auto-Foco), 4. A Troca e Indicação na Tela (UI), A. Se você usa Padrão de Gatilho (Modo Differ com Padrão):, B. Se você NÃO usa Padrão (Estratégia Clássica):
 
 ### Community 130 - "verifyAdminToken"
-Cohesion: 0.23
-Nodes (15): verifyAdminToken(), createModule(), createUser(), deleteUser(), getModules(), getUserModules(), getUsers(), updateUser() (+7 more)
+Cohesion: 0.26
+Nodes (14): GET(), POST(), prisma, verifyAdminToken(), createModule(), createUser(), deleteUser(), getModules() (+6 more)
 
 ### Community 131 - "operations/actions.ts"
-Cohesion: 0.22
-Nodes (10): GET(), POST(), prisma, getOperations(), getOperationsForExport(), userSelect, buildOperationWhere(), mergeBreakdown() (+2 more)
+Cohesion: 0.27
+Nodes (9): getOperations(), getOperationsForExport(), userSelect, buildOperationWhere(), mergeBreakdown(), parseDate(), percent(), summarizeOperations() (+1 more)
 
 ### Community 132 - "docsHarness.test.ts"
 Cohesion: 0.33
@@ -535,19 +582,27 @@ Nodes (6): Bots, Manutenção, Núcleo, Planos e dívida, Plataforma, Índice da
 
 ### Community 135 - "Confiabilidade"
 Cohesion: 0.33
-Nodes (5): Bots no browser, BotTrader (servidor), Confiabilidade, Lacunas conhecidas, WebSocket Deriv
+Nodes (6): Bots no browser, BotTrader (servidor), Confiabilidade, IA híbrida (servidor, `src/server/ai/`), Lacunas conhecidas, WebSocket Deriv
 
 ### Community 136 - "Pilar: Força do Padrão A→B (patternStrength)"
 Cohesion: 0.33
 Nodes (6): M_frio — Markov Transition Inverse (30%), Teste Qui-Quadrado (30-tick minimum), Cronograma de Ativação por Ticks, GAP: chiSquare / marketAnomaly Not Rendered, Pilar: Força do Padrão A→B (patternStrength), Wilson Lower Bound & Lift Bonus Criteria
 
 ### Community 137 - "Segurança"
-Cohesion: 0.40
-Nodes (5): Autenticação, Checklist de mudança, Deriv, Segredos, Segurança
+Cohesion: 0.33
+Nodes (6): Autenticação, Checklist de mudança, Deriv, IA híbrida (Jev / LLM), Segredos, Segurança
 
 ### Community 138 - "useBearBot2.ts"
-Cohesion: 0.11
-Nodes (12): extractLastDigit(), isTerminalContract(), useBearBot(), MARKETS, ProposalEntry, MockAudioContext, mockSend, mockSubscribe (+4 more)
+Cohesion: 0.10
+Nodes (17): AiMetaProvider, extractLastDigit(), isTerminalContract(), toNumberOrNull(), TradeOrigin, useBearBot(), MARKETS, ProposalEntry (+9 more)
+
+### Community 139 - "resolveAiCredentials.ts"
+Cohesion: 0.13
+Nodes (19): BodySchema, GET(), POST(), PROVIDERS, ProviderSchema, ByokUnavailableError, CURRENT_KEY_VERSION, decryptSecret() (+11 more)
+
+### Community 140 - "test/route.ts"
+Cohesion: 0.15
+Nodes (16): BodySchema, errorCode(), POST(), argmax(), FakeJevClient, FakeJevClientOptions, generate(), normalize() (+8 more)
 
 ### Community 142 - "Planos ativos"
 Cohesion: 0.67
@@ -556,6 +611,138 @@ Nodes (3): Em andamento, Pendências avulsas, Planos ativos
 ### Community 143 - "Qualidade por domínio"
 Cohesion: 0.67
 Nodes (3): Camadas, Como rodar, Qualidade por domínio
+
+### Community 144 - "aiClient.ts"
+Cohesion: 0.12
+Nodes (18): AiClient, AiClientError, AiCredentialProvider, AiCredentialsResponse, AiCredentialTestResult, AiDecisionRecord, AiSessionMode, authHeaders() (+10 more)
+
+### Community 145 - "jevState.ts"
+Cohesion: 0.13
+Nodes (15): AiContractKind, AiSnapshot, Bucket, buildJevState(), contractLabel(), estimateTokens(), JEV_BUCKETS, JevBuckets (+7 more)
+
+### Community 146 - "useBearBotAi.ts"
+Cohesion: 0.12
+Nodes (18): AiMetaRequest, BearBot2AiBridge, BearBot2SettlementEvent, AiPaperLogEntry, decisionFields(), DEFAULT_CONFIG, HEARTBEAT_INTERVAL_MS, isAiMode() (+10 more)
+
+### Community 147 - "requireAiUser.ts"
+Cohesion: 0.13
+Nodes (10): BodySchema, POST(), GET(), prisma, verifyToken(), AI_MODULE_NAME, extractToken(), RequireAiUserDeps (+2 more)
+
+### Community 148 - "AiConfigTab.tsx"
+Cohesion: 0.14
+Nodes (16): AiSessionStatus, BearBot2AiConfig, AiBalanceResponse, AiCredentialStatus, AiSettingsResponse, AiStartSessionResponse, ACTIVE_LOCKED_HINT, AiConfigTab() (+8 more)
+
+### Community 149 - "SessionRegistry"
+Cohesion: 0.13
+Nodes (9): createSessionRegistry(), finish(), live(), persistCounters(), reserve(), SessionRegistry, base, cfg (+1 more)
+
+### Community 150 - "useBearBotAi.shadow.test.tsx"
+Cohesion: 0.13
+Nodes (11): Call, emit(), emitPoc(), feedTicks(), flush(), listeners, mockSend, mountAndStart() (+3 more)
+
+### Community 151 - "creditService.ts"
+Cohesion: 0.14
+Nodes (7): GET(), createCreditService(), getPriceMilli(), CreditService, DebitResult, getDefault(), PricingNotFoundError
+
+### Community 152 - "preTradeService.test.ts"
+Cohesion: 0.16
+Nodes (11): createCircuitBreaker(), createPendingDecisionStore(), remove(), sweepExpired(), PendingDecisionStore, approveAnswers, ok200(), run() (+3 more)
+
+### Community 154 - "pendingDecisions.ts"
+Cohesion: 0.15
+Nodes (9): BodySchema, Outcome, POST(), PENDING_MAX_PER_USER, PENDING_MAX_SIZE, PENDING_TTL_MS, PendingDecision, pendingDecisions (+1 more)
+
+### Community 155 - "preTradeService.ts"
+Cohesion: 0.16
+Nodes (9): CircuitBreaker, AiSnapshotSchema, PRE_TRADE_FEATURE, PreTradeDeps, PreTradeReason, PreTradeResult, RateLimiter, AiProvider (+1 more)
+
+### Community 156 - "Arquitetura — IA Híbrida (Jev + LLM) no Bear Bot Ultra 2"
+Cohesion: 0.13
+Nodes (15): 10. Camada LLM, 11. Segurança, 12. Interface, 13. Divergências em relação à especificação, 1. Objetivo e invariantes, 2. Visão em camadas, 3. Conhecimento sobre o Jev que molda o desenho, 4. Modos de operação (+7 more)
+
+### Community 159 - "requireAiUser"
+Cohesion: 0.29
+Nodes (7): DELETE(), GET(), hasSecretKey(), PUT(), prisma, requireAiUser(), defaultPrisma()
+
+### Community 160 - "decisionRules.ts"
+Cohesion: 0.22
+Nodes (7): decidePreTrade(), JevChoiceAnswer, JevNoulAnswer, JevPreTradeAnswers, JevScoreAnswer, RecommendedMode, RulesConfig
+
+### Community 161 - "jevQuestions.ts"
+Cohesion: 0.24
+Nodes (6): JEV_QUESTIONS_V1, JevChoiceQuestion, JevNoulQuestion, JevQuestionsV1, JevScoreQuestion, QUESTIONS_VERSION
+
+### Community 163 - "bottraderx.tsx"
+Cohesion: 0.22
+Nodes (8): BotTraderX(), Configure, Console, RealAccount, Stats, VirtualAccount, HasAcessComponet(), BotTrade()
+
+### Community 164 - "Graphify Pipeline"
+Cohesion: 0.27
+Nodes (10): Watch Mode, Node ID Format Rule, Cross-Repo Graph Merge, GitHub Repo Clone, Post-Commit Auto-Rebuild Hook, AST Structural Extraction (Part A), Corpus Detection Step, Fast Path for Existing Graph (+2 more)
+
+### Community 165 - "prismaAiSchema.test.ts"
+Cohesion: 0.24
+Nodes (5): AI_MODULE_NAME, AI_PRICING, MODELS, root, schema
+
+### Community 166 - "pre-trade/route.ts"
+Cohesion: 0.40
+Nodes (8): POST(), fallbackDecision(), defaultAiConfig(), loadAiConfig(), jevErrorReason(), PreTradeBodySchema, runPreTrade(), resolveAiCredentials()
+
+### Community 167 - "rateLimiter.ts"
+Cohesion: 0.24
+Nodes (6): Bucket, createRateLimiter(), RateSource, USER_BURST, USER_RATE_PER_SEC, setup()
+
+### Community 169 - "Graphify Always-On Rule"
+Cohesion: 0.22
+Nodes (9): GRAPH_REPORT.md Audit Report, Graphify Always-On Rule, Graphify Agent Wiki, Wiki Export, Native CLAUDE.md Integration, --cluster-only Mode, Community Detection and Labeling, God Nodes (+1 more)
+
+### Community 170 - "DerivService WebSocket Singleton"
+Cohesion: 0.22
+Nodes (9): bot-strategy Module (Discontinued), DerivService WebSocket Singleton, Digit Precision by Symbol, MonitoringService, Not-Yet-Migrated Surface, 5-Period Weighted Probability Algorithm, BotDashboard, Bot Strategy Migration 2025 (+1 more)
+
+### Community 171 - "aiJevPreTradeRoute.test.ts"
+Cohesion: 0.28
+Nodes (7): approveAnswers, m, newSession(), preTrade(), prisma, req(), snapshot
+
+### Community 172 - "bearBot2PersistOperation.test.ts"
+Cohesion: 0.22
+Nodes (3): listeners, mockSend, persistMock
+
+### Community 173 - "Extraction Subagent Prompt"
+Cohesion: 0.29
+Nodes (8): Call Edge Direction and Language Rule, Hyperedges, Rationale-as-Attribute Rule, Semantic Similarity Edges, Extraction Subagent Prompt, No-API-Key Policy, Semantic Extraction Cache, Semantic Extraction (Part B)
+
+### Community 174 - "GrantCreditsModal.tsx"
+Cohesion: 0.32
+Nodes (5): ERRORS, fmt(), GrantCreditsModal(), GrantCreditsModalProps, MAX_GRANT_CREDITS
+
+### Community 175 - "Incremental --update Flow"
+Cohesion: 0.38
+Nodes (7): URL Ingest (graphify add), Verbatim source_file Rule, Whisper Video/Audio Transcription, build_merge Replace-on-Re-extract, Graph Diff Report, Incremental --update Flow, Manifest Stamping
+
+### Community 176 - "7. Servidor: rotas e serviços"
+Cohesion: 0.29
+Nodes (7): 7.1 Estrutura de pastas, 7.2 Pipeline de uma chamada de inferência, 7.3 Timeouts, 7.4 Rate limit e circuit breaker (memória, processo único), 7.5 `resolveAiCredentials`, 7.6 Contratos das rotas da Fase 1, 7. Servidor: rotas e serviços
+
+### Community 178 - "Graph Health Check"
+Cohesion: 0.33
+Nodes (6): Token Reduction Benchmark, Confidence Score Rubric, EXTRACTED / INFERRED / AMBIGUOUS Tiers, Cumulative Cost Tracker, Graph Health Check, Graphify Honesty Rules
+
+### Community 179 - "8. Dados (Prisma)"
+Cohesion: 0.40
+Nodes (5): 8.1 Modelos novos, 8.2 Créditos em milicréditos, 8.3 Metadados em `Operation.audit.ai`, 8.4 Paper trading, 8. Dados (Prisma)
+
+### Community 180 - "UserModal.tsx"
+Cohesion: 0.40
+Nodes (4): Module, UserModal(), UserModalProps, UserWithModules
+
+### Community 181 - "aiSessionHeartbeatRoute.test.ts"
+Cohesion: 0.50
+Nodes (4): m, newSession(), prisma, req()
+
+### Community 182 - "AiAccessSource"
+Cohesion: 0.67
+Nodes (4): AiAccessSource, PreTradeDecision, AiPreTradeResult, PreTradeResponse
 
 ## Ambiguous Edges - Review These
 - `Coinbase Prime Institutional UI (BTC/USD)` → `Holographic Trading Dashboard Visual`  [AMBIGUOUS]
@@ -572,9 +759,9 @@ Nodes (3): Camadas, Como rodar, Qualidade por domínio
   public/window.svg · relation: semantically_similar_to
 
 ## Knowledge Gaps
-- **471 isolated node(s):** `__filename`, `__dirname`, `compat`, `eslintConfig`, `paths` (+466 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 704 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **45 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **671 isolated node(s):** `__filename`, `__dirname`, `compat`, `eslintConfig`, `paths` (+666 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 990 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **47 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -591,5 +778,5 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: semantically_similar_to) - confidence is low._
 - **What is the exact relationship between `Browser Window Glyph (title bar with three dots)` and `Monochrome 16x16 UI Icon Set (#666 fill)`?**
   _Edge tagged AMBIGUOUS (relation: semantically_similar_to) - confidence is low._
-- **Why does `Manual Técnico de Arquitetura Bear Bot Differ` connect `BearDifferMath.ts` to `useBearDiffer.ts`, `DifferGenome`, `BearDifferEngine.ts`, `index.md`?**
-  _High betweenness centrality (0.193) - this node is a cross-community bridge._
+- **Why does `Manual Técnico de Arquitetura Bear Bot Differ` connect `BearDifferMath.ts` to `useBearDiffer.ts`, `.runPipeline`, `BearDifferEngine.ts`, `index.md`?**
+  _High betweenness centrality (0.218) - this node is a cross-community bridge._

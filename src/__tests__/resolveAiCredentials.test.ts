@@ -7,7 +7,8 @@ function deps(o: any = {}) {
     prisma: { userAiCredential: { findUnique: vi.fn(async () => (o.row === undefined ? { ciphertext: 'c', iv: 'i', authTag: 't', keyVersion: 1 } : o.row)) } },
     creditService: {
       getBalance: vi.fn(async () => ({ balanceMilli: BigInt(5000), blocked: o.blocked ?? false })),
-      hasSufficientBalance: vi.fn(async () => o.sufficient ?? true),
+      // hasSufficientBalance real já checa blocked (pré-cheque único no caminho quente).
+      hasSufficientBalance: vi.fn(async () => o.sufficient ?? !(o.blocked ?? false)),
     },
     env: o.env ?? { TYPESAFE_API_KEY: 'sys-ts', GEMINI_API_KEY: 'sys-gm' },
     isByokAvailable: vi.fn(() => o.byok ?? true),
@@ -43,6 +44,12 @@ describe('resolveAiCredentials', () => {
   it('créditos com saldo: chave do sistema, chargeable', async () => {
     const r = await resolveAiCredentials({ ...base, accessSource: 'system_credits' }, deps());
     expect(r).toEqual({ ok: true, apiKey: 'sys-ts', source: 'system_credits', chargeable: true });
+  });
+  it('créditos: um único pré-cheque (hasSufficientBalance), sem getBalance redundante', async () => {
+    const d = deps();
+    await resolveAiCredentials({ ...base, accessSource: 'system_credits' }, d);
+    expect(d.creditService.hasSufficientBalance).toHaveBeenCalledTimes(1);
+    expect(d.creditService.getBalance).not.toHaveBeenCalled();
   });
   it('créditos gemini usa GEMINI_API_KEY', async () => {
     const r = await resolveAiCredentials({ ...base, provider: 'gemini', accessSource: 'system_credits' }, deps());

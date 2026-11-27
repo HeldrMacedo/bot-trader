@@ -4,7 +4,7 @@ import { createPendingDecisionStore } from '@/server/ai/pendingDecisions';
 import { createCircuitBreaker } from '@/server/ai/circuitBreaker';
 import { FakeJevClient } from '@/server/ai/jev/FakeJevClient';
 import {
-  JevTimeoutError, JevUpstreamError, JevRateLimitedError, JevBadRequestError, JevResponseFormatError,
+  JevTimeoutError, JevUpstreamError, JevRateLimitedError, JevBadRequestError, JevResponseFormatError, JevAuthError,
 } from '@/server/ai/jev/JevClient';
 import { BearBot2AiConfigSchema } from '@/app/services/ai/shared/aiConfig.schema';
 import { buildJevState, type AiSnapshot } from '@/app/services/ai/shared/jevState';
@@ -272,6 +272,32 @@ describe('runPreTrade', () => {
     expect(b.decision.action).toBe('approve');
     expect(m.log.mock.calls.some((c: any[]) => /spentMilli/.test(c[0]))).toBe(true);
     expect(m.log.mock.calls.some((c: any[]) => /debitar/.test(c[0]))).toBe(false);
+  });
+
+  it('JevAuthError (401/403) -> fallback invalid_key, no debit, breaker NOT incremented', async () => {
+    setup({ jev: new FakeJevClient({ error: new JevAuthError(401) }), config: { maxConsecutiveApiErrors: 1 } });
+    const b = await ok200();
+    expect(b.reason).toBe('invalid_key');
+    expect(b.fallbackApplied).toBe(true);
+    expect(b.circuitOpen).toBeUndefined();
+    expect(m.debit).not.toHaveBeenCalled();
+    expect(deps.breaker.isOpen('s1', 1)).toBe(false);
+  });
+
+  it('stored mode normal -> fallback disabled (approve), no reserve, no credentials, no Jev, no debit', async () => {
+    setup({ config: { mode: 'normal', fallbackPolicy: 'skip_entry' } });
+    const b = await ok200();
+    expect(b.reason).toBe('disabled');
+    expect(b.decision).toEqual({ action: 'approve', fallbackApplied: true, reason: 'disabled' });
+    expect(jev.calls).toHaveLength(0);
+    expect(m.reserveJevCall).not.toHaveBeenCalled();
+    expect(m.resolve).not.toHaveBeenCalled();
+    expect(m.debit).not.toHaveBeenCalled();
+  });
+
+  it('loadConfig is called exactly once per request', async () => {
+    await ok200();
+    expect(m.loadConfig).toHaveBeenCalledTimes(1);
   });
 
   it('jev disabled in config -> fallback disabled, no Jev call', async () => {

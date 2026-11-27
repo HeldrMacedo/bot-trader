@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { TypeSafeJevClient } from '@/server/ai/jev/TypeSafeJevClient';
 import {
-  JevTimeoutError, JevRateLimitedError, JevBadRequestError, JevUpstreamError, JevResponseFormatError,
+  JevTimeoutError, JevRateLimitedError, JevBadRequestError, JevUpstreamError, JevResponseFormatError, JevAuthError,
 } from '@/server/ai/jev/JevClient';
 import { JEV_QUESTIONS_V1, type JevQuestion } from '@/app/services/ai/shared/jevQuestions';
 
@@ -97,6 +97,29 @@ describe('TypeSafeJevClient', () => {
   it.each([[400], [422]])('mapeia %i para JevBadRequestError', async (s) => {
     fetchMock.mockResolvedValue(status(s));
     await expect(new TypeSafeJevClient().infer(req())).rejects.toBeInstanceOf(JevBadRequestError);
+  });
+
+  it.each([[401], [403]])('mapeia %i para JevAuthError (com status), sem retry', async (s) => {
+    fetchMock.mockResolvedValue(status(s));
+    const e = await new TypeSafeJevClient({ sleep: async () => {} }).infer(req({ retries: 1, timeoutMs: 5000 })).catch((x) => x);
+    expect(e).toBeInstanceOf(JevAuthError);
+    expect(e).not.toBeInstanceOf(JevUpstreamError);
+    expect(e.status).toBe(s);
+    expect(String(e.message)).not.toContain(KEY);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['jev-1.14.2', 'jev-1.14.2'],
+    ['jev-' + 'x'.repeat(17), 'jev-1.14.0'], // > 20 chars (VarChar(20)) cai no requisitado
+    ['gpt-4', 'jev-1.14.0'],
+    ['jev-', 'jev-1.14.0'],
+    ['jev-1.14 0', 'jev-1.14.0'],
+  ])('model da resposta %s vira %s', async (model, expected) => {
+    fetchMock.mockResolvedValue(ok({ ...goodBody, model }));
+    const r = await new TypeSafeJevClient().infer(req());
+    expect(r.model).toBe(expected);
+    expect(r.model.length).toBeLessThanOrEqual(20);
   });
 
   it('mapeia outros não-2xx para JevUpstreamError', async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FakeJevClient } from '@/server/ai/jev/FakeJevClient';
-import { JevRateLimitedError, JevTimeoutError, JevBadRequestError, JevUpstreamError } from '@/server/ai/jev/JevClient';
+import { JevRateLimitedError, JevTimeoutError, JevBadRequestError, JevUpstreamError, JevAuthError } from '@/server/ai/jev/JevClient';
 import { setJevClientForTests } from '@/server/ai/jev/jevClientFactory';
 
 const m = vi.hoisted(() => ({ findUnique: vi.fn(), gate: vi.fn(), dec: vi.fn() }));
@@ -46,8 +46,21 @@ describe('POST /api/ai/credentials/test', () => {
   it('400 invalid provider', async () => {
     expect((await post({ provider: 'x' })).status).toBe(400);
   });
+  it('401 real do TypeSafe (fetch stub) vira invalid_key', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const j = await (await post({ provider: 'typesafe' })).json();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(j).toEqual({ ok: false, error: 'invalid_key' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it.each([
-    [new JevBadRequestError('x', 401), 'invalid_key'],
+    [new JevAuthError(401), 'invalid_key'],
+    [new JevAuthError(403), 'invalid_key'],
+    [new JevBadRequestError('x', 400), 'upstream'],
     [new JevRateLimitedError(429), 'rate_limited'],
     [new JevTimeoutError(), 'timeout'],
     [new JevUpstreamError('boom plain-key-123', 500), 'upstream'],
