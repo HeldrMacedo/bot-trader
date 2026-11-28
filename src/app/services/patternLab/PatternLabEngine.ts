@@ -1,5 +1,6 @@
 import { MARKETS } from '../bearbot2.types';
 import { activeContractKeys, clampLabConfig, theoreticalP } from './contracts';
+import { rngHealth, type RngHealth } from './rngHealth';
 import { breakEven, naturalRate, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
 import type { LabConfig, LabTick, ScoredStats } from './types';
@@ -65,6 +66,7 @@ export class PatternLabEngine {
   private pending: LabTick[] = [];
   private lastFlushAt: number;
   private ticksSinceTrim = 0;
+  private rngCache: Record<string, { n: number; cfgVersion: number; health: RngHealth }> = {};
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
@@ -140,6 +142,21 @@ export class PatternLabEngine {
     } catch {
       // store indisponível: o laboratório segue só em memória
     }
+  }
+
+  /** Dígitos crus do histórico longo (cópia, ordem crescente de epoch). */
+  getDigits(sym: string): number[] {
+    return (this.history[sym] ?? []).map(t => t.digit);
+  }
+
+  /** Saúde do RNG sobre o histórico longo; recalcula a cada 50 ticks novos ou ao mudar a config. */
+  getRngHealth(sym: string): RngHealth {
+    const n = (this.history[sym] ?? []).length;
+    const c = this.rngCache[sym];
+    if (c && c.cfgVersion === this.cfgVersion && Math.abs(n - c.n) < 50) return c.health;
+    const health = rngHealth(this.getDigits(sym), activeContractKeys(this.cfg));
+    this.rngCache[sym] = { n, cfgVersion: this.cfgVersion, health };
+    return health;
   }
 
   getView(): LabView {

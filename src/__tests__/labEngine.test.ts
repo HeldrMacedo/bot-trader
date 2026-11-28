@@ -173,6 +173,39 @@ describe('assinantes e isolamento', () => {
   });
 });
 
+describe('saúde do RNG', () => {
+  it('getDigits devolve cópia dos dígitos crus em ordem', () => {
+    const e = mk();
+    feed(e, [1, 2, 3]);
+    const d = e.getDigits(SYM);
+    expect(d).toEqual([1, 2, 3]);
+    d.push(9);
+    expect(e.getDigits(SYM)).toEqual([1, 2, 3]);
+    expect(e.getDigits('R_10')).toEqual([]);
+  });
+
+  it('getRngHealth usa o histórico longo e só recalcula a cada 50 ticks novos', () => {
+    const e = mk();
+    feed(e, rnd(1000, 21));
+    const a = e.getRngHealth(SYM);
+    expect(a.n).toBe(1000);
+    feed(e, rnd(10, 22), SYM, 1001);
+    expect(e.getRngHealth(SYM)).toBe(a);           // cache
+    feed(e, rnd(60, 23), SYM, 1011);
+    const b = e.getRngHealth(SYM);
+    expect(b).not.toBe(a);
+    expect(b.n).toBe(1070);
+  });
+
+  it('autocorrelação cobre os contratos ativos', () => {
+    const e = mk();
+    feed(e, rnd(500, 24));
+    expect(Object.keys(e.getRngHealth(SYM).autocorr).sort()).toEqual(['over:1', 'under:7']);
+    e.updateConfig({ contracts: [{ id: 'z', kind: 'over', digit: 4, enabled: true }] });
+    expect(Object.keys(e.getRngHealth(SYM).autocorr)).toEqual(['over:4']);
+  });
+});
+
 describe('desempenho', () => {
   it('7 sym × 6 contratos: onTick + leitura do sym em média < 2 ms', () => {
     const contracts = [

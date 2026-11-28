@@ -1,0 +1,177 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { LabRuntime, type LabRuntimeDeps } from '../app/services/patternLab/labRuntime';
+import { memoryTickStore } from '../app/services/patternLab/tickStore';
+import { clampLabConfig } from '../app/services/patternLab/contracts';
+import { MARKETS } from '../app/services/bearbot2.types';
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+function makeDeps(over: Partial<LabRuntimeDeps> = {}) {
+  let tickCb: ((t: { sym: string; epoch: number; quote: number }) => void) | null = null;
+  const off = vi.fn();
+  const deps: LabRuntimeDeps = {
+    openStore: async () => memoryTickStore(),
+    fetchHistory: vi.fn(async (req: { sym: string; end: number | 'latest'; count: number }) => {
+      const n = Math.min(req.count, 400);
+      const times = Array.from({ length: n }, (_, i) => 1000 - n + 1 + i);
+      return { times, prices: times.map(t => t) };
+    }),
+    subscribeTicks: (cb) => { tickCb = cb; return off; },
+    toDigit: (price) => price % 10,
+    sendProposal: vi.fn(async () => ({ proposal: { ask_price: 1, payout: 1.2 } })),
+    now: () => Date.now(),
+    nowEpoch: () => 1000,
+    ...over,
+  };
+  return { deps, emit: (t: { sym: string; epoch: number; quote: number }) => tickCb?.(t), off };
+}
+const cfg = (o: Record<string, unknown> = {}) => clampLabConfig({ labOn: true, ...o });
+
+describe('LabRuntime', () => {
+  it('start abre o store, carrega o histórico de cada volatilidade e fica pronto', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    expect(rt.status.phase).toBe('idle');
+    const engine = await rt.start(cfg());
+    expect(rt.status.phase).toBe('ready');
+    expect(deps.fetchHistory).toHaveBeenCalledTimes(MARKETS.length); // 7 requisições
+    for (const m of MARKETS) expect(engine.getView().syms[m.sym].historyCount).toBe(400);
+    expect(rt.status.storeFallback).toBe(false);
+  });
+
+  it('sinaliza fallback quando o store cai para memória', async () => {
+    const { deps } = makeDeps({ openStore: async () => memoryTickStore(true) });
+    const rt = new LabRuntime(deps);
+    await rt.start(cfg());
+    expect(rt.status.storeFallback).toBe(true);
+  });
+
+  it('ticks ao vivo viram dígitos do engine; dígito null é ignorado', async () => {
+    const { deps, emit } = makeDeps({ toDigit: (p) => (p === 1234 ? null : p % 10) });
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    emit({ sym: 'R_10', epoch: 1001, quote: 1005 });
+    emit({ sym: 'R_10', epoch: 1002, quote: 1234 });
+    const v = engine.getView().syms['R_10'];
+    expect(v.historyCount).toBe(401);
+    expect(v.lastEpoch).toBe(1001);
+  });
+
+  it('ticks que chegam durante a carga não se perdem', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const { deps, emit } = makeDeps();
+    const base = deps.fetchHistory;
+    deps.fetchHistory = vi.fn(async (req) => { await gate; return base(req); });
+    const rt = new LabRuntime(deps);
+    const p = rt.start(cfg());
+    await vi.advanceTimersByTimeAsync(0);
+    emit({ sym: 'R_100', epoch: 1001, quote: 1007 }); // chega com o histórico ainda carregando
+    release();
+    const engine = await p;
+    expect(engine.getView().syms['R_100'].lastEpoch).toBe(1001);
+    expect(engine.getView().syms['R_100'].historyCount).toBe(401);
+  });
+
+  it('erro na carga de um sym não impede os outros nem a coleta ao vivo', async () => {
+    const { deps, emit } = makeDeps();
+    const base = deps.fetchHistory;
+    deps.fetchHistory = vi.fn(async (req) => { if (req.sym === 'R_50') throw new Error('x'); return base(req); });
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    expect(engine.getView().syms['R_50'].historyCount).toBe(0);
+    emit({ sym: 'R_50', epoch: 1001, quote: 1003 });
+    expect(engine.getView().syms['R_50'].historyCount).toBe(1);
+    expect(engine.getView().syms['R_75'].historyCount).toBe(400);
+  });
+
+  it('com conta conectada coleta payout e entrega ao engine; sem conta não envia nada', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(deps.sendProposal).not.toHaveBeenCalled();
+    rt.setAccount(true);
+    expect(rt.status.pollerOn).toBe(true);
+    await vi.advanceTimersByTimeAsync(300 * MARKETS.length * 2 + 50); // 7 syms × 2 contratos
+    expect(deps.sendProposal).toHaveBeenCalledTimes(MARKETS.length * 2);
+    const c = engine.getView().syms['R_100'].contracts.find(x => x.key === 'over:1')!;
+    expect(c.payout).toBeCloseTo(0.2, 6);
+    rt.setAccount(false);
+    expect(rt.status.pollerOn).toBe(false);
+    const n = (deps.sendProposal as any).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((deps.sendProposal as any).mock.calls.length).toBe(n);
+  });
+
+  it('setAccount antes do start é lembrado', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    rt.setAccount(true);
+    await rt.start(cfg());
+    expect(rt.status.pollerOn).toBe(true);
+  });
+
+  it('updateConfig repassa ao engine e reaponta o coletor para os novos contratos', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    rt.setAccount(true);
+    rt.updateConfig({ contracts: [{ id: 'a', kind: 'under', digit: 3, enabled: true }] });
+    expect(engine.getConfig().contracts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(300 * MARKETS.length + 50);
+    const reqs = (deps.sendProposal as any).mock.calls.map((c: any[]) => c[0]);
+    expect(reqs.every((r: any) => r.contract_type === 'DIGITUNDER' && r.barrier === '3')).toBe(true);
+  });
+
+  it('start duas vezes devolve o mesmo engine e não recarrega', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const a = await rt.start(cfg());
+    const b = await rt.start(cfg());
+    expect(a).toBe(b);
+    expect(deps.fetchHistory).toHaveBeenCalledTimes(MARKETS.length);
+  });
+
+  it('stop cancela a assinatura de ticks, o coletor e volta a idle', async () => {
+    const { deps, off, emit } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    rt.setAccount(true);
+    rt.stop();
+    expect(off).toHaveBeenCalledTimes(1);
+    expect(rt.status.phase).toBe('idle');
+    expect(rt.status.pollerOn).toBe(false);
+    emit({ sym: 'R_10', epoch: 2000, quote: 5 });
+    expect(engine.getView().syms['R_10'].lastEpoch).toBe(1000);
+    // e dá para ligar de novo
+    const again = await rt.start(cfg());
+    expect(again).not.toBe(engine);
+  });
+
+  it('stop durante a carga não deixa o runtime meio ligado', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const { deps, off } = makeDeps();
+    const base = deps.fetchHistory;
+    deps.fetchHistory = vi.fn(async (req) => { await gate; return base(req); });
+    const rt = new LabRuntime(deps);
+    const p = rt.start(cfg());
+    await vi.advanceTimersByTimeAsync(0);
+    rt.stop();
+    release();
+    await p.catch(() => {});
+    expect(rt.status.phase).toBe('idle');
+    expect(off).toHaveBeenCalled();
+  });
+
+  it('onChange avisa mudanças de status', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const cb = vi.fn();
+    rt.onChange(cb);
+    await rt.start(cfg());
+    expect(cb).toHaveBeenCalled();
+  });
+});
