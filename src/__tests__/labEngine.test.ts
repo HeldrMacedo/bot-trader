@@ -258,4 +258,32 @@ describe('desempenho', () => {
     const avg = (performance.now() - t0) / N;
     expect(avg).toBeLessThan(process.env.CI_SLOW ? 10 : 2);
   });
+
+  it('com papel travado e controle rodando: onTick < 2 ms e a reconstrução da view (a cada 250 ms) < 6 ms', () => {
+    const contracts = [
+      { id: '1', kind: 'over' as const, digit: 1, enabled: true }, { id: '2', kind: 'over' as const, digit: 3, enabled: true },
+      { id: '3', kind: 'under' as const, digit: 7, enabled: true }, { id: '4', kind: 'under' as const, digit: 5, enabled: true },
+      { id: '5', kind: 'differ' as const, digit: 5, enabled: true }, { id: '6', kind: 'differ' as const, digit: 2, enabled: true },
+    ];
+    const e = mk({ contracts });
+    const syms = ['R_100', 'R_75', 'R_50', 'R_25', 'R_10', 'RDBEAR', 'RDBULL'];
+    for (const s of syms) for (const c of ['over:1', 'over:3', 'under:7', 'under:5', 'differ:5', 'differ:2']) e.setPayout(s, c, 0.2);
+    const r = mulberry32(77);
+    for (let i = 0; i < 400; i++) for (const s of syms) e.onTick({ sym: s, epoch: i + 1, digit: Math.floor(r() * 10) });
+    expect(e.selectManual({ sym: 'R_100', key: 'over:1', pattern: 'WWWL' }).ok).toBe(true);
+    const N = 700;
+    let tick = 0, view = 0;
+    for (let i = 0; i < N; i++) {
+      const s = syms[i % 7];
+      let t = performance.now();
+      e.onTick({ sym: s, epoch: 1000 + i, digit: Math.floor(r() * 10) });
+      tick += performance.now() - t;
+      t = performance.now();
+      e.getView();
+      view += performance.now() - t;
+    }
+    expect(tick / N).toBeLessThan(process.env.CI_SLOW ? 10 : 2);
+    // A tela lê a view no máximo a cada 250 ms; aqui ela é refeita a cada tick (pior caso).
+    expect(view / N).toBeLessThan(process.env.CI_SLOW ? 30 : 6);
+  });
 });

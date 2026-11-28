@@ -55,6 +55,10 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 | D25 | Fases 0–1 são tarefas TDD completas. Fases 2–4 listam tarefas com critérios de aceite e são refinadas neste arquivo ao fechar a fase anterior. | Q24 |
 | D26 | A tira de abas "Clássico \| Laboratório W/L" fica sempre visível, mesmo com `labOn=false`, porque a chave mestra precisa de um lugar para ser ligada. Com `labOn=false` a aba do laboratório mostra só o convite "Ativar laboratório" (nada é montado nem aberto) e o clássico continua idêntico, só ganhando a tira de abas acima. Exceção registrada à restrição "UI do clássico idêntica". | Revisão 2026-11-28 |
 | D27 | Layout segue o mockup `layout-w-l.jpeg`: barra do topo (selo ● MODO, `Janela: [300] dígitos`), faixa "MELHORES PADRÕES AGORA" (na fase 1 diz "Nenhum padrão validado"; não promove o exploratório), duas colunas (contratos à esquerda; abas em pílula + `Mostrar TOP 5/10` + cards à direita), card por volatilidade com mini-cards de contrato, bloco de fitas, faixa PADRÃO FORMANDO (só sobre as linhas exibidas, D2 respeitado) e tabela com Status/Estouros "Gale G → Nx em janela". O botão "pular prova" do mockup **não** será feito (spec 5.3 proíbe pular a prova de gerados). Nome da aba segue o plano ("Laboratório W/L"), não o mockup ("Ranking W/L"). | Revisão 2026-11-28 |
+| D28 | O papel operacional do laboratório vive no módulo do laboratório (`decision.ts`, classe `PaperOperator`, com `ledger.ts`), e **não** em `BearBot2Engine.fireLabEntry`. O engine clássico não foi tocado na Fase 2: sem risco para o clássico e sem misturar saldo, PnL e log de papel dos dois. O `fireLabEntry` só nasce na Fase 4, quando houver entrada real. O CSV do laboratório é próprio (`exportLabTradesCSV`, colunas `lab_*` do item 18); o `exportTradesCSV` do clássico não mudou. | Fase 2 |
+| D29 | Stake, multiplicador e nº de gales ficam congelados no início de cada ciclo de gale; mudar a config no meio do gale vale só para o próximo ciclo. Stop win/loss e saldo inicial valem na hora. | Fase 2 |
+| D30 | Enquanto não existe validação sombra (Fase 3), a taxa do controle por sym × contrato = entradas do papel operacional nos últimos 500 ticks ÷ 500, ou 1/16 sem entradas. Na Fase 3 passa a ser entradas de validação (D10). ZERAR PAPEL não zera o controle. Comparação em $ por $1 de stake base. | Fase 2 |
+| D31 | Padrão manual entra só no ranking exploratório (etiqueta `[manual]`); a caixa "validar" fica desabilitada até a Fase 3. Papel e controle guardam o estado em IndexedDB (`bb2_lab_paper`, só o papel operacional). | Fase 2 |
 
 ### Pendências com o cliente
 
@@ -504,64 +508,31 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 
 ---
 
-## Fase 2 — Ranking + papel (refinar antes de começar)
+## Fase 2 — Ranking + papel ✅ implementada (gate: conferência manual pendente)
 
-### Tarefa 2.1: Ranking exploratório + padrões manuais
-- **`ranking.ts`:**
-  - `compareRanked`, nesta ordem: margem (aqui estimada) ↓, vantagem ↓, estouros ↑, loss máx. ↑, tamanho (mais longo primeiro), custo/$1 do contrato ↑, entradas de validação ↓.
-  - `buildSymRanking(view, cfg)` → `{ validated: [], exploratory: [] }`. `validated` fica vazio até a Fase 3.
-  - Etiquetas `[janela] [gerado] [manual]`, fundidas quando o mesmo padrão tem várias origens. Filtro por contrato.
-- **`ManualPatternsPanel`:** campo de texto + contrato (um ou todos) + checkbox "validar", que só é habilitado na Fase 3.
-- **Aceite:** teste unitário do comparador para cada critério; padrão manual aparece com `[manual]`; tamanho inválido é bloqueado com a mensagem exata.
+### Tarefa 2.1: Ranking exploratório + padrões manuais ✅
+- `ranking.ts`: `compareRanked` (margem ↓, vantagem ↓, estouros ↑, loss máx. ↑, tamanho ↓, |custo| ↑, entradas de validação ↓, depois sym/contrato/padrão), `mergeOrigins`, `buildSymRanking(view, {topN, contractFilter, maxGales, galeMult})` → `{ validated: [], exploratory }`. Testes em `labRanking.test.ts`.
+- Engine: `WindowPatternView.origins`; padrões manuais válidos entram no ranking (mesmo abaixo de `rankMinOcc`, até com 0 ocorrências) e fundem a etiqueta com `janela`. Contrato `all` vale para todos os ativos; contrato inativo e padrão inválido são ignorados.
+- UI: `ManualPatternsPanel` (mensagem exata `Padrão muito curto. Mínimo de X resultados.`), coluna Origem com etiquetas, filtro por contrato, botão "Operar em papel" por linha.
 
-### Tarefa 2.2: Ranking de menor custo (9B)
-- **`cost.ts`:**
-  - `costRow(sym, key, payout, measured, n, cfg)` → `{ theoretical, measured, payout, breakEven, costPer1, houseMarginPts, galeCycleCost, diverges }`, com:
-    - `costPer1 = p·payout − (1−p)`;
-    - `houseMarginPts = (breakEven − p)·100`;
-    - `galeCycleCost = stake·(p·r − (1−p))·Σ_{k=0..G}(m·(1−p))^k`, onde `m = config.gale` e `G = maxGales`.
-  - `buildCostTable`: ordem crescente de |custo|, com os 3 primeiros marcados em verde.
-- **UI:** `CostTab` + destaque no topo `Menor custo agora: R_50 · Under 8 · −1,9¢ por $1`.
-- **Aceite:**
-  - Over 1 com payout 0,2 ⇒ custo −4,0¢;
-  - ordenação correta;
-  - payout null ⇒ linha mostra `—` e vai para o fim;
-  - a tabela reordena quando um payout muda.
+### Tarefa 2.2: Ranking de menor custo (9B) ✅
+- `cost.ts`: `costRow`, `buildCostTable` (|custo| crescente, sem payout por último, 3 primeiros marcados), `formatCents`. `LabView.cost` traz a taxa medida e n do histórico longo; "fora do esperado" usa o IC de 99% (D18). Testes em `labCost.test.ts` e `labEnginePaper.test.ts`.
+- UI: `CostTab` com o destaque `Menor custo agora: R_100 · Under 7 · −2,0¢ por $1`.
 
-### Tarefa 2.3: Integração com o engine + papel operacional com saldo próprio
-- **Engine:**
-  - `BotConfig.labOn` e `TradeLog.lab?: LabTradeMeta`.
-  - `BearBotEngine.fireLabEntry({sym, key, pattern, meta})`: usa o caminho existente `prepareTrade`/papel/real para DIGITOVER/UNDER/DIFF naquele `sym` e barreira, sem passar pela decisão do clássico.
-  - Gancho `onTick` para o laboratório.
-- **`ledger.ts`:**
-  - saldo de papel operacional (`paperBalanceStart`, ZERAR PAPEL);
-  - registros real/papel separados por padrão × sym × contrato;
-  - resumo do dia (D22);
-  - stop win/loss do papel sobre o saldo de papel (D4).
-- **Escopo da fase:** só modo manual (escolher padrão + volatilidade, travar/destravar). O gale espera o padrão se formar de novo (D1).
-- **Aceite:**
-  - `labOn=false` ⇒ caminho do `onNewTick` inalterado (testes existentes);
-  - entrada de papel do laboratório liquida no próximo tick com o payout real;
-  - o saldo se move; ZERAR PAPEL zera só o ledger/saldo de papel do laboratório;
-  - mudança de config no meio do gale mantém o ciclo.
+### Tarefa 2.3: Papel operacional com saldo próprio ✅ (ver D28–D31)
+- `ledger.ts` (`PaperLedger`: saldo, registros, resumo do dia à meia-noite local, resumo por padrão, snapshot/restore) e `decision.ts` (`PaperOperator`: uma operação por vez, liquida no tick seguinte com o payout do disparo, gale espera o padrão se formar de novo, ocorrência sobreposta não vale, cadeado no ciclo, stop win/loss sobre o saldo de papel, saldo insuficiente).
+- Engine: `selectManual`, `clearManual`, `resetPaper` (ZERAR PAPEL), `snapshotPaper`/`restorePaper`/`loadPaper` (gravado no flush), `LabView.paper`. `LabRuntime` recarrega o papel ao subir.
+- Escopo: só manual e só papel. Entrada real e automático ficam para a Fase 4.
+- UI: `PaperPanel` (saldo, hoje, status do ciclo, stake/gale/stops/saldo inicial, Destravar, ZERAR PAPEL com confirmação).
 
-### Tarefa 2.4: Grupo de controle
-- **`control.ts`:** por sym × contrato, com RNG semeado. Entra com probabilidade = taxa (D10), usa o mesmo gale e registra num ledger de controle separado (sombra, $1).
-- **`ControlTab`:** `Padrões aprovados: X% / $Y` × `Controle aleatório: X% / $Y`.
-- **Aceite:** mesma seed ⇒ mesmas entradas; taxa cai para 1/16 sem padrão ativo; o controle nunca envia ordem.
+### Tarefa 2.4: Grupo de controle ✅
+- `control.ts`: `ControlGroup` com RNG semeado por par (mesma seed ⇒ mesmas entradas, independente dos outros pares), `controlRate`, stake virtual $1, mesmo gale, nunca envia ordem. `ControlTab`: `Padrões operados: X% / $Y` × `Controle aleatório: X% / $Y`.
 
-### Tarefa 2.5: Log de operações + CSV
-- **Campos do item 18 em cada entrada:**
-  - modo e alvo: REAL/PAPEL, sym, contrato + dígito;
-  - padrão: padrão, tamanho, origem, status, posição no ranking;
-  - métricas: wilson, margem (estimada ou validada), expectativa/$1, payout, janela;
-  - validação: nº de entradas de validação, LLR;
-  - custo: custo/$1 e posição no ranking de custo;
-  - tipo: padrão ou controle.
-- **CSV:** estender `exportTradesCSV` com colunas `lab_*`, só quando `TradeLog.lab` existir. O CSV do clássico não muda.
-- **Aceite:** cabeçalho do CSV clássico inalterado; linhas do laboratório com todas as colunas.
+### Tarefa 2.5: Log de operações + CSV ✅
+- Cada entrada (`LabTradeRecord`) leva os campos do item 18 (`LabTradeMeta`): modo, alvo, padrão, tamanho, origem, status, posição no ranking, wilson, margem (sempre `estimada` nesta fase), expectativa/$1, payout, janela, entradas de validação e LLR (vazios), custo/$1 e posição no ranking de custo, tipo (padrão ou controle).
+- `exportLabTradesCSV` + botão "Baixar CSV" na aba Log (inclui as entradas do controle, sem saldo).
 
-**Gate da Fase 2:** suíte verde; sessão manual de 30 min em papel sem erros; `labOn=false` idêntico.
+**Gate da Fase 2:** ✅ suíte verde (só a falha antiga #12) · ✅ `labOn=false` idêntico (nada do papel nasce) · ✅ onTick ≤ 2 ms com papel e controle rodando · ⏳ sessão manual de 30 min em papel com conta conectada · ⏳ conferência visual no dev.
 
 ---
 
@@ -718,3 +689,4 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 | 2026-11-28 | Fase 0 implementada (TDD, 13 testes em `bearBot2PaperNextTick.test.ts`): `startPaperTrade`, `setPayout`/`getPayout`, `onTradeFinished`, `simulateTrade(kind, exitDigit?)`; hook usa o novo fluxo e alimenta o payout pelas proposals. Combo em papel liquida as duas pernas no mesmo próximo tick, cada uma com seu payout. Pendência avulsa do papel: `abortOp`, `resetStats` e troca de modo também descartam a operação pendente. |
 | 2026-11-28 | Fase 1 implementada com TDD (tarefas 1.1–1.8). Desvios do plano, todos para melhor testabilidade: (1) `planHistoryRequests` devolve `{ requests, replace }` e usa `end: 'latest' \| 'before-oldest'`; lacuna maior que uma página recarrega o sym inteiro para não deixar buraco no histórico; (2) `loadHistory` recebe `toDigit` injetado (a regra do dígito vive em `useBearBot2.extractLastDigit`) e `nowEpoch`; (3) novo `labRuntime.ts` (Deriv ↔ engine sem React, com fila de ticks durante a carga) e o hook ficou fino; (4) config ganhou `rankMinOcc` (padrão 5) e `clampLabConfig` descarta contratos/padrões manuais malformados vindos de storage corrompido; (5) o engine expõe `getDigits` e `getRngHealth` (cache de 50 ticks); (6) a página ganhou a tira de abas Clássico \| Laboratório W/L sempre visível, o clássico segue montado (só escondido). Pendente: conferência visual e com conta conectada. |
 | 2026-11-28 | Code review das Fases 0–1 (subagente revisor; 188/188 testes da mudança verdes, benchmark ~1,65 ms/tick com janela cheia). Corrigido com TDD: (1) saúde do RNG congelava com o histórico cheio: cache agora usa contador monotônico de ticks por sym e é invalidado no `seed`; (2) campo Janela gravava a cada tecla e o valor limitado atropelava o rascunho: agora grava só no Enter/blur; (3) PADRÃO FORMANDO ficava sempre aceso: `isForming` (puro, em `patternMath`) respeita D2 e a faixa só considera as linhas exibidas; (4) IndexedDB nunca fechava: `TickStore.close()`, chamado pelo `LabRuntime.stop()` depois do flush e no caminho abortado; `onversionchange` fecha a conexão; (5) D26 registrado; (6) testes de descarte da pendência de papel em `abortOp`/`resetStats`/troca de `paperMode`. Menores corrigidos: payouts apagados ao desconectar a conta; cards aparecem durante a carga (hook assina o engine assim que ele nasce); store guarda no mínimo 508 ticks mesmo com `historyMax` 500; config alterada antes do engine existir é aplicada. Layout ajustado ao mockup (D27). Restantes no tech-debt #14–#16. Suíte: 1157/1158 (falha antiga #12). Pendente: conferência visual no dev com conta conectada. |
+| 2026-11-28 | Fase 2 implementada com TDD (tarefas 2.1–2.5). Desvios do plano: (1) papel operacional no módulo do laboratório (`PaperOperator`), sem `fireLabEntry` e sem tocar o `BearBot2Engine` (D28); (2) CSV próprio do laboratório em vez de estender o do clássico (D28); (3) parâmetros do ciclo congelados (D29); (4) taxa do controle vem do papel operacional até a Fase 3 (D30); (5) `LabConfig` ganhou `stake`, `galeMult`, `stopWin`, `stopLoss`; (6) o benchmark foi separado: `onTick` ≈ 0,06 ms e a reconstrução da view (a cada 250 ms) ≈ 2 ms. Pendente: sessão manual de 30 min em papel, conferência visual, e as 5 confirmações do cliente. |

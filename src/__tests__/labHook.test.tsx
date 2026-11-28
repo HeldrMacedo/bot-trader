@@ -169,4 +169,21 @@ describe('useBearPatternLab', () => {
     expect(result.current.getRngHealth('R_100')?.n).toBe(50);
     expect(result.current.getRngHealth('R_100')?.ready).toBe(false);
   });
+
+  it('ações do papel: antes de ligar recusam sem lançar; ligado, travam e zeram', async () => {
+    const { result } = renderHook(() => useBearPatternLab({ hasAccount: true }));
+    expect(result.current.actions.selectManual({ sym: 'R_100', key: 'over:1', pattern: 'WWWL' })).toMatchObject({ ok: false });
+    expect(result.current.actions.clearManual()).toMatchObject({ ok: false });
+    expect(result.current.actions.exportCsv()).toBe('');
+    expect(() => result.current.actions.resetPaper()).not.toThrow();
+
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ labOn: true }));
+    const on = renderHook(() => useBearPatternLab({ hasAccount: true }));
+    await waitFor(() => expect(on.result.current.status.phase).toBe('ready'), { timeout: 3000 });
+    expect(on.result.current.actions.selectManual({ sym: 'R_100', key: 'over:1', pattern: 'WWWL' }).ok).toBe(true);
+    await waitFor(() => expect(on.result.current.view!.paper.selection).toMatchObject({ sym: 'R_100', pattern: 'WWWL' }));
+    expect(on.result.current.actions.exportCsv().split('\n')[0]).toContain('volatilidade');
+    act(() => { on.result.current.actions.resetPaper(); });
+    await waitFor(() => expect(on.result.current.view!.paper.balance).toBe(100));
+  });
 });

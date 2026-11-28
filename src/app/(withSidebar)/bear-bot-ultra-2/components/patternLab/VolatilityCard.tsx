@@ -1,9 +1,11 @@
 "use client";
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { contractLabel } from '../../../../services/patternLab/contracts';
 import { formatPattern } from '../../../../services/patternLab/patternMath';
-import { compareWindowRows, type SymView } from '../../../../services/patternLab/PatternLabEngine';
+import type { PaperView, SymView } from '../../../../services/patternLab/PatternLabEngine';
+import { buildSymRanking } from '../../../../services/patternLab/ranking';
+import type { LabActions } from '../../../../hooks/useBearPatternLab';
 import type { LabConfig } from '../../../../services/patternLab/types';
 import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
@@ -16,10 +18,14 @@ interface Props {
   name: string;
   view: SymView;
   config: LabConfig;
+  paper: PaperView;
+  actions: LabActions;
+  /** null = todos os contratos. */
+  contractFilter: string | null;
 }
 
 /** Colunas de texto ficam à esquerda; números à direita. */
-const LEFT = new Set(['#', 'Contrato', 'Padrão', 'Origem', 'Status']);
+const LEFT = new Set(['#', 'Contrato', 'Padrão', 'Origem', 'Status', 'Ação']);
 
 const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string }> = [
   { label: '#', hint: null },
@@ -37,10 +43,19 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Loss máx.', hint: 'lossMax', tipLabel: 'Loss máximo' },
   { label: 'Estouros de gale', hint: 'estouros', tipLabel: 'Estouros' },
   { label: 'Entradas p/ provar', hint: 'entradas', tipLabel: 'Entradas necessárias' },
+  { label: 'Ação', hint: null },
 ];
 
-export default function VolatilityCard({ sym, name, view, config }: Props) {
-  const rows = [...view.windowPatterns].sort(compareWindowRows).slice(0, config.topN);
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter }: Props) {
+  const [error, setError] = useState<string | null>(null);
+  const rows = buildSymRanking(view, {
+    topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
+  }).exploratory;
+  const sel = paper.selection;
+  const operate = (key: string, pattern: string) => {
+    const r = actions.selectManual({ sym, key, pattern });
+    setError('reason' in r ? r.reason : null);
+  };
   // Só olha as linhas exibidas: entre dezenas de padrões da janela quase sempre algum "forma".
   const formingIdx = rows.findIndex(r => r.forming);
   const formingRow = formingIdx >= 0 ? rows[formingIdx] : null;
@@ -121,6 +136,12 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
             <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
           </div>
 
+          {error && (
+            <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">
+              <span aria-hidden="true">▲ </span><span>{error}</span>
+            </p>
+          )}
+
           {rows.length === 0 ? (
             <p className="text-xs text-[#8593aa]">Nenhum padrão com ocorrências suficientes na janela.</p>
           ) : (
@@ -151,7 +172,11 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
                         <LabPatternText pattern={r.pattern} />{r.forming && <span className="ml-1 text-amber-300">●</span>}
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.pattern.length}</td>
-                      <td className="px-2 py-1.5 text-left"><span className="rounded bg-[#1f2738] text-[9px] px-1.5 py-0.5 text-[#8593aa]">janela</span></td>
+                      <td data-testid="cell-origin" className="px-2 py-1.5 text-left whitespace-nowrap">
+                        {r.origins.map(o => (
+                          <span key={o} className={`mr-1 rounded text-[9px] px-1.5 py-0.5 ${o === 'manual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#1f2738] text-[#8593aa]'}`}>{o}</span>
+                        ))}
+                      </td>
                       <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa]">—</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
@@ -164,6 +189,21 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
                         {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${config.windowSize}`}
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
+                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
+                        {sel && sel.sym === sym && sel.key === r.key && sel.pattern === r.pattern ? (
+                          <span data-testid="row-operating" className="text-[10px] font-bold text-green-300">● operando</span>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="row-operate"
+                            aria-label={`Operar em papel ${contractLabel(r.key)} ${r.pattern}`}
+                            onClick={() => operate(r.key, r.pattern)}
+                            className="text-[10px] px-2 py-0.5 rounded border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60 hover:text-[#eef2f8]"
+                          >
+                            Operar em papel
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -172,7 +212,7 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
           )}
 
           <p className="text-[10px] text-[#8593aa]">
-            {'Ordem: margem estimada → vantagem → ocorrências. Maior sequência crua de L na janela: '}
+            {'Ordem: margem estimada, vantagem, estouros, loss máx., tamanho, custo. Maior sequência crua de L na janela: '}
             {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
             {'.'}
           </p>

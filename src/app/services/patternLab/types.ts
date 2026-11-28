@@ -33,6 +33,12 @@ export interface LabConfig {
   rankMinOcc: number;
   z: number;
   maxGales: number;
+  /** Stake base do papel operacional e multiplicador do gale. */
+  stake: number;
+  galeMult: number;
+  /** Stop win/loss do papel, sobre o saldo de papel (D4). */
+  stopWin: number;
+  stopLoss: number;
   historyMax: number;
   discoveryOn: boolean;
   discoverEvery: number;
@@ -83,6 +89,10 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   rankMinOcc: 5,
   z: 1.96,
   maxGales: 2,
+  stake: 1,
+  galeMult: 2.1,
+  stopWin: 20,
+  stopLoss: 20,
   historyMax: 5000,
   discoveryOn: false,
   discoverEvery: 50,
@@ -121,3 +131,50 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
 
 /** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */
 export const WINDOW_BUFFER = 508;
+
+// ── Operações do laboratório (item 18 da spec) ──
+
+export type LabMode = 'PAPEL' | 'REAL';
+
+/** Metadados gravados em cada entrada (log local e CSV). */
+export interface LabTradeMeta {
+  /** Entrada de padrão ou do grupo de controle (sombra). */
+  kind: 'padrao' | 'controle';
+  origins: PatternOrigin[];
+  status: LabStatus | null;
+  /** Posição no ranking da volatilidade no momento da entrada. */
+  rank: number | null;
+  patternLen: number;
+  wilson: number | null;
+  margin: number | null;
+  marginKind: 'estimada' | 'validada';
+  expectationPer1: number | null;
+  windowSize: number;
+  validationEntries: number | null;
+  llr: number | null;
+  costPer1: number | null;
+  /** Posição do contrato no ranking de menor custo. */
+  costRank: number | null;
+}
+
+export interface LabTradeRecord {
+  id: number;
+  /** ISO. */
+  t: string;
+  mode: LabMode;
+  sym: string;
+  key: string;
+  pattern: string;
+  galeLevel: number;
+  /** Stake base do ciclo (sem gale) e stake desta entrada. */
+  baseStake: number;
+  stake: number;
+  payout: number | null;
+  entryDigit: number | null;
+  exitDigit: number;
+  result: 'WIN' | 'LOSS';
+  profit: number;
+  /** Saldo de papel depois da entrada; null no controle (sem saldo). */
+  balance: number | null;
+  meta: LabTradeMeta;
+}

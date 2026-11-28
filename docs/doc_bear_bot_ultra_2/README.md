@@ -628,6 +628,12 @@ Aba **Laboratório W/L** da tela do Ultra 2, módulo isolado em `src/app/service
   - Buffer da janela próprio de 508 dígitos por volatilidade (o buffer de 120 do `BearBot2Engine` não muda) e histórico longo de 5.000 (até 20.000) em IndexedDB com epoch, com fallback em memória.
   - Histórico via `ticks_history` paginado (5.000 por página) e preenchimento só da lacuna na reconexão.
   - Fita W/L por contrato (Over/Under/Differ, até 6 ativos; Differ todos não conta no limite), métricas da janela rotuladas "margem estimada (não validada)", payout real por proposals sem subscribe (exige conta), painel Saúde do RNG (qui-quadrado + autocorrelação lag 1).
-- **Próximas fases:** ranking + papel com saldo próprio, grupo de controle e menor custo (2); descoberta com Benjamini-Hochberg e validação fora da amostra com SPRT (3); automático real só para APROVADOS (4).
+- **Fase 2 (entregue): ranking, papel com saldo próprio, controle e menor custo. Só opera em PAPEL.**
+  - Ranking exploratório da janela (ordem: margem, vantagem, estouros, loss máx., tamanho, custo, validação), padrões manuais com etiqueta `[manual]` e filtro por contrato. A margem segue "estimada".
+  - Papel operacional (`decision.ts`, `ledger.ts`): "Operar em papel" trava volatilidade × contrato × padrão; uma operação por vez, liquida no tick seguinte com o payout real, gale espera o padrão se formar de novo (sem sobreposição), stop win/loss sobre o saldo de papel próprio ($100 por padrão), ZERAR PAPEL. Não usa o saldo nem o PnL do bot clássico, e o `BearBot2Engine` não é tocado.
+  - Menor custo (`cost.ts`): custo por $1 de cada volatilidade × contrato com a taxa teórica, margem da casa e custo do ciclo de gale.
+  - Grupo de controle (`control.ts`): entradas aleatórias com a mesma frequência, stake virtual $1, nunca envia ordem; comparado com os padrões operados.
+  - Log com os campos do item 18 e CSV próprio do laboratório (aba Log). O saldo e o log de papel ficam em IndexedDB.
+- **Próximas fases:** descoberta com Benjamini-Hochberg e validação fora da amostra com SPRT (3); automático real só para APROVADOS (4).
 - **Estatística pura** em `patternLab/stats.ts` (Wilson, normal, qui-quadrado, BH, SPRT), testada contra valores de referência. Testes `src/__tests__/lab*.test.ts`.
 

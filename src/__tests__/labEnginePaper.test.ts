@@ -1,0 +1,242 @@
+import { describe, it, expect } from 'vitest';
+import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
+import { memoryTickStore } from '../app/services/patternLab/tickStore';
+import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
+import { mulberry32 } from '../app/services/patternLab/stats';
+
+const SYM = 'R_100', KEY = 'over:1';
+const W = 5, L = 0;
+const toDigits = (s: string) => s.split('').map(c => (c === 'W' ? W : L));
+
+let epoch = 100000;
+function make(over: Partial<LabConfig> = {}, seedDigits: number[] = []) {
+  epoch = 100000;
+  const e = new PatternLabEngine(
+    { ...DEFAULT_LAB_CONFIG, labOn: true, ...over },
+    { store: memoryTickStore(), now: () => Date.UTC(2026, 10, 28, 15, 0, 0), seed: 1234 },
+  );
+  e.seed(SYM, seedDigits.map(d => ({ sym: SYM, epoch: epoch++, digit: d })));
+  e.setPayout(SYM, KEY, 0.2);
+  e.setPayout(SYM, 'under:7', 0.4);
+  return e;
+}
+const feed = (e: PatternLabEngine, ds: number[], sym = SYM) => ds.forEach(d => e.onTick({ sym, epoch: epoch++, digit: d }));
+const random = (n: number, seed: number) => { const r = mulberry32(seed); return Array.from({ length: n }, () => Math.floor(r() * 10)); };
+
+describe('engine — papel operacional manual', () => {
+  it('trava o padrão, entra quando completa e liquida no próximo tick com o payout real', () => {
+    const e = make({}, random(400, 1));
+    const r = e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    expect(r.ok).toBe(true);
+    feed(e, toDigits('WWWL'));
+    expect(e.getView().paper.phase).toBe('pending');
+    feed(e, [7]);
+    const p = e.getView().paper;
+    expect(p.records).toHaveLength(1);
+    expect(p.records[0]).toMatchObject({ result: 'WIN', payout: 0.2, mode: 'PAPEL', stake: 1 });
+    expect(p.balance).toBeCloseTo(100.2, 10);
+    expect(p.pnl).toBeCloseTo(0.2, 10);
+  });
+
+  it('o registro leva as métricas do item 18 no momento da entrada', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    const m = e.getView().paper.records[0].meta;
+    expect(m.kind).toBe('padrao');
+    expect(m.marginKind).toBe('estimada');
+    expect(m.windowSize).toBe(300);
+    expect(m.patternLen).toBe(4);
+    expect(m.costPer1).toBeCloseTo(-0.04, 10);
+    expect(m.costRank).not.toBeNull();
+    expect(m.origins.length).toBeGreaterThan(0);
+  });
+
+  it('sem payout não entra', () => {
+    const e = make({}, random(400, 1));
+    e.clearPayouts();
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, toDigits('WWWL'));
+    expect(e.getView().paper.phase).toBe('waiting');
+    expect(e.getView().paper.skippedNoPayout).toBe(1);
+  });
+
+  it('seleção inválida: contrato fora dos ativos, padrão curto, sym desconhecido', () => {
+    const e = make({}, random(400, 1));
+    expect(e.selectManual({ sym: SYM, key: 'differ:3', pattern: 'WWWL' })).toMatchObject({ ok: false });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'WWL' })).toMatchObject({ ok: false });
+    expect(e.selectManual({ sym: 'XXX', key: KEY, pattern: 'WWWL' })).toMatchObject({ ok: false });
+    expect(e.getView().paper.selection).toBeNull();
+  });
+
+  it('padrão menor que minLen=5 é recusado com a mensagem da spec', () => {
+    const e = make({ minLen: 5 }, random(400, 1));
+    const r = e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    expect(r).toEqual({ ok: false, reason: 'Padrão muito curto. Mínimo de 5 resultados.' });
+  });
+
+  it('mudança de config no meio do gale mantém o ciclo (sym, contrato, padrão e stake base)', () => {
+    const e = make({ stake: 1, galeMult: 2, maxGales: 2 }, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), L]);                 // loss → gale 1
+    e.updateConfig({ stake: 5, windowSize: 200, contracts: [{ id: 'x', kind: 'under', digit: 7, enabled: true }] });
+    const p = e.getView().paper;
+    expect(p.galeLevel).toBe(1);
+    expect(p.selection).toMatchObject({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    const rec = e.getView().paper.records[0];
+    expect(rec).toMatchObject({ galeLevel: 1, baseStake: 1, stake: 2, key: KEY });
+  });
+
+  it('troca de seleção travada durante o gale; liberada depois', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), L]);
+    expect(e.getView().paper.locked).toBe(true);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLW' })).toMatchObject({ ok: false });
+    expect(e.clearManual()).toMatchObject({ ok: false });
+    feed(e, [...toDigits('WWWL'), 7]); // ganha o gale
+    expect(e.getView().paper.locked).toBe(false);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLW' }).ok).toBe(true);
+  });
+
+  it('ZERAR PAPEL zera saldo, registros e ciclo, mas não o histórico de ticks nem o controle', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, random(3000, 8));
+    const controlBefore = e.getView().paper.control.entries;
+    e.resetPaper();
+    const p = e.getView().paper;
+    expect(p.balance).toBe(100);
+    expect(p.records).toEqual([]);
+    expect(p.galeLevel).toBe(0);
+    expect(p.control.entries).toBe(controlBefore);
+    expect(e.getDigits(SYM).length).toBeGreaterThan(400);
+  });
+
+  it('saldo inicial configurável vale após ZERAR PAPEL', () => {
+    const e = make({ paperBalanceStart: 250 }, random(400, 1));
+    e.resetPaper();
+    expect(e.getView().paper.balance).toBe(250);
+  });
+
+  it('stop loss do papel sobre o saldo de papel', () => {
+    const e = make({ stopLoss: 1, maxGales: 0 }, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), L, ...toDigits('WWWL')]);
+    const p = e.getView().paper;
+    expect(p.phase).toBe('stopped');
+    expect(p.stopReason).toMatch(/stop loss/i);
+  });
+
+  it('resumo do dia e por padrão no view', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    const p = e.getView().paper;
+    expect(p.today).toMatchObject({ entries: 1, wins: 1, losses: 0 });
+    expect(p.byPattern[0]).toMatchObject({ sym: SYM, key: KEY, pattern: 'WWWL', entries: 1 });
+  });
+});
+
+describe('engine — grupo de controle', () => {
+  it('roda em todos os contratos ativos e nunca mexe no saldo de papel', () => {
+    const e = make({}, random(400, 1));
+    feed(e, random(5000, 2));
+    const p = e.getView().paper;
+    expect(p.control.entries).toBeGreaterThan(0);
+    expect(p.balance).toBe(100);
+    expect(p.records).toEqual([]);
+  });
+
+  it('mesma seed, mesmas entradas', () => {
+    const a = make({}, random(400, 1)), b = make({}, random(400, 1));
+    const ds = random(4000, 3);
+    feed(a, ds); epoch = 100000 + 400; feed(b, ds);
+    expect(a.getView().paper.control).toEqual(b.getView().paper.control);
+  });
+
+  it('sem padrão operado a taxa cai para 1/16', () => {
+    const e = make({ contracts: [{ id: 'c', kind: 'over', digit: 1, enabled: true }] }, random(400, 1));
+    feed(e, random(20000, 5));
+    const entries = e.getView().paper.control.entries;
+    // com gale a entrada só abre quando livre: a taxa efetiva fica um pouco abaixo de 1/16
+    expect(entries / 20000).toBeGreaterThan(0.03);
+    expect(entries / 20000).toBeLessThan(1 / 16 + 0.01);
+  });
+});
+
+describe('engine — log e CSV', () => {
+  it('exporta CSV com cabeçalho e as entradas de padrão e de controle', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7, ...random(3000, 6)]);
+    const csv = e.exportTradesCSV();
+    const lines = csv.split('\n');
+    expect(lines[0]).toContain('modo,tipo,volatilidade,contrato,padrao');
+    const kinds = new Set(lines.slice(1).map(l => l.split(',')[3]));
+    expect(kinds.has('padrao')).toBe(true);
+    expect(kinds.has('controle')).toBe(true);
+  });
+});
+
+describe('engine — persistência do papel', () => {
+  it('snapshot e restore preservam saldo e registros', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    const snap = JSON.parse(JSON.stringify(e.snapshotPaper()));
+    const e2 = make({}, random(400, 1));
+    e2.restorePaper(snap);
+    expect(e2.getView().paper.balance).toBeCloseTo(100.2, 10);
+    expect(e2.getView().paper.records).toHaveLength(1);
+  });
+
+  it('flush grava o papel no store e loadPaper devolve', async () => {
+    const store = memoryTickStore();
+    const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store, now: () => 0, seed: 1 });
+    e.seed(SYM, random(400, 1).map((d, i) => ({ sym: SYM, epoch: 1 + i, digit: d })));
+    e.setPayout(SYM, KEY, 0.2);
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    await e.flush();
+    const e2 = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store, now: () => 0, seed: 1 });
+    await e2.loadPaper();
+    expect(e2.getView().paper.records).toHaveLength(1);
+    expect(e2.getView().paper.balance).toBeCloseTo(100.2, 10);
+  });
+});
+
+describe('engine — ranking de menor custo (9B)', () => {
+  it('view traz a tabela de custo de todas as volatilidades × contratos, ordenada por |custo|', () => {
+    const e = make({}, random(600, 1));
+    e.setPayout('R_50', KEY, 0.2);   // −4,0¢
+    e.setPayout('R_10', 'under:7', 0.5); // 0,7·0,5 − 0,3 = +5¢
+    const rows = e.getView().cost;
+    expect(rows).toHaveLength(14); // 7 sym × 2 contratos padrão
+    const withCost = rows.filter(r => r.costPer1 !== null);
+    for (let i = 1; i < withCost.length; i++) {
+      expect(Math.abs(withCost[i - 1].costPer1!)).toBeLessThanOrEqual(Math.abs(withCost[i].costPer1!) + 1e-9);
+    }
+    expect(withCost.slice(0, 3).every(r => r.top3)).toBe(true);
+    expect(rows[rows.length - 1].costPer1).toBeNull();
+  });
+
+  it('traz a taxa medida e n do histórico longo; reordena quando o payout muda', () => {
+    const e = make({}, random(2000, 1));
+    const before = e.getView().cost.find(r => r.sym === SYM && r.key === KEY)!;
+    expect(before.n).toBe(2000);
+    expect(before.measured).toBeGreaterThan(0.7);
+    e.setPayout(SYM, KEY, 0.1);
+    const after = e.getView().cost.find(r => r.sym === SYM && r.key === KEY)!;
+    expect(after.costPer1).toBeCloseTo(0.8 * 0.1 - 0.2, 10);
+    expect(Math.abs(after.costPer1!)).toBeGreaterThan(Math.abs(before.costPer1!));
+  });
+
+  it('o menor custo aparece primeiro mesmo com uma volatilidade só com payout', () => {
+    const e = make({}, random(600, 1));
+    const first = e.getView().cost[0];
+    expect(first.sym).toBe(SYM);
+    expect(first.costPer1).not.toBeNull();
+  });
+});

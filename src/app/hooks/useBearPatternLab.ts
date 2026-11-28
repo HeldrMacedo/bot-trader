@@ -44,6 +44,14 @@ function createDeps(): LabRuntimeDeps {
  * Ponte React do Laboratório de Padrões W/L. Com `labOn` desligado não faz NADA:
  * não abre IndexedDB, não pede histórico, não escuta ticks, não coleta payout.
  */
+/** Ações do papel operacional (a UI nunca fala com o engine direto). */
+export interface LabActions {
+  selectManual(sel: { sym: string; key: string; pattern: string }): { ok: true } | { ok: false; reason: string };
+  clearManual(): { ok: true } | { ok: false; reason: string };
+  resetPaper(): void;
+  exportCsv(): string;
+}
+
 export function useBearPatternLab(opts: { hasAccount: boolean }) {
   const [config, setConfigState] = useState<LabConfig>(DEFAULT_LAB_CONFIG);
   const [loaded, setLoaded] = useState(false);
@@ -133,5 +141,13 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     return runtimeRef.current?.engine?.getRngHealth(sym) ?? null;
   }, []);
 
-  return { config, updateConfig, view, status, getRngHealth };
+  const NOT_READY = { ok: false, reason: 'O laboratório ainda está carregando.' } as const;
+  const actions: LabActions = {
+    selectManual: (sel) => runtimeRef.current?.engine?.selectManual(sel) ?? NOT_READY,
+    clearManual: () => runtimeRef.current?.engine?.clearManual() ?? NOT_READY,
+    resetPaper: () => { runtimeRef.current?.engine?.resetPaper(); },
+    exportCsv: () => runtimeRef.current?.engine?.exportTradesCSV() ?? '',
+  };
+
+  return { config, updateConfig, view, status, getRngHealth, actions };
 }

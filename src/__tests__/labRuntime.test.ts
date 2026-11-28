@@ -247,4 +247,21 @@ describe('LabRuntime', () => {
     await rt.start(cfg());
     expect(cb).toHaveBeenCalled();
   });
+
+  it('recarrega o saldo e o log de papel gravados no store', async () => {
+    const store = memoryTickStore();
+    await store.setState('bb2_lab_paper', {
+      start: 100, balance: 103.5, nextId: 2,
+      records: [{
+        id: 1, t: '2026-11-28T15:00:00.000Z', mode: 'PAPEL', sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0,
+        baseStake: 1, stake: 1, payout: 0.2, entryDigit: 0, exitDigit: 7, result: 'WIN', profit: 3.5, balance: 103.5,
+        meta: { kind: 'padrao', origins: ['manual'], status: null, rank: null, patternLen: 4, wilson: null, margin: null, marginKind: 'estimada', expectationPer1: null, windowSize: 300, validationEntries: null, llr: null, costPer1: null, costRank: null },
+      }],
+    });
+    const { deps } = makeDeps({ openStore: async () => store });
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    expect(engine.getView().paper.balance).toBeCloseTo(103.5, 10);
+    expect(engine.getView().paper.records).toHaveLength(1);
+  });
 });

@@ -315,6 +315,7 @@ export default function BearBotUltra() {
           getRngHealth={lab.getRngHealth}
           paperMode={config.paperMode}
           hasAccount={isAuthenticated}
+          actions={lab.actions}
         />
       )}
 

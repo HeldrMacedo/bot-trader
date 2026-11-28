@@ -2,12 +2,19 @@
 
 import { useState } from 'react';
 import { MARKETS } from '../../../../services/bearbot2.types';
+import type { LabActions } from '../../../../hooks/useBearPatternLab';
+import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
 import type { LabRuntimeStatus } from '../../../../services/patternLab/labRuntime';
 import type { LabView } from '../../../../services/patternLab/PatternLabEngine';
 import type { RngHealth } from '../../../../services/patternLab/rngHealth';
 import type { LabConfig } from '../../../../services/patternLab/types';
 import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
+import ControlTab from './ControlTab';
+import CostTab from './CostTab';
+import LogTab from './LogTab';
+import ManualPatternsPanel from './ManualPatternsPanel';
+import PaperPanel from './PaperPanel';
 import LabHeader from './LabHeader';
 import RngHealthTab from './RngHealthTab';
 import VolatilityCard from './VolatilityCard';
@@ -20,12 +27,23 @@ interface Props {
   getRngHealth: (sym: string) => RngHealth | null;
   paperMode: boolean;
   hasAccount: boolean;
+  actions?: LabActions;
 }
 
-type Tab = 'ranking' | 'rng';
+type Tab = 'ranking' | 'cost' | 'control' | 'log' | 'rng';
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount }: Props) {
+const NO_ACTIONS: LabActions = {
+  selectManual: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  clearManual: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  resetPaper: () => {},
+  exportCsv: () => '',
+};
+
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
+  const [contractFilter, setContractFilter] = useState<string | null>(null);
+  const keys = activeContractKeys(config);
+  const filter = contractFilter !== null && keys.includes(contractFilter) ? contractFilter : null;
 
   if (!config.labOn) {
     return (
@@ -38,7 +56,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           </p>
           <p className="text-[11px] text-[#8593aa]">
             Ao ativar, o laboratório baixa o histórico das volatilidades e guarda os ticks neste navegador (IndexedDB). Desativado, nada disso acontece.
-            Esta fase só lê e mede: não faz entradas.
+            Opera apenas em papel (dinheiro de mentira), com saldo próprio e o payout real da Deriv.
           </p>
           <div>
             <button
@@ -56,6 +74,9 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'ranking', label: 'Ranking' },
+    { id: 'cost', label: 'Menor custo' },
+    { id: 'control', label: 'Controle' },
+    { id: 'log', label: 'Log' },
     { id: 'rng', label: 'Saúde do RNG' },
   ];
 
@@ -67,6 +88,8 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
           <ContractsPanel config={config} updateConfig={updateConfig} />
+          <ManualPatternsPanel config={config} updateConfig={updateConfig} />
+          {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
         </aside>
 
         <main data-testid="lab-main" className="lg:col-span-9 flex flex-col gap-4 min-w-0">
@@ -87,7 +110,21 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
                 </button>
               ))}
             </div>
-            <label className="ml-auto flex items-center gap-2 text-xs text-[#8593aa]">
+            {tab === 'ranking' && (
+              <label className="ml-auto flex items-center gap-2 text-xs text-[#8593aa]">
+                Contrato
+                <select
+                  aria-label="Contrato"
+                  value={filter ?? 'all'}
+                  onChange={(e) => setContractFilter(e.target.value === 'all' ? null : e.target.value)}
+                  className="bg-[#0e131d] border border-[#222c3f] rounded-md px-2 py-1 text-xs font-semibold text-[#eef2f8]"
+                >
+                  <option value="all">Todos</option>
+                  {keys.map(k => <option key={k} value={k}>{contractLabel(k)}</option>)}
+                </select>
+              </label>
+            )}
+            <label className={`${tab === 'ranking' ? '' : 'ml-auto'} flex items-center gap-2 text-xs text-[#8593aa]`}>
               Mostrar
               <select
                 aria-label="Mostrar"
@@ -106,9 +143,15 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           ) : tab === 'ranking' ? (
             <div className="flex flex-col gap-4">
               {MARKETS.map(m => (
-                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} />
+                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} />
               ))}
             </div>
+          ) : tab === 'cost' ? (
+            <CostTab view={view} maxGales={config.maxGales} />
+          ) : tab === 'control' ? (
+            <ControlTab paper={view.paper} />
+          ) : tab === 'log' ? (
+            <LogTab paper={view.paper} actions={actions} />
           ) : (
             <RngHealthTab getRngHealth={getRngHealth} version={view} />
           )}

@@ -110,6 +110,11 @@ export class LabRuntime {
     if (this.pendingCfg) { cfg = { ...cfg, ...this.pendingCfg }; this.pendingCfg = null; }
     const engine = new PatternLabEngine(cfg, { store, now: this.deps.now });
     this.engine = engine;
+    await engine.loadPaper();
+    if (aborted()) {
+      store.close();
+      throw new Error('LabRuntime parado durante a inicialização');
+    }
     this.setStatus({ storeFallback: store.fallback });
 
     // Ticks que chegam durante a carga ficam em fila por sym e entram depois do seed.
