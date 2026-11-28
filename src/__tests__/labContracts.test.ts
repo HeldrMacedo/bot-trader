@@ -116,6 +116,17 @@ describe('clampLabConfig', () => {
     expect(clampLabConfig({ windowSize: NaN }).windowSize).toBe(300);
     expect(clampLabConfig({ labOn: 'sim' as any }).labOn).toBe(false);
   });
+  it('descarta contratos malformados dentro da lista (storage corrompido)', () => {
+    const dirty = [null, 'x', 7, { kind: 'banana', digit: 1, enabled: true }, { kind: 'over', digit: 'a', enabled: true },
+      { id: 'ok', kind: 'under', digit: 3, enabled: true }, { kind: 'differ', digit: 5 }];
+    const out = clampLabConfig({ contracts: dirty as any }).contracts;
+    expect(out.map(c => `${c.kind}:${c.digit}:${c.enabled}`)).toEqual(['under:3:true', 'differ:5:false']);
+    expect(out.every(c => typeof c.id === 'string' && c.id.length > 0)).toBe(true);
+  });
+  it('manualPatterns malformados são descartados', () => {
+    const out = clampLabConfig({ manualPatterns: [null, 1, { id: 'a', pattern: 'LWWL', contractKey: 'over:1', validate: true }, { pattern: 5 }] as any }).manualPatterns;
+    expect(out).toEqual([{ id: 'a', pattern: 'LWWL', contractKey: 'over:1', validate: true }]);
+  });
   it('lista de contratos inválida volta ao padrão', () => {
     expect(clampLabConfig({ contracts: 'x' as any }).contracts).toEqual(DEFAULT_LAB_CONFIG.contracts);
   });

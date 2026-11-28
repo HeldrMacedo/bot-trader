@@ -1,5 +1,5 @@
 import { isWinCheck } from '../bearbot2.types';
-import { DEFAULT_LAB_CONFIG, type ContractSpec, type LabConfig, type LabKind } from './types';
+import { DEFAULT_LAB_CONFIG, type ContractSpec, type LabConfig, type LabKind, type ManualPattern } from './types';
 
 export const MAX_ACTIVE_CONTRACTS = 6;
 
@@ -84,6 +84,33 @@ const num = (v: unknown, def: number, lo: number, hi: number, integer = false): 
 };
 const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v : def);
 
+const KINDS: LabKind[] = ['over', 'under', 'differ'];
+
+function sanitizeContracts(list: unknown[]): ContractSpec[] {
+  const out: ContractSpec[] = [];
+  list.forEach((raw, i) => {
+    const c = raw as Record<string, unknown> | null;
+    if (!c || typeof c !== 'object') return;
+    if (!KINDS.includes(c.kind as LabKind) || typeof c.digit !== 'number' || !Number.isFinite(c.digit)) return;
+    out.push({
+      id: typeof c.id === 'string' && c.id ? c.id : `c${i + 1}`,
+      kind: c.kind as LabKind, digit: c.digit, enabled: c.enabled === true,
+    });
+  });
+  return out;
+}
+
+function sanitizeManual(list: unknown[]): ManualPattern[] {
+  const out: ManualPattern[] = [];
+  for (const raw of list) {
+    const m = raw as Record<string, unknown> | null;
+    if (!m || typeof m !== 'object' || typeof m.id !== 'string' || typeof m.pattern !== 'string') continue;
+    if (typeof m.contractKey !== 'string') continue;
+    out.push({ id: m.id, pattern: m.pattern, contractKey: m.contractKey, validate: m.validate === true });
+  }
+  return out;
+}
+
 /** Aplica todas as faixas da spec. Nunca lança: valor inválido cai no padrão. */
 export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
   const D = DEFAULT_LAB_CONFIG;
@@ -91,7 +118,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
   const minLen: 4 | 5 = p.minLen === 5 ? 5 : 4;
   return {
     labOn: bool(p.labOn, D.labOn),
-    contracts: Array.isArray(p.contracts) ? p.contracts : D.contracts,
+    contracts: Array.isArray(p.contracts) ? sanitizeContracts(p.contracts) : D.contracts,
     differAll: bool(p.differAll, D.differAll),
     minLen,
     maxLen: num(p.maxLen, D.maxLen, minLen, 8, true),
@@ -131,7 +158,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     manualSelection: p.manualSelection && typeof p.manualSelection === 'object' ? p.manualSelection : null,
     manualSym: typeof p.manualSym === 'string' ? p.manualSym : D.manualSym,
     manualSymLocked: bool(p.manualSymLocked, D.manualSymLocked),
-    manualPatterns: Array.isArray(p.manualPatterns) ? p.manualPatterns : [],
+    manualPatterns: Array.isArray(p.manualPatterns) ? sanitizeManual(p.manualPatterns) : [],
     topN: p.topN === 10 ? 10 : 5,
   };
 }
