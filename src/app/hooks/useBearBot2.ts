@@ -161,20 +161,14 @@ export function useBearBot() {
     pendingKindRef.current = prep.kind;
 
     if (prep.isPaper) {
-      const result = engine.simulateTrade(kind);
-      if (!result) {
+      // Liquida no próximo tick com o payout real; o listener onTradeFinished
+      // (abaixo) libera o timeout de segurança e toca o som.
+      if (!engine.startPaperTrade(kind)) {
         engine.abortPendingTrade('Paper: ticks insuficientes para simular');
         pendingKindRef.current = null;
         return;
       }
       armSafetyTimeout('paper');
-      setTimeout(() => {
-        clearSafetyTimeouts();
-        engine.settleContract(result.profit, result.isLoss, kind, result.exitDig, result.audit);
-        pendingKindRef.current = null;
-        if (!result.isLoss) playWinSoundRef.current();
-        else playLossSoundRef.current();
-      }, 800);
       return;
     }
 
@@ -359,6 +353,16 @@ export function useBearBot() {
       setTimeout(() => executeTradeRef.current(kind), 0);
     });
 
+    // Papel liquida dentro do engine (próximo tick): libera timeout e toca o som.
+    // Real segue por handleContractSettlement.
+    const unsubTradeFinished = engine.onTradeFinished((t) => {
+      if (!t.paper) return;
+      clearSafetyTimeouts();
+      pendingKindRef.current = null;
+      if (t.resultado === 'WIN') playWinSoundRef.current();
+      else playLossSoundRef.current();
+    });
+
     const checkConnection = () => {
       setIsConnected(derivService.isMarketConnected);
     };
@@ -392,6 +396,15 @@ export function useBearBot() {
           proposalsRef.current[pkey].ready = true;
           proposalsRef.current[pkey].pending = false;
         }
+        // Payout real (lucro por $1) alimenta a liquidação do papel
+        const ask = Number(data.proposal.ask_price);
+        const payout = Number(data.proposal.payout);
+        const echo = data.echo_req;
+        if (ask > 0 && payout > ask && echo?.underlying_symbol && echo?.contract_type) {
+          engineRef.current.setPayout(
+            echo.underlying_symbol, echo.contract_type, Number(echo.barrier), (payout - ask) / ask,
+          );
+        }
       }
     });
 
@@ -408,6 +421,7 @@ export function useBearBot() {
       unsubState();
       unsubLog();
       unsubAutoTrade();
+      unsubTradeFinished();
       derivService.observerInstance.removeById(onOpenId);
       derivService.observerInstance.removeById(onCloseId);
       derivService.observerInstance.removeById(onMarketOpenId);

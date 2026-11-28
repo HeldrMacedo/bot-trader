@@ -130,6 +130,13 @@ function getBestPattern(digits: number[]) {
 }
 
 // ── Engine Principal ──
+/** Operação de papel aguardando o próximo tick para liquidar. */
+interface PaperPending {
+  sym: string; kind: string; stake: number;
+  digit: number; under: number; over: number;
+  prevDigit: number; entryDigit: number;
+}
+
 export class BearBotEngine {
   private config: BotConfig;
   private state: BotState;
@@ -163,6 +170,12 @@ export class BearBotEngine {
   private listeners: Set<(state: BotState) => void> = new Set();
   private logListeners: Set<(log: { ts: string; msg: string; type: string }) => void> = new Set();
   private autoTradeListeners: Set<(kind: string) => void> = new Set();
+  private tradeFinishedListeners: Set<(trade: TradeLog) => void> = new Set();
+  /** Payout real (lucro/stake) das proposals, por `sym|contract_type|barrier`. */
+  private payouts: Record<string, number> = {};
+  private paperPayoutWarned = false;
+  /** Operação de papel aberta: liquida no próximo tick do mercado, como o contrato real de 1 tick. */
+  private paperPending: PaperPending | null = null;
 
   constructor(config: Partial<BotConfig> = {}) {
     this.config = { ...this.getDefaultConfig(), ...clampRateLimits(config) };
@@ -272,6 +285,7 @@ export class BearBotEngine {
       this.state.parcelsLeft = 0;
       this.state.tradeLock = false;
       this.comboPending = null;
+      this.paperPending = null;
       this.clearRecovery();
       this.clearDigitLock();
       this.vlReset();
@@ -324,6 +338,22 @@ export class BearBotEngine {
     return () => this.autoTradeListeners.delete(callback);
   }
 
+  /** Disparado no fim de cada liquidação (real e papel). */
+  onTradeFinished(callback: (trade: TradeLog) => void): () => void {
+    this.tradeFinishedListeners.add(callback);
+    return () => this.tradeFinishedListeners.delete(callback);
+  }
+
+  /** Guarda o payout real (lucro por $1) de uma proposal, usado na liquidação do papel. */
+  setPayout(sym: string, ct: string, barrier: number, ratio: number): void {
+    if (!Number.isFinite(ratio) || ratio <= 0) return;
+    this.payouts[`${sym}|${ct}|${barrier}`] = ratio;
+  }
+
+  getPayout(sym: string, ct: string, barrier: number): number | null {
+    return this.payouts[`${sym}|${ct}|${barrier}`] ?? null;
+  }
+
   private triggerAutoTrade() {
     this.pendingEntryScore = this.gateScore[this.config.activeSym] ?? null;
     this.autoTradeListeners.forEach(cb => cb(this.config.mode));
@@ -361,6 +391,9 @@ export class BearBotEngine {
     if (this.tickCount[sym] % 3 === 0) {
       this.updateAllIntelligence();
     }
+
+    // Papel aberto liquida neste tick, antes da decisão (o gale já vale para o tick atual).
+    this.settlePaperPending(sym, lastDigit);
 
     this.onNewTick(sym, lastDigit);
     this.notify();
@@ -1545,6 +1578,7 @@ export class BearBotEngine {
    */
   abortPendingTrade(reason?: string) {
     this.comboPending = null;
+    this.paperPending = null;
     this.tradeEntryScore = null;
     this.tradeStake = null;
     this.clearDigitLock();
@@ -1566,37 +1600,86 @@ export class BearBotEngine {
     return this.comboPending !== null;
   }
 
-  simulateTrade(kind: string): { profit: number; isLoss: boolean; exitDig: number | null; audit: any } | null {
+  /**
+   * Resultado de papel. Sem `exitDigit` avalia o último dígito já visto (comportamento
+   * legado); com `exitDigit` avalia o dígito de saída informado (tick seguinte).
+   * O ganho usa o payout real da proposal; sem ele cai em 0.94 e avisa uma vez.
+   */
+  simulateTrade(kind: string, exitDigit?: number): { profit: number; isLoss: boolean; exitDig: number | null; audit: any } | null {
     const stakeVal = +this.state.curStake.toFixed(2);
+    const digits = this.tickData[this.config.activeSym]?.digits || [];
+    if (digits.length < 2) return null;
+    const entry = digits[digits.length - 1];
+    const prev = digits[digits.length - 2];
+    return this.evaluatePaper(this.config.activeSym, kind, stakeVal, {
+      digit: this.config.digit, under: this.config.comboUnder ?? 4, over: this.config.comboOver ?? 5,
+    }, exitDigit ?? entry, prev, entry);
+  }
+
+  /** Abre uma operação de papel que liquida no próximo tick do mercado ativo. */
+  startPaperTrade(kind: string): boolean {
     const sym = this.config.activeSym;
     const digits = this.tickData[sym]?.digits || [];
-    if (digits.length < 2) return null;
-    const lastDigit = digits[digits.length - 1];
+    if (digits.length < 1) return false;
+    this.paperPending = {
+      sym, kind,
+      stake: this.tradeStake ?? +this.state.curStake.toFixed(2),
+      digit: this.config.digit,
+      under: this.config.comboUnder ?? 4,
+      over: this.config.comboOver ?? 5,
+      prevDigit: digits.length > 1 ? digits[digits.length - 2] : digits[digits.length - 1],
+      entryDigit: digits[digits.length - 1],
+    };
+    return true;
+  }
+
+  private settlePaperPending(sym: string, exitDigit: number) {
+    const p = this.paperPending;
+    if (!p || p.sym !== sym) return;
+    this.paperPending = null;
+    const r = this.evaluatePaper(sym, p.kind, p.stake, p, exitDigit, p.prevDigit, p.entryDigit);
+    this.settleContract(r.profit, r.isLoss, p.kind, r.exitDig, r.audit);
+  }
+
+  private paperProfit(sym: string, ct: string, barrier: number, stake: number): number {
+    let ratio = this.getPayout(sym, ct, barrier);
+    if (ratio === null) {
+      ratio = 0.94;
+      if (!this.paperPayoutWarned) {
+        this.paperPayoutWarned = true;
+        this.addLog('⚠ Paper sem payout real · usando 0.94', 'warn');
+      }
+    }
+    return +(stake * ratio).toFixed(2);
+  }
+
+  private evaluatePaper(
+    sym: string, kind: string, stake: number,
+    bar: { digit: number; under: number; over: number },
+    exitDigit: number, prevDigit: number, entryDigit: number,
+  ) {
     const audit = {
-      tick_previous: String(digits[digits.length - 2]),
-      tick_start: String(lastDigit),
-      tick_end: String(lastDigit),
+      tick_previous: String(prevDigit),
+      tick_start: String(entryDigit),
+      tick_end: String(exitDigit),
     };
 
-    // Paper combo: evaluate both legs (OVER comboOver + UNDER comboUnder) and net P&L
+    // Paper combo: evaluate both legs (OVER maxD + UNDER minD) and net P&L
     if (kind === 'combo') {
-      const u = this.config.comboUnder ?? 4;
-      const o = this.config.comboOver ?? 5;
-      const minD = Math.min(u, o);
-      const maxD = Math.max(u, o);
-      const legStake = stakeVal;
-      const winOver = lastDigit > maxD;
-      const winUnder = lastDigit < minD;
-      const p1 = winOver ? +(legStake * 0.94).toFixed(2) : -legStake;
-      const p2 = winUnder ? +(legStake * 0.94).toFixed(2) : -legStake;
+      const minD = Math.min(bar.under, bar.over);
+      const maxD = Math.max(bar.under, bar.over);
+      const p1 = exitDigit > maxD ? this.paperProfit(sym, 'DIGITOVER', maxD, stake) : -stake;
+      const p2 = exitDigit < minD ? this.paperProfit(sym, 'DIGITUNDER', minD, stake) : -stake;
       const profit = +(p1 + p2).toFixed(2);
       // WIN only on real net gain (matches real combo settlement)
-      return { profit, isLoss: profit <= 0, exitDig: lastDigit, audit };
+      return { profit, isLoss: profit <= 0, exitDig: exitDigit as number | null, audit };
     }
 
-    const win = isWinCheck(lastDigit, kind, this.config.digit, this.config.comboUnder, this.config.comboOver);
-    const profit = win ? +(stakeVal * 0.94).toFixed(2) : -stakeVal;
-    return { profit, isLoss: !win, exitDig: lastDigit, audit };
+    const win = isWinCheck(exitDigit, kind, bar.digit, bar.under, bar.over);
+    const k = kind.toLowerCase();
+    const ct = k.includes('over') ? 'DIGITOVER' : k.includes('under') ? 'DIGITUNDER' : 'DIGITDIFF';
+    const profit = win ? this.paperProfit(sym, ct, bar.digit, stake) : -stake;
+    return { profit, isLoss: !win, exitDig: exitDigit as number | null, audit };
   }
 
   settleContract(profit: number, isLoss: boolean, kind: string, exitDig: number | null, audit: any) {
@@ -1698,6 +1781,7 @@ export class BearBotEngine {
     this.state.tradeLock = false;
     this.clearDigitLock();
     this.notify();
+    this.tradeFinishedListeners.forEach(cb => cb(newTrade));
   }
 
   // ── Controles ──
@@ -1721,6 +1805,7 @@ export class BearBotEngine {
     this.state.lossAcum = 0; this.state.parcelsLeft = 0;
     this.state.tradeLock = false; this.clearRecovery();
     this.comboPending = null;
+    this.paperPending = null;
     this.clearDigitLock();
     this.vlReset(); this.vlResetAllM();
     this.addLog('✋ Operação abortada', 'info'); this.notify();
@@ -1733,6 +1818,7 @@ export class BearBotEngine {
     this.state.lastTradeTime = 0;
     this.clearRecovery();
     this.comboPending = null;
+    this.paperPending = null;
     this.clearDigitLock();
     this.vlReset(); this.vlResetAllM();
     this.addLog('Estatísticas resetadas', 'info'); this.notify();
