@@ -94,3 +94,18 @@ describe('fallback', () => {
     }
   });
 });
+
+describe('close', () => {
+  it('memória: close existe e não quebra', async () => {
+    const s = memoryTickStore();
+    expect(() => s.close()).not.toThrow();
+  });
+  it('IndexedDB: depois de close, reabrir o mesmo banco funciona', async () => {
+    const a = await openTickStore('bb2_lab_close');
+    await a.append([{ sym: 'R_10', epoch: 1, digit: 1 }]);
+    a.close();
+    const b = await openTickStore('bb2_lab_close');
+    expect(await b.last('R_10', 5)).toHaveLength(1);
+    b.close();
+  });
+});

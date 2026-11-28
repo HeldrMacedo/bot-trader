@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import PatternLabPanel from '../app/(withSidebar)/bear-bot-ultra-2/components/patternLab/PatternLabPanel';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
-import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, compareWindowRows } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import { mulberry32 } from '../app/services/patternLab/stats';
@@ -55,16 +55,41 @@ describe('PatternLabPanel — cabeçalho', () => {
     expect(screen.getByText('MODO PAPEL')).toBeDefined();
   });
 
-  it('janela: atalho altera e fica limitado a 120–500', () => {
+  it('janela: digitar não grava a cada tecla; Enter/blur gravam limitado a 120–500', () => {
     const { updateConfig } = setup();
-    expect(screen.getByText(/Janela: 300 dígitos/)).toBeDefined();
     const input = screen.getByLabelText('Janela') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '200' } });
-    expect(updateConfig).toHaveBeenLastCalledWith({ windowSize: 200 });
+    expect(input.value).toBe('300');
+    fireEvent.change(input, { target: { value: '2' } });
+    expect(input.value).toBe('2');                 // rascunho livre enquanto digita
+    expect(updateConfig).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '250' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(updateConfig).toHaveBeenLastCalledWith({ windowSize: 250 });
     fireEvent.change(input, { target: { value: '9999' } });
+    fireEvent.blur(input);
     expect(updateConfig).toHaveBeenLastCalledWith({ windowSize: 500 });
     fireEvent.change(input, { target: { value: '5' } });
+    fireEvent.blur(input);
     expect(updateConfig).toHaveBeenLastCalledWith({ windowSize: 120 });
+  });
+
+  it('janela: rerender com a config nova não atropela o que está sendo digitado', () => {
+    const { props, rerender } = setup();
+    const input = screen.getByLabelText('Janela') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1' } });
+    rerender(<PatternLabPanel {...props} config={clampLabConfig({ labOn: true, windowSize: 300 })} />);
+    expect(input.value).toBe('1');
+    fireEvent.change(input, { target: { value: '15' } });
+    expect(input.value).toBe('15');
+  });
+
+  it('janela: blur com valor vazio ou inválido volta ao valor atual sem gravar', () => {
+    const { updateConfig } = setup();
+    const input = screen.getByLabelText('Janela') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    expect(updateConfig).not.toHaveBeenCalled();
+    expect(input.value).toBe('300');
   });
 
   it('avisa quando o IndexedDB caiu para memória e quando falta conta', () => {
@@ -80,7 +105,58 @@ describe('PatternLabPanel — cabeçalho', () => {
   });
 });
 
+describe('PatternLabPanel — estrutura do mockup', () => {
+  it('duas colunas: contratos à esquerda, abas e cards à direita', () => {
+    setup();
+    const aside = screen.getByTestId('lab-aside');
+    const main = screen.getByTestId('lab-main');
+    expect(within(aside).getByText(/Contratos analisados/i)).toBeDefined();
+    expect(within(main).getByRole('tablist')).toBeDefined();
+    expect(within(main).getByTestId('vol-card-R_100')).toBeDefined();
+  });
+
+  it('faixa "Melhores padrões agora" com um card por volatilidade', () => {
+    setup({ view: engineWith(12).getView() });
+    const strip = screen.getByTestId('best-strip');
+    expect(within(strip).getByText(/Melhores padrões agora/i)).toBeDefined();
+    for (const sym of ['R_100', 'R_75', 'R_50', 'R_25', 'R_10', 'RDBEAR', 'RDBULL']) {
+      expect(within(strip).getByTestId(`best-${sym}`)).toBeDefined();
+    }
+    expect(within(screen.getByTestId('best-R_100')).getByText('Coletando 12/301')).toBeDefined();
+  });
+
+  it('sem padrão validado (fase 1), a faixa diz isso em vez de vender o exploratório', () => {
+    setup();
+    expect(within(screen.getByTestId('best-R_100')).getByText(/Nenhum padrão validado/i)).toBeDefined();
+  });
+
+  it('"Mostrar TOP" altera topN', () => {
+    const { updateConfig } = setup();
+    fireEvent.change(screen.getByLabelText('Mostrar'), { target: { value: '10' } });
+    expect(updateConfig).toHaveBeenCalledWith({ topN: 10 });
+  });
+
+  it('selo ● MODO PAPEL na barra do topo e janela no formato "Janela: [300] dígitos"', () => {
+    setup({ paperMode: true });
+    expect(screen.getByText('MODO PAPEL').textContent).toBe('MODO PAPEL');
+    expect(screen.queryByText(/Janela: 300 dígitos/)).toBeNull(); // valor não aparece duplicado
+    expect((screen.getByLabelText('Janela') as HTMLInputElement).value).toBe('300');
+  });
+});
+
 describe('ContractsPanel', () => {
+  it('rodapé "N de 6 contratos ativos · salvo automaticamente" e Differ todos como switch', () => {
+    setup();
+    expect(screen.getByText(/2 de 6 contratos ativos · salvo automaticamente/)).toBeDefined();
+    expect(screen.getByRole('switch', { name: /Differ: testar todos os dígitos/i })).toBeDefined();
+  });
+
+  it('tipo do contrato colorido pelo tipo (Over azul)', () => {
+    setup();
+    const tipo = within(screen.getByTestId('contract-row-c1')).getByLabelText('Tipo');
+    expect(tipo.className).toContain('blue');
+  });
+
   it('lista os contratos e bloqueia Over 9 com a mensagem, sem salvar', () => {
     const { updateConfig } = setup();
     const row = screen.getByTestId('contract-row-c1');
@@ -130,11 +206,18 @@ describe('VolatilityCard', () => {
     e.setPayout('R_100', 'over:1', 0.2);
     setup({ view: e.getView() });
     const card = screen.getByTestId('vol-card-R_100');
-    expect(within(card).getByText('Volatilidade 100')).toBeDefined();
+    expect(within(card).getByText('R_100 · Volatilidade 100')).toBeDefined();
+    expect(within(card).getByText(/508 dígitos no buffer · histórico 400|400 dígitos no buffer · histórico 400/)).toBeDefined();
     const row = within(card).getByTestId('contract-line-over:1');
     expect(within(row).getByText('Over 1')).toBeDefined();
-    expect(within(row).getByText(/83,3%/)).toBeDefined();   // empate 1/1.2
-    expect(within(row).getByTestId('tape').textContent).toMatch(/^[WL]{60}$/);
+    expect(within(row).getByText('83,3%')).toBeDefined();    // empate 1/1.2
+    expect(within(row).getByText('0,200')).toBeDefined();    // payout como razão, não %
+    expect(within(row).getByText('taxa natural')).toBeDefined();
+    expect(within(row).getByText('empate')).toBeDefined();
+    // fitas num bloco próprio, uma linha por contrato, sem quebrar
+    const tape = within(card).getByTestId('tape-over:1');
+    expect(tape.textContent).toMatch(/^[WL]{60}$/);
+    expect(tape.className).toContain('whitespace-nowrap');
     // payout ainda indisponível em under:7
     expect(within(card).getByTestId('contract-line-under:7').textContent).toContain('payout indisponível');
   });
@@ -144,7 +227,7 @@ describe('VolatilityCard', () => {
     setup({ view: e.getView() });
     const card = screen.getByTestId('vol-card-R_100');
     expect(within(card).getByText(/margem estimada \(não validada\)/i)).toBeDefined();
-    expect(within(card).getAllByText('[janela]').length).toBeGreaterThan(0);
+    expect(within(card).getAllByText('janela').length).toBeGreaterThan(0);
     expect(within(card).queryByText(/^Validados/)).toBeNull();
   });
 
@@ -168,14 +251,44 @@ describe('VolatilityCard', () => {
     expect(within(rows[0]).getByTestId('cell-margin').textContent).toBe('—');
   });
 
-  it('indicador PADRÃO FORMANDO quando um padrão está a 1 tick de completar', () => {
-    const e = new PatternLabEngine(clampLabConfig({ labOn: true, windowSize: 120, rankMinOcc: 1, minLen: 4, maxLen: 4 }), { store: memoryTickStore(), now: () => 0 });
-    const r = mulberry32(4);
-    let ep = 1;
-    for (let i = 0; i < 250; i++) e.onTick({ sym: 'R_100', epoch: ep++, digit: Math.floor(r() * 10) });
-    for (const d of [5, 5, 5, 0, 5, 5, 5]) e.onTick({ sym: 'R_100', epoch: ep++, digit: d });
-    setup({ view: e.getView(), config: clampLabConfig({ labOn: true, windowSize: 120, rankMinOcc: 1, minLen: 4, maxLen: 4 }) });
-    expect(within(screen.getByTestId('vol-card-R_100')).getByText('PADRÃO FORMANDO')).toBeDefined();
+  it('faixa PADRÃO FORMANDO usa a melhor linha exibida que está formando e diz qual TOP dispara', () => {
+    const e = engineWith(400, { rankMinOcc: 1 });
+    const v = e.getView();
+    const sorted = [...v.syms.R_100.windowPatterns].sort(compareWindowRows);
+    const target = sorted[2];
+    const rows = v.syms.R_100.windowPatterns.map(r => ({ ...r, forming: r === target }));
+    setup({ view: { ...v, syms: { ...v.syms, R_100: { ...v.syms.R_100, windowPatterns: rows } } } });
+    const banner = within(screen.getByTestId('vol-card-R_100')).getByTestId('forming-banner');
+    expect(banner.textContent).toMatch(/PADRÃO FORMANDO/);
+    expect(banner.textContent).toContain(`falta ${target.pattern.slice(-1)} para disparar o TOP 3`);
+  });
+
+  it('padrão formando fora do TOP exibido não acende a faixa', () => {
+    const e = engineWith(400, { rankMinOcc: 1 });
+    const v = e.getView();
+    const sorted = [...v.syms.R_100.windowPatterns].sort(compareWindowRows);
+    const rows = v.syms.R_100.windowPatterns.map(r => ({ ...r, forming: r === sorted[7] }));
+    setup({ view: { ...v, syms: { ...v.syms, R_100: { ...v.syms.R_100, windowPatterns: rows } } } });
+    expect(within(screen.getByTestId('vol-card-R_100')).queryByTestId('forming-banner')).toBeNull();
+  });
+
+  it('sem padrão formando entre as linhas exibidas, a faixa não aparece', () => {
+    const e = engineWith(400, { rankMinOcc: 1 });
+    const v = e.getView();
+    const view = { ...v, syms: { ...v.syms, R_100: { ...v.syms.R_100, windowPatterns: v.syms.R_100.windowPatterns.map(r => ({ ...r, forming: false })) } } };
+    setup({ view });
+    expect(within(screen.getByTestId('vol-card-R_100')).queryByTestId('forming-banner')).toBeNull();
+  });
+
+  it('tabela: coluna Status ("—" na janela), estouros no formato "Gale G → Nx em janela" e rodapé com maior L cru', () => {
+    const e = engineWith(400, { rankMinOcc: 1 });
+    setup({ view: e.getView() });
+    const card = screen.getByTestId('vol-card-R_100');
+    expect(within(card).getByRole('columnheader', { name: /Status/ })).toBeDefined();
+    const row = within(card).getAllByTestId('pattern-row')[0];
+    expect(within(row).getByTestId('cell-status').textContent).toBe('—');
+    expect(within(row).getByTestId('cell-busts').textContent).toMatch(/^Gale 2 → \d+x em 300$/);
+    expect(within(card).getByText(/Maior sequência crua de L na janela: Over 1 = \d+ · Under 7 = \d+/)).toBeDefined();
   });
 
   it('cada métrica tem botão "?" (HelpTip), incluindo dentro × fora da amostra', () => {

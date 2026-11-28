@@ -132,6 +132,15 @@ describe('métricas da janela', () => {
     for (const p of forming) expect(p.slice(0, 3)).toBe('WWW');
   });
 
+  it('FORMANDO respeita D2: padrão cuja entrada ainda está pendente não "forma" de novo', () => {
+    const e = mk({ windowSize: 120, rankMinOcc: 1, minLen: 4, maxLen: 4 });
+    // termina em W W W W W W: WWWW completou no penúltimo tick com entrada = último tick (já consumido),
+    // e o "prefixo" WWW atual se sobrepõe a essa entrada → não pode disparar.
+    feed(e, [...rnd(250, 4), 0, 5, 5, 5, 5, 5]);
+    const row = e.getView().syms[SYM].windowPatterns.find(p => p.key === 'over:1' && p.pattern === 'WWWW');
+    expect(row?.forming).toBe(false);
+  });
+
   it('contratos desabilitados não aparecem; Differ todos adiciona 10', () => {
     const e = mk({ differAll: true });
     feed(e, rnd(310));
@@ -195,6 +204,26 @@ describe('saúde do RNG', () => {
     const b = e.getRngHealth(SYM);
     expect(b).not.toBe(a);
     expect(b.n).toBe(1070);
+  });
+
+  it('getRngHealth continua recalculando com o histórico cheio (buffer não cresce mais)', () => {
+    const e = mk({ historyMax: 600 });
+    feed(e, rnd(600, 31));
+    const a = e.getRngHealth(SYM);
+    expect(a.n).toBe(600);
+    feed(e, Array(200).fill(3), SYM, 601);       // buffer segue em 600, mas 200 ticks novos chegaram
+    const b = e.getRngHealth(SYM);
+    expect(b).not.toBe(a);
+    expect(b.freq[3]).toBeGreaterThan(a.freq[3] + 0.2);
+  });
+
+  it('getRngHealth recalcula depois de um seed novo', () => {
+    const e = mk({ historyMax: 600 });
+    feed(e, rnd(600, 32));
+    const a = e.getRngHealth(SYM);
+    e.seed(SYM, Array.from({ length: 600 }, (_, i) => ({ sym: SYM, epoch: 5000 + i, digit: 7 })));
+    expect(e.getRngHealth(SYM)).not.toBe(a);
+    expect(e.getRngHealth(SYM).freq[7]).toBe(1);
   });
 
   it('autocorrelação cobre os contratos ativos', () => {

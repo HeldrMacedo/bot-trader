@@ -1,5 +1,5 @@
 import type { TickStore } from './tickStore';
-import type { LabTick } from './types';
+import { WINDOW_BUFFER, type LabTick } from './types';
 
 /** Máximo de ticks por requisição `ticks_history` da Deriv. */
 export const HISTORY_PAGE = 5000;
@@ -60,9 +60,11 @@ export interface HistoryDeps {
  */
 export async function loadHistory(sym: string, deps: HistoryDeps, cfg: { historyMax: number }): Promise<LabTick[]> {
   const { store } = deps;
+  // Nunca abaixo do buffer da janela: com historyMax 500 a janela de 500 precisa de 501+ dígitos.
+  const keep = Math.max(cfg.historyMax, WINDOW_BUFFER);
   try {
     const lastEpoch = await store.lastEpoch(sym);
-    const plan = planHistoryRequests(lastEpoch, deps.nowEpoch(), cfg.historyMax);
+    const plan = planHistoryRequests(lastEpoch, deps.nowEpoch(), keep);
     const pages: LabTick[][] = [];
     let oldest: number | null = null;
     for (const req of plan.requests) {
@@ -82,9 +84,9 @@ export async function loadHistory(sym: string, deps: HistoryDeps, cfg: { history
       if (plan.replace) await store.clear(sym);
       await store.append(fetched);
     }
-    await store.trim(sym, cfg.historyMax);
+    await store.trim(sym, keep);
   } catch {
     // mantém o que já estava salvo
   }
-  return store.last(sym, cfg.historyMax);
+  return store.last(sym, keep);
 }

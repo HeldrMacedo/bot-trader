@@ -42,6 +42,8 @@ export class LabRuntime {
   private generation = 0;
   private startPromise: Promise<PatternLabEngine> | null = null;
   private listeners = new Set<() => void>();
+  /** Config alterada antes de o engine existir (entre start e a abertura do store). */
+  private pendingCfg: Partial<LabConfig> | null = null;
 
   constructor(private deps: LabRuntimeDeps) {}
 
@@ -58,11 +60,15 @@ export class LabRuntime {
   /** A conta conectada habilita a coleta de payout (canal de trading). */
   setAccount(connected: boolean): void {
     this.account = connected;
+    if (!connected) this.engine?.clearPayouts(); // payout velho não pode seguir alimentando empate/margem
     this.applyPoller();
   }
 
   updateConfig(partial: Partial<LabConfig>): void {
-    if (!this.engine) return;
+    if (!this.engine) {
+      if (this.startPromise) this.pendingCfg = { ...this.pendingCfg, ...partial };
+      return;
+    }
     this.engine.updateConfig(partial);
     this.applyPoller(true);
   }
@@ -73,9 +79,12 @@ export class LabRuntime {
     this.offTicks = null;
     this.poller?.stop();
     this.poller = null;
-    void this.engine?.flush();
+    const engine = this.engine;
+    const store = this.store;
+    void (engine ? engine.flush() : Promise.resolve()).finally(() => store?.close());
     this.engine = null;
     this.store = null;
+    this.pendingCfg = null;
     this.startPromise = null;
     this.setStatus({ phase: 'idle', storeFallback: false, pollerOn: false });
   }
@@ -93,8 +102,12 @@ export class LabRuntime {
     this.setStatus({ phase: 'loading' });
 
     const store = await this.deps.openStore();
-    if (aborted()) throw new Error('LabRuntime parado durante a inicialização');
+    if (aborted()) {
+      store.close();
+      throw new Error('LabRuntime parado durante a inicialização');
+    }
     this.store = store;
+    if (this.pendingCfg) { cfg = { ...cfg, ...this.pendingCfg }; this.pendingCfg = null; }
     const engine = new PatternLabEngine(cfg, { store, now: this.deps.now });
     this.engine = engine;
     this.setStatus({ storeFallback: store.fallback });

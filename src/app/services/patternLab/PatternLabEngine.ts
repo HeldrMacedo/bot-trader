@@ -1,12 +1,11 @@
 import { MARKETS } from '../bearbot2.types';
 import { activeContractKeys, clampLabConfig, theoreticalP } from './contracts';
 import { rngHealth, type RngHealth } from './rngHealth';
-import { breakEven, naturalRate, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
+import { breakEven, isForming, naturalRate, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
-import type { LabConfig, LabTick, ScoredStats } from './types';
+import { WINDOW_BUFFER, type LabConfig, type LabTick, type ScoredStats } from './types';
 
-/** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */
-export const WINDOW_BUFFER = 508;
+export { WINDOW_BUFFER } from './types';
 const TAPE_LEN = 60;
 const MAX_ROWS_PER_CONTRACT = 30;
 const FLUSH_EVERY_TICKS = 20;
@@ -66,7 +65,9 @@ export class PatternLabEngine {
   private pending: LabTick[] = [];
   private lastFlushAt: number;
   private ticksSinceTrim = 0;
-  private rngCache: Record<string, { n: number; cfgVersion: number; health: RngHealth }> = {};
+  /** Contador monotônico de ticks por sym (o tamanho do buffer para de crescer em historyMax). */
+  private tickSeq: Record<string, number> = {};
+  private rngCache: Record<string, { seq: number; cfgVersion: number; health: RngHealth }> = {};
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
@@ -98,6 +99,14 @@ export class PatternLabEngine {
     this.notify();
   }
 
+  /** Apaga todos os payouts (ex.: conta desconectada): empate e margem voltam a null. */
+  clearPayouts(): void {
+    const syms = Object.keys(this.payouts);
+    this.payouts = {};
+    for (const sym of syms) this.bump(sym);
+    this.notify();
+  }
+
   /** Preenche os buffers com ticks já salvos (ordena e deduplica). Não regrava no store. */
   seed(sym: string, ticks: LabTick[]): void {
     const byEpoch = new Map<number, LabTick>();
@@ -106,6 +115,7 @@ export class PatternLabEngine {
     const keep = this.keepSize();
     this.history[sym] = sorted.length > keep ? sorted.slice(sorted.length - keep) : sorted;
     this.lastEpoch[sym] = sorted.length ? sorted[sorted.length - 1].epoch : -Infinity;
+    delete this.rngCache[sym];
     this.bump(sym);
     this.notify();
   }
@@ -115,6 +125,7 @@ export class PatternLabEngine {
     const h = (this.history[t.sym] ??= []);
     h.push(t);
     this.lastEpoch[t.sym] = t.epoch;
+    this.tickSeq[t.sym] = (this.tickSeq[t.sym] ?? 0) + 1;
     const keep = this.keepSize();
     if (h.length > keep) h.splice(0, h.length - keep);
     this.bump(t.sym);
@@ -151,11 +162,11 @@ export class PatternLabEngine {
 
   /** Saúde do RNG sobre o histórico longo; recalcula a cada 50 ticks novos ou ao mudar a config. */
   getRngHealth(sym: string): RngHealth {
-    const n = (this.history[sym] ?? []).length;
+    const seq = this.tickSeq[sym] ?? 0;
     const c = this.rngCache[sym];
-    if (c && c.cfgVersion === this.cfgVersion && Math.abs(n - c.n) < 50) return c.health;
+    if (c && c.cfgVersion === this.cfgVersion && seq - c.seq < 50) return c.health;
     const health = rngHealth(this.getDigits(sym), activeContractKeys(this.cfg));
-    this.rngCache[sym] = { n, cfgVersion: this.cfgVersion, health };
+    this.rngCache[sym] = { seq, cfgVersion: this.cfgVersion, health };
     return health;
   }
 
@@ -217,17 +228,17 @@ export class PatternLabEngine {
       });
       if (collecting) continue;
 
-      const tail = tape.slice(-(cfg.maxLen)).map(w => (w ? 'W' : 'L')).join('');
       const scanned = scanPatterns(tape, cfg.minLen, cfg.maxLen, cfg.maxGales);
       const perContract: WindowPatternView[] = [];
       for (const [pattern, st] of scanned) {
         if (st.occurrences < cfg.rankMinOcc) continue;
         const stats = scorePattern(st, natural, payout, cfg.z);
-        const prefix = pattern.slice(0, -1);
-        perContract.push({ key, pattern, stats, forming: tail.endsWith(prefix) });
+        perContract.push({ key, pattern, stats, forming: false });
       }
       perContract.sort(compareWindowRows);
-      rows.push(...perContract.slice(0, MAX_ROWS_PER_CONTRACT));
+      const top = perContract.slice(0, MAX_ROWS_PER_CONTRACT);
+      for (const r of top) r.forming = isForming(tape, r.pattern);
+      rows.push(...top);
     }
 
     return {

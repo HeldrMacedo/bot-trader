@@ -41,6 +41,7 @@ export const LAB_HINTS = {
     'Mede se o resultado de um tick influencia o seguinte (lag 1). Perto de zero = tick independente do anterior.',
   selo:
     'Desvio detectado = p < 0,01 em algum teste. Com 7 volatilidades, ~1 falso alarme a cada 100 cards é esperado.',
+  status: 'Situação do padrão no ciclo de validação (candidato, em prova, aprovado…). Padrões só da janela ainda não entraram na validação fora da amostra: aparecem com “—”.',
 } as const;
 
 export type LabHintKey = keyof typeof LAB_HINTS;

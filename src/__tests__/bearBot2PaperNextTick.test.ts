@@ -159,3 +159,34 @@ describe('simulateTrade com exitDigit', () => {
     expect(e.simulateTrade('over')).toMatchObject({ isLoss: false, exitDig: 5 });
   });
 });
+
+describe('pendência de papel é descartada', () => {
+  const open = () => {
+    const e = paperEngine();
+    e.processTick(SYM, 100.05, 5);
+    e.prepareTrade('over');
+    expect(e.startPaperTrade('over')).toBe(true);
+    return e;
+  };
+  it('por abortOp', () => {
+    const e = open();
+    e.abortOp();
+    e.processTick(SYM, 100.07, 7);
+    expect(e.getState().trades).toHaveLength(0);
+    expect(e.getState().tradeLock).toBe(false);
+  });
+  it('por resetStats', () => {
+    const e = open();
+    e.resetStats();
+    e.processTick(SYM, 100.07, 7);
+    expect(e.getState().trades).toHaveLength(0);
+    expect(e.getState().pnl).toBe(0);
+  });
+  it('pela troca de paperMode', () => {
+    const e = open();
+    e.updateConfig({ paperMode: false });
+    e.processTick(SYM, 100.07, 7);
+    expect(e.getState().trades).toHaveLength(0);
+    expect(e.getState().tradeLock).toBe(false);
+  });
+});

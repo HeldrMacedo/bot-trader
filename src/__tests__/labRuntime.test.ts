@@ -166,6 +166,79 @@ describe('LabRuntime', () => {
     expect(off).toHaveBeenCalled();
   });
 
+  it('stop fecha o store depois de gravar o que estava pendente', async () => {
+    const store = memoryTickStore();
+    const order: string[] = [];
+    const append = store.append.bind(store);
+    store.append = vi.fn(async (t) => { order.push('append'); await append(t); });
+    store.close = vi.fn(() => { order.push('close'); });
+    const { deps, emit } = makeDeps({ openStore: async () => store });
+    const rt = new LabRuntime(deps);
+    await rt.start(cfg());
+    emit({ sym: 'R_10', epoch: 1001, quote: 1005 });
+    rt.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.close).toHaveBeenCalledTimes(1);
+    expect(order.slice(-2)).toEqual(['append', 'close']); // o tick ao vivo foi gravado antes de fechar
+    expect(order.filter(o => o === 'close')).toHaveLength(1);
+  });
+
+  it('stop durante a abertura do store fecha o store que chegou atrasado', async () => {
+    const store = memoryTickStore();
+    store.close = vi.fn();
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const { deps } = makeDeps({ openStore: async () => { await gate; return store; } });
+    const rt = new LabRuntime(deps);
+    const p = rt.start(cfg());
+    rt.stop();
+    release();
+    await p.catch(() => {});
+    expect(store.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('stop durante a carga fecha o store', async () => {
+    const store = memoryTickStore();
+    store.close = vi.fn();
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const { deps } = makeDeps({ openStore: async () => store });
+    const base = deps.fetchHistory;
+    deps.fetchHistory = vi.fn(async (req) => { await gate; return base(req); });
+    const rt = new LabRuntime(deps);
+    const p = rt.start(cfg());
+    await vi.advanceTimersByTimeAsync(0);
+    rt.stop();
+    release();
+    await p.catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.close).toHaveBeenCalled();
+  });
+
+  it('desconectar a conta apaga os payouts (empate e margem voltam a null)', async () => {
+    const { deps } = makeDeps();
+    const rt = new LabRuntime(deps);
+    const engine = await rt.start(cfg());
+    rt.setAccount(true);
+    await vi.advanceTimersByTimeAsync(300 * 20);
+    const withPayout = engine.getView().syms['R_100'].contracts.find(c => c.payout !== null);
+    expect(withPayout).toBeDefined();
+    rt.setAccount(false);
+    for (const m of MARKETS) for (const c of engine.getView().syms[m.sym].contracts) expect(c.payout).toBeNull();
+  });
+
+  it('updateConfig chamado antes do engine existir é aplicado quando ele nasce', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const { deps } = makeDeps({ openStore: async () => { await gate; return memoryTickStore(); } });
+    const rt = new LabRuntime(deps);
+    const p = rt.start(cfg());
+    rt.updateConfig({ windowSize: 200 });
+    release();
+    const engine = await p;
+    expect(engine.getConfig().windowSize).toBe(200);
+  });
+
   it('onChange avisa mudanças de status', async () => {
     const { deps } = makeDeps();
     const rt = new LabRuntime(deps);

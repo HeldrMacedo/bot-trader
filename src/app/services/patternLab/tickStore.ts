@@ -17,6 +17,8 @@ export interface TickStore {
   clear(sym?: string): Promise<void>;
   getState<T = unknown>(key: string): Promise<T | undefined>;
   setState(key: string, value: unknown): Promise<void>;
+  /** Fecha a conexão (IndexedDB). Sem efeito na memória. Chamar ao desligar o laboratório. */
+  close(): void;
 }
 
 // ── Memória ──
@@ -51,6 +53,7 @@ export function memoryTickStore(fallback = false): TickStore {
     },
     async getState<T>(key: string) { return state.get(key) as T | undefined; },
     async setState(key, value) { state.set(key, structuredClone(value)); },
+    close() { /* nada a liberar */ },
   };
 }
 
@@ -130,6 +133,7 @@ function idbTickStore(db: IDBDatabase): TickStore {
       tx.objectStore(STATE).put(value, key);
       await done(tx);
     },
+    close() { db.close(); },
   };
 }
 
@@ -148,6 +152,8 @@ export async function openTickStore(dbName = 'bb2_lab'): Promise<TickStore> {
       r.onerror = () => rej(r.error);
       r.onblocked = () => rej(new Error('IndexedDB bloqueado'));
     });
+    // Outra aba subindo a versão do schema: libera a conexão em vez de bloquear o upgrade.
+    db.onversionchange = () => db.close();
     return idbTickStore(db);
   } catch {
     return memoryTickStore(true);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizePattern, validatePattern, formatPattern, allPatterns, toTape, streakStats,
-  scanPatterns, breakEven, naturalRate, rawMaxLossRun, scorePattern,
+  isForming, scanPatterns, breakEven, naturalRate, rawMaxLossRun, scorePattern,
 } from '../app/services/patternLab/patternMath';
 import type { PatternStats } from '../app/services/patternLab/types';
 
@@ -141,5 +141,27 @@ describe('empate e score', () => {
     const s = scorePattern(stats(0, 0), 0.8, 0.2, 1.96);
     expect(s.wilson).toBe(0);
     expect(s.margin).toBeLessThan(0);
+  });
+});
+
+describe('isForming (D2)', () => {
+  const T = (s: string) => [...s].map(c => c === 'W');
+  it('prefixo no fim e sem ocorrência anterior sobreposta ⇒ forma', () => {
+    expect(isForming(T('LLWWW'), 'WWWL')).toBe(true);
+  });
+  it('sem o prefixo no fim ⇒ não forma', () => {
+    expect(isForming(T('LLWWL'), 'WWWL')).toBe(false);
+  });
+  it('ocorrência que acabou de completar (entrada pendente) bloqueia a sobreposta', () => {
+    // WWWW completa no último tick: o próximo tick é entrada, não um novo disparo
+    expect(isForming(T('LWWWW'), 'WWWW')).toBe(false);
+  });
+  it('entrada já consumida dentro do prefixo bloqueia', () => {
+    // WWWW em 1..4, entrada no índice 5 (W); prefixo atual WWW = índices 4..6 começa antes de 6
+    expect(isForming(T('LWWWWWW'), 'WWWW')).toBe(false);
+  });
+  it('depois da entrada, padrão inteiro novo pode formar', () => {
+    // WWWW em 1..4, entrada 5 (L), depois WWW em 6..8
+    expect(isForming(T('LWWWWLWWW'), 'WWWW')).toBe(true);
   });
 });

@@ -118,3 +118,6 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   manualPatterns: [],
   topN: 5,
 };
+
+/** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */
+export const WINDOW_BUFFER = 508;

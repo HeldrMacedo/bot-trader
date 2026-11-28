@@ -86,7 +86,6 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     const rt = new LabRuntime(createDeps());
     runtimeRef.current = rt;
     rt.setAccount(opts.hasAccount);
-    const offStatus = rt.onChange(() => setStatus({ ...rt.status }));
     let offEngine: (() => void) | null = null;
     let dead = false;
 
@@ -98,11 +97,21 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
       }, VIEW_THROTTLE_MS);
     };
 
-    rt.start(configRef.current).then((engine) => {
-      if (dead) return;
-      offEngine = engine.subscribe(refresh);
-      setView(engine.getView());
-    }).catch(() => { /* parado durante a carga */ });
+    // O engine nasce logo após abrir o store: assina já, para os cards aparecerem
+    // ("Coletando N/301") enquanto as volatilidades ainda carregam.
+    const attach = () => {
+      if (dead || offEngine || !rt.engine) return;
+      offEngine = rt.engine.subscribe(refresh);
+      setView(rt.engine.getView());
+    };
+    const offStatus = rt.onChange(() => {
+      attach();
+      // Ao ficar pronto, a tela já sai com o histórico completo (sem esperar o throttle).
+      if (!dead && rt.status.phase === 'ready' && rt.engine) setView(rt.engine.getView());
+      setStatus({ ...rt.status });
+    });
+
+    rt.start(configRef.current).then(attach).catch(() => { /* parado durante a carga */ });
 
     return () => {
       dead = true;

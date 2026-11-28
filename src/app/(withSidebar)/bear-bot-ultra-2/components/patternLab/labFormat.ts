@@ -33,3 +33,16 @@ export function contractTone(key: string): string {
   if (key.startsWith('under')) return 'bg-orange-500/15 text-orange-300 border-orange-500/40';
   return 'bg-purple-500/15 text-purple-300 border-purple-500/40';
 }
+
+/** Payout como razão de lucro por $1, ex.: 0,195. */
+export function fmtRatio(x: number | null): string {
+  if (x === null || !Number.isFinite(x)) return '—';
+  return comma(x, 3);
+}
+
+/** Classes do texto do tipo de contrato (select/rótulo): Over azul, Under laranja, Differ roxo. */
+export function kindTextTone(kind: string): string {
+  if (kind === 'over') return 'text-blue-300 border-blue-500/50';
+  if (kind === 'under') return 'text-orange-300 border-orange-500/50';
+  return 'text-purple-300 border-purple-500/50';
+}

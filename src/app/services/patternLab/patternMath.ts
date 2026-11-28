@@ -126,6 +126,32 @@ export function scanPatterns(tape: boolean[], minLen: number, maxLen: number, ma
   return result;
 }
 
+/**
+ * PADRÃO FORMANDO: os últimos `L−1` resultados da fita são o prefixo do padrão E o próximo
+ * tick completaria uma ocorrência válida pela regra sem sobreposição (D2). Uma ocorrência
+ * anterior cuja entrada cai dentro (ou depois) do início da nova janela bloqueia o disparo,
+ * inclusive a que acabou de completar no último tick (entrada ainda pendente).
+ */
+export function isForming(tape: boolean[], pattern: string): boolean {
+  const L = pattern.length;
+  const n = tape.length;
+  if (L < 2 || n < L - 1) return false;
+  for (let k = 0; k < L - 1; k++) {
+    if (tape[n - (L - 1) + k] !== (pattern[k] === 'W')) return false;
+  }
+  let nextAllowed = 0;
+  for (let i = L - 1; i < n; i++) {
+    const start = i - L + 1;
+    if (start < nextAllowed) continue;
+    let match = true;
+    for (let k = 0; k < L; k++) {
+      if (tape[start + k] !== (pattern[k] === 'W')) { match = false; break; }
+    }
+    if (match) nextAllowed = i + 2;
+  }
+  return n - L + 1 >= nextAllowed;
+}
+
 // ── Empate e score ──
 
 export function breakEven(payout: number | null): number | null {

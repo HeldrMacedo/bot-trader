@@ -82,6 +82,23 @@ describe('useBearPatternLab', () => {
     expect(mockSend.mock.calls.some(c => (c[0] as any).proposal)).toBe(false);
   });
 
+  it('a view aparece durante a carga (cards em "Coletando"), sem esperar as 7 volatilidades', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    mockSend.mockImplementation(async (req: any) => {
+      if (req.ticks_history && req.ticks_history !== 'R_100') await gate; // só R_100 responde de imediato
+      return historyReply(req);
+    });
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ labOn: true }));
+    const { result } = renderHook(() => useBearPatternLab({ hasAccount: false }));
+    await waitFor(() => expect(result.current.view).not.toBeNull(), { timeout: 3000 });
+    expect(result.current.status.phase).toBe('loading');
+    await waitFor(() => expect(result.current.view!.syms['R_100'].historyCount).toBe(50), { timeout: 3000 });
+    expect(result.current.view!.syms['R_100'].collecting).toEqual({ have: 50, need: 301 });
+    release();
+    await waitFor(() => expect(result.current.status.phase).toBe('ready'), { timeout: 3000 });
+  });
+
   it('ligar pelo updateConfig persiste e inicia; desligar para e esquece o engine', async () => {
     const { result } = renderHook(() => useBearPatternLab({ hasAccount: false }));
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });

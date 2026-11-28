@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from 'react';
 import { contractLabel } from '../../../../services/patternLab/contracts';
 import { formatPattern } from '../../../../services/patternLab/patternMath';
 import { compareWindowRows, type SymView } from '../../../../services/patternLab/PatternLabEngine';
@@ -7,7 +8,8 @@ import type { LabConfig } from '../../../../services/patternLab/types';
 import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
 import { LAB_HINTS, type LabHintKey } from './labHints';
-import { contractTone, fmtCents, fmtEntries, fmtPct, fmtPts } from './labFormat';
+import { WINDOW_BUFFER } from '../../../../services/patternLab/types';
+import { contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio } from './labFormat';
 
 interface Props {
   sym: string;
@@ -16,12 +18,16 @@ interface Props {
   config: LabConfig;
 }
 
+/** Colunas de texto ficam à esquerda; números à direita. */
+const LEFT = new Set(['#', 'Contrato', 'Padrão', 'Origem', 'Status']);
+
 const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string }> = [
   { label: '#', hint: null },
   { label: 'Contrato', hint: null },
   { label: 'Padrão', hint: 'formando', tipLabel: 'Padrão' },
   { label: 'Tam.', hint: null },
   { label: 'Origem', hint: null },
+  { label: 'Status', hint: 'status' },
   { label: 'Ocorr.', hint: 'ocorrencias', tipLabel: 'Ocorrências' },
   { label: 'Bruta', hint: 'bruta' },
   { label: 'Segura', hint: 'segura' },
@@ -29,24 +35,26 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Margem', hint: 'margem' },
   { label: 'Expectativa/$1', hint: 'expectativa', tipLabel: 'Expectativa por $1' },
   { label: 'Loss máx.', hint: 'lossMax', tipLabel: 'Loss máximo' },
-  { label: 'Estouros', hint: 'estouros' },
+  { label: 'Estouros de gale', hint: 'estouros', tipLabel: 'Estouros' },
   { label: 'Entradas p/ provar', hint: 'entradas', tipLabel: 'Entradas necessárias' },
 ];
 
 export default function VolatilityCard({ sym, name, view, config }: Props) {
   const rows = [...view.windowPatterns].sort(compareWindowRows).slice(0, config.topN);
-  const forming = view.windowPatterns.some(r => r.forming);
+  // Só olha as linhas exibidas: entre dezenas de padrões da janela quase sempre algum "forma".
+  const formingIdx = rows.findIndex(r => r.forming);
+  const formingRow = formingIdx >= 0 ? rows[formingIdx] : null;
+  const tip = (label: string, key: LabHintKey) => (
+    <HelpTip label={label} hint={LAB_HINTS[key]} idPrefix={`lab-${sym}`} />
+  );
 
   return (
-    <section data-testid={`vol-card-${sym}`} className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3">
-      <header className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-[#eef2f8]">{name}</h3>
-        <div className="flex items-center gap-2">
-          {forming && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded border border-amber-500/50 bg-amber-500/15 text-amber-300 animate-pulse">PADRÃO FORMANDO</span>
-          )}
-          <span className="text-[10px] text-[#8593aa] font-mono">{view.historyCount} ticks</span>
-        </div>
+    <section data-testid={`vol-card-${sym}`} className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3 min-w-0">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-[#eef2f8]">{`${sym} · ${name}`}</h3>
+        <span className="text-[11px] text-[#8593aa]">
+          {`${Math.min(view.historyCount, WINDOW_BUFFER)} dígitos no buffer · histórico ${view.historyCount}`}
+        </span>
       </header>
 
       {view.collecting ? (
@@ -58,49 +66,70 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
         </div>
       ) : (
         <>
-          <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {view.contracts.map(c => (
-              <div key={c.key} data-testid={`contract-line-${c.key}`} className="bg-[#0e131d] border border-[#222c3f] rounded-lg px-3 py-2 flex flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#c3ccdb]">
-                  <span className={`px-1.5 py-0.5 rounded border font-bold ${contractTone(c.key)}`}>{contractLabel(c.key)}</span>
-                  <span className="flex items-center gap-1">Natural {fmtPct(c.naturalRate)} <HelpTip label="Taxa natural" hint={LAB_HINTS.taxaNatural} idPrefix={`lab-${sym}-${c.key}`} /></span>
-                  <span className="flex items-center gap-1">
-                    {c.payout === null ? <span className="text-yellow-400">payout indisponível</span> : <>Payout {fmtPct(c.payout)}</>}
-                    <HelpTip label="Payout" hint={LAB_HINTS.payout} idPrefix={`lab-${sym}-${c.key}`} />
-                  </span>
-                  <span className="flex items-center gap-1">Empate {fmtPct(c.breakEven)} <HelpTip label="Empate" hint={LAB_HINTS.empate} idPrefix={`lab-${sym}-${c.key}`} /></span>
-                  <span className="text-[#8593aa]">maior L cru: {c.maxRawLossRun}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span data-testid="tape" className="font-mono text-[11px] tracking-[0.15em] break-all">
-                    {c.tape.split('').map((ch, i) => (
-                      <span key={i} className={ch === 'W' ? 'text-green-400' : 'text-red-400'}>{ch}</span>
-                    ))}
-                  </span>
-                  <HelpTip label="Fita W/L" hint={LAB_HINTS.fita} idPrefix={`lab-${sym}-${c.key}`} />
+              <div key={c.key} data-testid={`contract-line-${c.key}`} className="bg-[#0e131d] border border-[#222c3f] rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+                <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold whitespace-nowrap ${contractTone(c.key)}`}>{contractLabel(c.key)}</span>
+                <div className="flex items-start gap-3">
+                  <Metric value={fmtPct(c.naturalRate)} label="taxa natural" tip={tip('Taxa natural', 'taxaNatural')} />
+                  <Metric
+                    value={fmtRatio(c.payout)}
+                    label={c.payout === null ? 'payout indisponível' : 'payout'}
+                    warn={c.payout === null}
+                    tip={tip('Payout', 'payout')}
+                  />
+                  <Metric value={fmtPct(c.breakEven)} label="empate" tip={tip('Empate', 'empate')} />
                 </div>
               </div>
             ))}
           </div>
 
+          <div className="flex flex-col gap-1">
+            {view.contracts.map(c => (
+              <div key={c.key} className="flex items-center gap-3 min-w-0">
+                <span className={`w-16 shrink-0 text-center text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(c.key)}`}>{contractLabel(c.key)}</span>
+                <span data-testid={`tape-${c.key}`} className="font-mono text-[11px] tracking-[0.35em] whitespace-nowrap overflow-hidden">
+                  {c.tape.split('').map((ch, i) => (
+                    <span key={i} className={ch === 'W' ? 'text-green-400' : 'text-red-400'}>{ch}</span>
+                  ))}
+                </span>
+              </div>
+            ))}
+            <span className="self-start">{tip('Fita W/L', 'fita')}</span>
+          </div>
+
+          {formingRow && (
+            <div data-testid="forming-banner" className="border border-dashed border-amber-500/50 bg-amber-500/5 rounded-lg px-3 py-2 text-xs text-amber-200 flex flex-wrap items-center gap-2">
+              <span className="font-bold">⚡ PADRÃO FORMANDO:</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(formingRow.key)}`}>{contractLabel(formingRow.key)}</span>
+              <span className="font-mono font-bold tracking-wider">
+                <LabPatternText pattern={formingRow.pattern.slice(0, -1)} /> <span className="text-[#8593aa]">_</span>
+              </span>
+              <span>
+                {'· falta '}
+                <span className={formingRow.pattern.endsWith('W') ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}>{formingRow.pattern.slice(-1)}</span>
+                {` para disparar o TOP ${formingIdx + 1}`}
+              </span>
+              {tip('Padrão formando', 'formando')}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
             <span className="px-1.5 py-0.5 rounded border border-[#2e3a52] bg-[#0e131d]">
               {`Exploratório · janela de ${config.windowSize} dígitos — margem estimada (não validada)`}
             </span>
-            <span className="flex items-center gap-1">
-              <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
-            </span>
+            <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
           </div>
 
           {rows.length === 0 ? (
             <p className="text-xs text-[#8593aa]">Nenhum padrão com ocorrências suficientes na janela.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-[11px] text-right border-collapse">
+              <table className="w-full text-[11px] border-collapse">
                 <thead>
                   <tr className="text-[#8593aa] border-b border-[#222c3f]">
                     {COLUMNS.map(col => (
-                      <th key={col.label} className="px-2 py-1 font-semibold whitespace-nowrap text-right first:text-left">
+                      <th key={col.label} className={`px-2 py-1.5 text-[9px] uppercase tracking-wider font-semibold whitespace-nowrap ${LEFT.has(col.label) ? 'text-left' : 'text-right'}`}>
                         <span className="inline-flex items-center gap-1">
                           {col.label}
                           {col.hint && <HelpTip label={col.tipLabel ?? col.label} hint={LAB_HINTS[col.hint]} idPrefix={`lab-${sym}-col`} />}
@@ -111,31 +140,53 @@ export default function VolatilityCard({ sym, name, view, config }: Props) {
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={`${r.key}-${r.pattern}`} data-testid="pattern-row" className="border-b border-[#1a2232] text-[#c3ccdb]">
-                      <td className="px-2 py-1 text-left text-[#8593aa]">{i + 1}</td>
-                      <td className="px-2 py-1"><span className={`px-1.5 py-0.5 rounded border ${contractTone(r.key)}`}>{contractLabel(r.key)}</span></td>
-                      <td className="px-2 py-1" title={formatPattern(r.pattern)}>
+                    <tr
+                      key={`${r.key}-${r.pattern}`}
+                      data-testid="pattern-row"
+                      className={`border-b border-[#1a2232] text-[#c3ccdb] ${i === 0 ? 'border-l-2 border-l-indigo-500 bg-indigo-500/5' : ''}`}
+                    >
+                      <td className="px-2 py-1.5 text-left text-[#8593aa] font-bold">{i + 1}</td>
+                      <td className="px-2 py-1.5 text-left"><span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(r.key)}`}>{contractLabel(r.key)}</span></td>
+                      <td className="px-2 py-1.5 text-left whitespace-nowrap" title={formatPattern(r.pattern)}>
                         <LabPatternText pattern={r.pattern} />{r.forming && <span className="ml-1 text-amber-300">●</span>}
                       </td>
-                      <td className="px-2 py-1">{r.pattern.length}</td>
-                      <td className="px-2 py-1 text-[#8593aa]">[janela]</td>
-                      <td className="px-2 py-1">{r.stats.occurrences}</td>
-                      <td className="px-2 py-1">{fmtPct(r.stats.rawAccuracy)}</td>
-                      <td className="px-2 py-1">{fmtPct(r.stats.wilson)}</td>
-                      <td className="px-2 py-1">{fmtPts(r.stats.advantagePts)}</td>
-                      <td data-testid="cell-margin" className="px-2 py-1 text-[#8593aa]">{r.stats.margin === null ? '—' : fmtPts(r.stats.margin * 100)}</td>
-                      <td className="px-2 py-1 text-[#8593aa]">{fmtCents(r.stats.expectationPer1)}</td>
-                      <td className="px-2 py-1">{r.stats.maxLossStreak}</td>
-                      <td className="px-2 py-1">{r.stats.galeBusts}</td>
-                      <td className="px-2 py-1 text-[#8593aa]">{fmtEntries(r.stats.requiredEntries)}</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.pattern.length}</td>
+                      <td className="px-2 py-1.5 text-left"><span className="rounded bg-[#1f2738] text-[9px] px-1.5 py-0.5 text-[#8593aa]">janela</span></td>
+                      <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa]">—</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>
+                      <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.stats.advantagePts > 0 ? 'text-green-400' : r.stats.advantagePts < 0 ? 'text-red-400' : ''}`}>{fmtPts(r.stats.advantagePts)}</td>
+                      <td data-testid="cell-margin" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa]">{r.stats.margin === null ? '—' : fmtPts(r.stats.margin * 100)}</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtCents(r.stats.expectationPer1)}</td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.maxLossStreak}</td>
+                      <td data-testid="cell-busts" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${r.stats.galeBusts > 0 ? 'text-red-400' : ''}`}>
+                        {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${config.windowSize}`}
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+
+          <p className="text-[10px] text-[#8593aa]">
+            {'Ordem: margem estimada → vantagem → ocorrências. Maior sequência crua de L na janela: '}
+            {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
+            {'.'}
+          </p>
         </>
       )}
     </section>
+  );
+}
+
+function Metric({ value, label, tip, warn = false }: { value: string; label: string; tip: ReactNode; warn?: boolean }) {
+  return (
+    <div className="text-right">
+      <div className="font-mono text-sm font-bold text-[#eef2f8] tabular-nums">{value}</div>
+      <div className={`text-[9px] flex items-center justify-end gap-0.5 ${warn ? 'text-yellow-400' : 'text-[#8593aa]'}`}>{label}{tip}</div>
+    </div>
   );
 }

@@ -67,6 +67,13 @@ describe('loadHistory', () => {
     expect(r[0].digit).toBe(1);
   });
 
+  it('historyMax abaixo do buffer da janela ainda guarda 508 ticks (janela 500 + padrão 8)', async () => {
+    const store = memoryTickStore();
+    const r = await loadHistory('R_10', { fetch: fakeSource(3000), store, toDigit, nowEpoch: () => 3000 }, { historyMax: 500 });
+    expect(r).toHaveLength(508);
+    expect(await store.last('R_10', 10000)).toHaveLength(508);
+  });
+
   it('reconexão: busca só a lacuna e não duplica', async () => {
     const store = memoryTickStore();
     await loadHistory('R_10', { fetch: fakeSource(1000), store, toDigit, nowEpoch: () => 1000 }, { historyMax: 5000 });
@@ -107,8 +114,8 @@ describe('loadHistory', () => {
   it('respeita historyMax menor que o armazenado', async () => {
     const store = memoryTickStore();
     await loadHistory('R_10', { fetch: fakeSource(2000), store, toDigit, nowEpoch: () => 2000 }, { historyMax: 2000 });
-    const r = await loadHistory('R_10', { fetch: fakeSource(2000), store, toDigit, nowEpoch: () => 2000 }, { historyMax: 500 });
-    expect(r).toHaveLength(500);
-    expect(await store.last('R_10', 5000)).toHaveLength(500); // aparado no store
+    const r = await loadHistory('R_10', { fetch: fakeSource(2000), store, toDigit, nowEpoch: () => 2000 }, { historyMax: 1000 });
+    expect(r).toHaveLength(1000);
+    expect(await store.last('R_10', 5000)).toHaveLength(1000); // aparado no store
   });
 });
