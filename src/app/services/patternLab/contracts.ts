@@ -96,6 +96,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     minLen,
     maxLen: num(p.maxLen, D.maxLen, minLen, 8, true),
     windowSize: num(p.windowSize, D.windowSize, 120, 500, true),
+    rankMinOcc: num(p.rankMinOcc, D.rankMinOcc, 1, 100, true),
     z: num(p.z, D.z, 1, 3),
     maxGales: num(p.maxGales, D.maxGales, 0, 10, true),
     historyMax: num(p.historyMax, D.historyMax, 500, 20000, true),

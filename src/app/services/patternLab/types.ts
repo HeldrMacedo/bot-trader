@@ -29,6 +29,8 @@ export interface LabConfig {
   minLen: 4 | 5;
   maxLen: number;
   windowSize: number;
+  /** Ocorrências mínimas na janela para um padrão entrar no ranking exploratório. */
+  rankMinOcc: number;
   z: number;
   maxGales: number;
   historyMax: number;
@@ -78,6 +80,7 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   minLen: 4,
   maxLen: 8,
   windowSize: 300,
+  rankMinOcc: 5,
   z: 1.96,
   maxGales: 2,
   historyMax: 5000,
