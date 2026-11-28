@@ -29,7 +29,8 @@ Regra: todo doc vivo em `docs/` precisa estar listado aqui (validado por `src/__
 | [doc_bear_bot_ultra/README.md](doc_bear_bot_ultra/README.md) | Bear Bot Ultra v1 |
 | [doc_bear_bot_ultra/multi-mercado-execucao-manual.md](doc_bear_bot_ultra/multi-mercado-execucao-manual.md) | Multi-mercado com execução manual |
 | [doc_bear_bot_ultra_2/README.md](doc_bear_bot_ultra_2/README.md) | Bear Bot Ultra 2 (referência técnica) |
-| [doc_bear_bot_ultra_2/NOVA_TASK.md](doc_bear_bot_ultra_2/NOVA_TASK.md) | Spec do Ranking de Padrões W/L (em andamento) |
+| [doc_bear_bot_ultra_2/LABORATORIO_PADROES.md](doc_bear_bot_ultra_2/LABORATORIO_PADROES.md) | Spec do Laboratório de Padrões W/L (em andamento) |
+| [doc_bear_bot_ultra_2/NOVA_TASK.md](doc_bear_bot_ultra_2/NOVA_TASK.md) | Spec antiga do Ranking de Padrões W/L (substituída) |
 | [doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md](doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md) | Proposta de funcionalidades com IA (não implementada) |
 | [doc_bear_bot_differ/README.md](doc_bear_bot_differ/README.md) | Bear Bot Differ (referência técnica) |
 | [doc_bear_bot_differ/MANUAL_DO_USUARIO.md](doc_bear_bot_differ/MANUAL_DO_USUARIO.md) | Manual do usuário do Differ |
@@ -41,6 +42,7 @@ Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oport
 | Doc | Conteúdo |
 |-----|----------|
 | [exec-plans/active/README.md](exec-plans/active/README.md) | Planos ativos |
+| [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](exec-plans/active/2026-11-28-laboratorio-padroes-wl.md) | Exec-plan do Laboratório de Padrões W/L |
 | [exec-plans/completed/README.md](exec-plans/completed/README.md) | Planos e revisões concluídos |
 | [exec-plans/tech-debt-tracker.md](exec-plans/tech-debt-tracker.md) | Dívida técnica priorizada |
 

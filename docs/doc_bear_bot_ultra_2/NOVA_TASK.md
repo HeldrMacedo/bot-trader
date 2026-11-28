@@ -1,5 +1,7 @@
 Fala! Quero acrescentar um módulo novo no Bear Bot Ultra 2. O nome é "Ranking de Padrões W/L por Volatilidade". Segue a lógica completa:
 
+> **Substituída** pela spec revisada [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md) (2026-11-28).
+
 ═══════════════════════════
 1) A IDEIA EM UMA FRASE
 ═══════════════════════════

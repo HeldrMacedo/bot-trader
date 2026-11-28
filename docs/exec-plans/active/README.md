@@ -7,7 +7,7 @@ Mudança pequena não precisa de plano.
 
 | Plano | Estado |
 |-------|--------|
-| [Ranking de Padrões W/L (Ultra 2)](../../superpowers/plans/2026-11-14-ranking-padroes-wl.md) | Spec em [NOVA_TASK.md](../../doc_bear_bot_ultra_2/NOVA_TASK.md); plano escrito, execução não iniciada |
+| [Laboratório de Padrões W/L (Ultra 2)](2026-11-28-laboratorio-padroes-wl.md) | Spec em [LABORATORIO_PADROES.md](../../doc_bear_bot_ultra_2/LABORATORIO_PADROES.md); decisões D1–D25 fechadas, 5 pendências com o cliente; execução não iniciada |
 
 ## Pendências avulsas
 
