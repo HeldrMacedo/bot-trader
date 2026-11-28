@@ -222,7 +222,7 @@ Item 19 da spec, fase 1: buffers, IndexedDB, fitas W/L, métricas, painel de sa�
 - `lag1Autocorr(xs: boolean[]): {r, p}`: r de Pearson entre (x_t, x_{t+1}); `p` bilateral a partir de `z = r·√n`.
 - `mulberry32(seed): () => number`.
 
-- [ ] **Passo 1: testes falhando (valores de referência)**
+- [x] **Passo 1: testes falhando (valores de referência)**
 
 ```ts
 expect(normalSf(1.96)).toBeCloseTo(0.024998, 5);
@@ -248,8 +248,8 @@ expect(benjaminiHochberg([], 0.05)).toEqual([]);
 const r = mulberry32(42); const s = mulberry32(42); expect(r()).toBe(s());
 ```
 
-- [ ] **Passo 2:** rodar → FAIL. **Passo 3:** implementar. **Passo 4:** rodar → PASS.
-- [ ] **Passo 5:** Commit `feat(pattern-lab): estatística pura (Wilson, normal, qui-quadrado, BH, SPRT)`.
+- [x] **Passo 2:** rodar → FAIL. **Passo 3:** implementar. **Passo 4:** rodar → PASS.
+- [x] **Passo 5:** Commit `feat(pattern-lab): estatística pura (Wilson, normal, qui-quadrado, BH, SPRT)`.
 
 ### Tarefa 1.2: Tipos e contratos
 
@@ -299,7 +299,7 @@ export const DEFAULT_LAB_CONFIG: LabConfig;
 - `toDerivContract(key)` → `{ ct: 'DIGITOVER'|'DIGITUNDER'|'DIGITDIFF'; barrier; kind }`
 - `clampLabConfig(partial): LabConfig`: aplica todas as faixas acima; `sprtMinEntries` nunca fica abaixo de 50.
 
-- [ ] **Passo 1: testes falhando**
+- [x] **Passo 1: testes falhando**
 
 ```ts
 expect(validateContract({ kind: 'over', digit: 9 })).toBe('Over 9 não existe na Deriv.');
@@ -316,7 +316,7 @@ expect(toDerivContract('under:7')).toEqual({ ct: 'DIGITUNDER', barrier: 7, kind:
 expect(clampLabConfig({ sprtMinEntries: 10 }).sprtMinEntries).toBe(50);
 expect(clampLabConfig({ windowSize: 9999 }).windowSize).toBe(500);
 ```
-- [ ] Passos 2–4: FAIL → implementar → PASS. **Passo 5:** commit `feat(pattern-lab): tipos, config e contratos`.
+- [x] Passos 2–4: FAIL → implementar → PASS. **Passo 5:** commit `feat(pattern-lab): tipos, config e contratos`.
 
 ### Tarefa 1.3: Matemática dos padrões
 
@@ -340,7 +340,7 @@ expect(clampLabConfig({ windowSize: 9999 }).windowSize).toBe(500);
 - O(n × (maxLen−minLen+1)). Só devolver códigos com ≥ 1 ocorrência.
 - Total de padrões de 4 a 8 = 16+32+64+128+256 = 496.
 
-- [ ] **Passo 1: testes falhando**
+- [x] **Passo 1: testes falhando**
 
 ```ts
 const T = (s: string) => [...s].map(c => c === 'W');
@@ -357,7 +357,7 @@ expect(s.advantagePts).toBeCloseTo(8);
 expect(s.expectationPer1).toBeCloseTo(s.wilson * 0.2 - (1 - s.wilson), 6);
 expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 ```
-- [ ] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): matemática de padrões (scan sem sobreposição, gale, empate)`.
+- [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): matemática de padrões (scan sem sobreposição, gale, empate)`.
 
 ### Tarefa 1.4: `tickStore` (IndexedDB)
 
@@ -375,14 +375,14 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - `getState<T>(key)`, `setState(key, value)`.
 - `memoryTickStore()`: mesma interface, em memória. `openTickStore` cai nele quando `indexedDB` não existe ou a abertura falha, e marca `fallback = true`.
 
-- [ ] **Passo 1: testes falhando:**
+- [x] **Passo 1: testes falhando:**
   - `append` + `last` em ordem crescente;
   - epoch duplicado é ignorado;
   - `trim` mantém os N mais novos;
   - `clear('R_10')` mantém os outros syms;
   - `getState` de chave inexistente → `undefined`;
   - sem `indexedDB` no globalThis → `fallback === true`, e continua funcionando.
-- [ ] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): armazenamento de ticks em IndexedDB com fallback`.
+- [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): armazenamento de ticks em IndexedDB com fallback`.
 
 ### Tarefa 1.5: `historyLoader`
 
@@ -399,12 +399,12 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - grava no store.
 - A ligação com a Deriv fica no hook (Tarefa 1.8): `fetch` usa o canal público do `DerivService`, `ticks_history` com `{ ticks_history: sym, end, count, style: 'ticks' }` (padrão de `useBearDiffer.ts:107-123`).
 
-- [ ] **Passo 1: testes falhando:**
+- [x] **Passo 1: testes falhando:**
   - lastEpoch null + 20000 → 4 páginas;
   - lacuna de 30 s → 1 requisição com count 35;
   - merge faz dedupe e mantém a ordem;
   - a paginação para quando uma página volta com menos itens do que o pedido.
-- [ ] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): carga paginada de ticks_history com preenchimento de lacuna`.
+- [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): carga paginada de ticks_history com preenchimento de lacuna`.
 
 ### Tarefa 1.6: `PatternLabEngine` — fase 1 (buffers, fitas, métricas da janela)
 
@@ -425,7 +425,7 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - `windowPatterns`: `Array<{ key, pattern, stats: ScoredStats, forming: boolean }>`, com `forming` = os últimos `len−1` resultados iguais ao prefixo do padrão.
 - `subscribe(cb): () => void`: o engine notifica uma vez por tick; o hook limita a um render por frame.
 
-- [ ] **Passo 1: testes falhando:**
+- [x] **Passo 1: testes falhando:**
   - `collecting` aparece até chegar a `windowSize + 1` dígitos;
   - epoch duplicado ou mais antigo é ignorado;
   - com janela 300, as estatísticas usam só os últimos 300 resultados da fita;
@@ -433,7 +433,7 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - payout null ⇒ margem null;
   - `forming` fica true quando a fita termina com o prefixo do padrão;
   - **benchmark:** 7 sym × 6 contratos, 1 000 chamadas de `onTick` com média < 2 ms (`performance.now()`; pula se `process.env.CI_SLOW`).
-- [ ] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): engine fase 1 (buffers, fitas, métricas da janela)`.
+- [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): engine fase 1 (buffers, fitas, métricas da janela)`.
 
 ### Tarefa 1.7: Saúde do RNG + coleta de payout
 
@@ -450,12 +450,12 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 - Erro ou timeout ⇒ `onPayout(..., null)`.
 - Usa o canal de trading, que exige conta (D3).
 
-- [ ] **Passo 1: testes falhando:**
+- [x] **Passo 1: testes falhando:**
   - 10 000 dígitos uniformes semeados ⇒ `deviation false`;
   - todos os dígitos = 3 ⇒ `deviation true`, com `chi2P < 1e-6`;
   - W/L alternado ⇒ autocorrelação r ≈ −1, com p < 0,01;
   - poller round-robin com fake timers (`vi.useFakeTimers`): 7×2 pares ⇒ 14 envios em 14×300 ms; erro ⇒ `null`; `stop()` para tudo.
-- [ ] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): saúde do RNG e coleta de payout`.
+- [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): saúde do RNG e coleta de payout`.
 
 ### Tarefa 1.8: Hook + chave mestra + UI da fase 1
 
@@ -484,19 +484,19 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - Aba Saúde do RNG.
   - HelpTip "?" em toda métrica, incluindo "dentro × fora da amostra".
   - Paleta: `#0d0a18`, `#131925`, `#0e131d`, bordas `#222c3f`, texto `#eef2f8`/`#8593aa`. Cores dos contratos: Over azul, Under laranja, Differ roxo.
-- [ ] **Passo 1: testes falhando:**
+- [x] **Passo 1: testes falhando:**
   - `labOn=false` ⇒ o hook não abre store e não envia nada (spy no `DerivService`);
   - `labOn=true` ⇒ 7 requisições `ticks_history`;
   - UI com `labOn=false` renderiza o clássico, sem conteúdo extra de aba;
   - UI mostra `Coletando 12/301` durante a coleta;
   - contrato inválido mostra a mensagem;
   - config corrompida ⇒ defaults.
-- [ ] Passos 2–4. **Passo 5:** `npm test` todo verde, depois `graphify update .`. Commit `feat(pattern-lab): fase 1 — coleta, fitas, métricas e saúde do RNG`.
+- [x] Passos 2–4. **Passo 5:** `npm test` todo verde, depois `graphify update .`. Commit `feat(pattern-lab): fase 1 — coleta, fitas, métricas e saúde do RNG`.
 
 **Gate da Fase 1:**
-- suíte verde;
-- `labOn=false` idêntico ao atual (conferência no dev + testes existentes);
-- laboratório ligado: as fitas andam a cada tick e o painel do RNG se preenche depois da carga do histórico.
+- suíte verde; ✅ (1 falha antiga: `bearDifferTradeResults`, tech-debt #12)
+- `labOn=false` idêntico ao atual (conferência no dev + testes existentes); ✅ testes (`bearBotUltra2LabTab`, `labHook`); ⏳ conferência visual no dev pendente
+- laboratório ligado: as fitas andam a cada tick e o painel do RNG se preenche depois da carga do histórico. ⏳ conferência com conta Deriv conectada pendente.
 
 **Antes de começar a Fase 2: refinar as tarefas dela neste arquivo, com interfaces e código de teste.**
 
@@ -714,3 +714,4 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 |------|----------|
 | 2026-11-28 | Spec recebida (`Laboratorio_Padroes_Bear_Bot.docx`) e copiada para `docs/doc_bear_bot_ultra_2/LABORATORIO_PADROES.md`. Decisões D1–D25 fechadas com o desenvolvedor. Plano anterior de 2026-11-14 substituído e movido para `completed/`. Execução não iniciada. |
 | 2026-11-28 | Fase 0 implementada (TDD, 13 testes em `bearBot2PaperNextTick.test.ts`): `startPaperTrade`, `setPayout`/`getPayout`, `onTradeFinished`, `simulateTrade(kind, exitDigit?)`; hook usa o novo fluxo e alimenta o payout pelas proposals. Combo em papel liquida as duas pernas no mesmo próximo tick, cada uma com seu payout. Pendência avulsa do papel: `abortOp`, `resetStats` e troca de modo também descartam a operação pendente. |
+| 2026-11-28 | Fase 1 implementada com TDD (tarefas 1.1–1.8). Desvios do plano, todos para melhor testabilidade: (1) `planHistoryRequests` devolve `{ requests, replace }` e usa `end: 'latest' \| 'before-oldest'`; lacuna maior que uma página recarrega o sym inteiro para não deixar buraco no histórico; (2) `loadHistory` recebe `toDigit` injetado (a regra do dígito vive em `useBearBot2.extractLastDigit`) e `nowEpoch`; (3) novo `labRuntime.ts` (Deriv ↔ engine sem React, com fila de ticks durante a carga) e o hook ficou fino; (4) config ganhou `rankMinOcc` (padrão 5) e `clampLabConfig` descarta contratos/padrões manuais malformados vindos de storage corrompido; (5) o engine expõe `getDigits` e `getRngHealth` (cache de 50 ticks); (6) a página ganhou a tira de abas Clássico \| Laboratório W/L sempre visível, o clássico segue montado (só escondido). Pendente: conferência visual e com conta conectada. |

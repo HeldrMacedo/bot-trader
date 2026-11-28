@@ -3,7 +3,7 @@ import { createPayoutPoller } from '../app/services/patternLab/payoutPoller';
 
 const SYMS = ['R_100', 'R_75', 'R_50', 'R_25', 'R_10', 'RDBEAR', 'RDBULL'];
 const KEYS = ['over:1', 'under:7'];
-const ok = async () => ({ proposal: { ask_price: 1, payout: 1.2 } });
+const ok = async (_req?: unknown) => ({ proposal: { ask_price: 1, payout: 1.2 } });
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -43,7 +43,7 @@ describe('payoutPoller', () => {
 
   it('erro da API, rejeição e timeout viram payout null', async () => {
     const onPayout = vi.fn();
-    const answers = [
+    const answers: Array<(r?: unknown) => Promise<any>> = [
       async () => ({ error: { code: 'X', message: 'ruim' } }),
       async () => { throw new Error('offline'); },
       () => new Promise(() => { /* nunca responde */ }),
@@ -60,7 +60,7 @@ describe('payoutPoller', () => {
 
   it('proposta sem payout maior que o preço vira null', async () => {
     const onPayout = vi.fn();
-    const p = createPayoutPoller({ send: async () => ({ proposal: { ask_price: 1, payout: 1 } }), onPayout });
+    const p = createPayoutPoller({ send: async (_req?: unknown) => ({ proposal: { ask_price: 1, payout: 1 } }), onPayout });
     p.setTargets(['R_10'], ['over:1']);
     p.start();
     await vi.advanceTimersByTimeAsync(400);

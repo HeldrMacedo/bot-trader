@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { useBearBot } from '../../hooks/useBearBot2';
+import { useBearPatternLab } from '../../hooks/useBearPatternLab';
 import { buildLoserSet } from '../../services/bearbot2.types';
 import { toast } from 'react-toastify';
 import MarketGrid from './components/MarketGrid';
 import IntelPanel from './components/IntelPanel';
 import TradeLogComponent from './components/TradeLog';
 import DynamicDigitPanel from './components/DynamicDigitPanel';
+import PatternLabPanel from './components/patternLab/PatternLabPanel';
 import {
   PlayIcon, StopIcon, SpeakerWaveIcon, SpeakerXMarkIcon,
   BeakerIcon, CpuChipIcon, ChartBarIcon, ShieldCheckIcon,
@@ -41,6 +43,9 @@ export default function BearBotUltra() {
   } = useBearBot();
   const activeAccount = accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
   const isAuthenticated = !!activeAccount;
+  // Laboratório de Padrões W/L: desligado por padrão, e desligado não faz nada.
+  const lab = useBearPatternLab({ hasAccount: isAuthenticated });
+  const [tab, setTab] = useState<'classic' | 'lab'>('classic');
   const tradesThisHourCount = state.tradesThisHour.filter((t) => t > Date.now() - 3_600_000).length;
   const cooldownLeftMs = state.lastTradeTime > 0
     ? Math.max(0, config.tradeCooldownMs - (Date.now() - state.lastTradeTime))
@@ -283,8 +288,38 @@ export default function BearBotUltra() {
         </div>
       </div>
 
+      {/* Abas: Clássico | Laboratório W/L */}
+      <div role="tablist" aria-label="Módulos do Bear Bot" className="flex gap-1 px-6 pt-3 border-b border-[#222c3f] bg-[#0d0a18]">
+        {([['classic', 'Clássico'], ['lab', 'Laboratório W/L']] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`px-4 py-2 text-xs font-bold -mb-px border-b-2 transition-colors ${tab === id
+              ? 'border-indigo-500 text-[#eef2f8]'
+              : 'border-transparent text-[#8593aa] hover:text-[#eef2f8]'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'lab' && (
+        <PatternLabPanel
+          config={lab.config}
+          updateConfig={lab.updateConfig}
+          view={lab.view}
+          status={lab.status}
+          getRngHealth={lab.getRngHealth}
+          paperMode={config.paperMode}
+          hasAccount={isAuthenticated}
+        />
+      )}
+
       {/* Grid Principal */}
-      <div className="w-full p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className={`w-full p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 ${tab === 'lab' ? 'hidden' : ''}`}>
 
         {/* Coluna Esquerda (3/12) */}
         <div className="lg:col-span-3 flex flex-col gap-4">

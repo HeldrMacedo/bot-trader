@@ -618,3 +618,16 @@ Todo contrato **real** comprado por este robô é gravado na tabela `Operation` 
 - **Só contratos do próprio robô:** POCs de outros módulos ou reenviados na reconexão do WebSocket são ignorados. Cada perna do Combo é gravada como uma operação.
 - **Sem duplicidade:** o robô grava cada `contract_id` uma vez, e a rota rejeita `operationId` repetido.
 - **Falha não trava o robô:** erro de rede ou POC incompleto vai para o console. PnL, martingale e trava de trade seguem normalmente.
+
+## Laboratório de Padrões W/L (em desenvolvimento)
+
+Aba **Laboratório W/L** da tela do Ultra 2, módulo isolado em `src/app/services/patternLab/` (sem React, sem `window`) com ponte em `hooks/useBearPatternLab.ts`. Fica atrás da chave `labOn` (padrão **desligado**): desligado, não abre IndexedDB, não pede histórico, não escuta ticks e não coleta payout; o bot clássico não muda.
+
+- **Spec do cliente:** [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md). **Plano e decisões:** [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md).
+- **Fase 1 (entregue): coleta e leitura, sem operar.**
+  - Buffer da janela próprio de 508 dígitos por volatilidade (o buffer de 120 do `BearBot2Engine` não muda) e histórico longo de 5.000 (até 20.000) em IndexedDB com epoch, com fallback em memória.
+  - Histórico via `ticks_history` paginado (5.000 por página) e preenchimento só da lacuna na reconexão.
+  - Fita W/L por contrato (Over/Under/Differ, até 6 ativos; Differ todos não conta no limite), métricas da janela rotuladas "margem estimada (não validada)", payout real por proposals sem subscribe (exige conta), painel Saúde do RNG (qui-quadrado + autocorrelação lag 1).
+- **Próximas fases:** ranking + papel com saldo próprio, grupo de controle e menor custo (2); descoberta com Benjamini-Hochberg e validação fora da amostra com SPRT (3); automático real só para APROVADOS (4).
+- **Estatística pura** em `patternLab/stats.ts` (Wilson, normal, qui-quadrado, BH, SPRT), testada contra valores de referência. Testes `src/__tests__/lab*.test.ts`.
+

@@ -1,0 +1,46 @@
+/** Textos dos botões "?" do laboratório. Evite repetir aqui os rótulos de seção (aparecem como texto na tela). */
+export const LAB_HINTS = {
+  amostra:
+    'Dentro da amostra: o padrão foi achado olhando um trecho que já aconteceu, então pode ser sorte. '
+    + 'Fora da amostra: o padrão é testado só em ticks que chegaram DEPOIS de ele ser descoberto. Só isso prova vantagem.',
+  janela:
+    'Quantidade de dígitos recentes usada para calcular fita e métricas. Mudar recalcula na hora.',
+  taxaNatural:
+    'Quanto o contrato ganhou na janela (W ÷ total). Com gerador justo, tende à probabilidade teórica.',
+  payout:
+    'Lucro por $1 apostado, lido da proposta da Deriv agora. Sem conta conectada não há payout.',
+  empate:
+    'Ponto de empate = 1 ÷ (1 + payout). Abaixo dessa assertividade, a longo prazo, o contrato dá prejuízo.',
+  fita:
+    'Últimos 60 resultados do contrato: W = ganhou, L = perdeu. Mais recente à direita.',
+  formando:
+    'O fim da fita já tem o começo do padrão: falta 1 resultado para ele se completar.',
+  ocorrencias:
+    'Vezes que o padrão apareceu e foi seguido de uma entrada. Ocorrências que se sobrepõem contam 1.',
+  bruta:
+    'Acertos ÷ ocorrências, sem desconto de incerteza. Com poucas ocorrências engana.',
+  segura:
+    'Limite inferior de Wilson (95%): a assertividade que o padrão provavelmente supera. É a base da margem.',
+  vantagem:
+    'Assertividade bruta menos a taxa natural do contrato, em pontos percentuais.',
+  margem:
+    'Segura menos o ponto de empate. Aqui é uma estimativa feita no passado e não prova nada.',
+  expectativa:
+    'Ganho esperado por $1 apostado usando a assertividade segura: segura × payout − (1 − segura).',
+  lossMax:
+    'Maior sequência de losses seguidos que o padrão teve nas suas entradas.',
+  estouros:
+    'Vezes que a sequência de losses passou do ciclo de gale configurado (gales + entrada inicial).',
+  entradas:
+    'Estimativa de quantas entradas seriam precisas para provar a vantagem atual. "Não comprovável" = a assertividade não passa do empate.',
+  frequencia:
+    'Participação de cada dígito no histórico longo. Com RNG justo cada um fica perto de 10%.',
+  quiquadrado:
+    'Compara as frequências observadas dos dígitos com as esperadas. p muito pequeno indica distribuição fora do normal.',
+  autocorrelacao:
+    'Mede se o resultado de um tick influencia o seguinte (lag 1). Perto de zero = tick independente do anterior.',
+  selo:
+    'Desvio detectado = p < 0,01 em algum teste. Com 7 volatilidades, ~1 falso alarme a cada 100 cards é esperado.',
+} as const;
+
+export type LabHintKey = keyof typeof LAB_HINTS;

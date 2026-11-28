@@ -239,7 +239,7 @@ export class PatternLabEngine {
 }
 
 /** Margem estimada (nulls por último), depois vantagem, depois ocorrências. */
-function compareWindowRows(a: WindowPatternView, b: WindowPatternView): number {
+export function compareWindowRows(a: WindowPatternView, b: WindowPatternView): number {
   const ma = a.stats.margin, mb = b.stats.margin;
   if (ma !== mb) {
     if (ma === null) return 1;

@@ -1,0 +1,35 @@
+const MINUS = '−';
+const comma = (n: number, d: number) => n.toFixed(d).replace('.', ',');
+/** Arredonda 1 casa afastando do zero na metade, simétrico para positivos e negativos. */
+const round1 = (x: number) => Math.sign(x) * Math.round(Math.abs(x) * 10) / 10;
+
+export function fmtPct(x: number | null, digits = 1): string {
+  if (x === null || !Number.isFinite(x)) return '—';
+  return `${comma(x * 100, digits)}%`;
+}
+
+export function fmtPts(x: number | null): string {
+  if (x === null || !Number.isFinite(x)) return '—';
+  const v = round1(x);
+  if (v === 0) return '0,0 pts';
+  return `${v > 0 ? '+' : MINUS}${comma(Math.abs(v), 1)} pts`;
+}
+
+/** Expectativa por $1 em centavos, ex.: "−3,1¢ por $1". */
+export function fmtCents(per1: number | null): string {
+  if (per1 === null || !Number.isFinite(per1)) return '—';
+  const c = round1(per1 * 100);
+  return `${c >= 0 ? '+' : MINUS}${comma(Math.abs(c), 1)}¢ por $1`;
+}
+
+export function fmtEntries(n: number | null): string {
+  if (n === null || !Number.isFinite(n)) return 'não comprovável';
+  return `~${Math.ceil(n)}`;
+}
+
+/** Classes Tailwind do selo do contrato: Over azul, Under laranja, Differ roxo. */
+export function contractTone(key: string): string {
+  if (key.startsWith('over')) return 'bg-blue-500/15 text-blue-300 border-blue-500/40';
+  if (key.startsWith('under')) return 'bg-orange-500/15 text-orange-300 border-orange-500/40';
+  return 'bg-purple-500/15 text-purple-300 border-purple-500/40';
+}
