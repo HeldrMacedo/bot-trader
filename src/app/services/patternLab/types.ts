@@ -1,0 +1,117 @@
+/** Tipos do Laboratório de Padrões W/L. Módulo isolado: não toca PatternState/patReps/Combo. */
+
+export type LabKind = 'over' | 'under' | 'differ';
+export type PatternOrigin = 'janela' | 'gerado' | 'manual';
+export type LabStatus = 'candidato' | 'em_prova' | 'aprovado' | 'em_queda' | 'suspenso' | 'reprovado';
+
+export interface ContractSpec { id: string; kind: LabKind; digit: number; enabled: boolean }
+
+export interface PatternStats {
+  occurrences: number; wins: number; losses: number; rawAccuracy: number;
+  maxLossStreak: number; minLossStreak: number; avgLossStreak: number; galeBusts: number;
+}
+
+export interface ScoredStats extends PatternStats {
+  wilson: number; naturalRate: number; advantagePts: number;
+  breakEven: number | null; margin: number | null;
+  expectationPer1: number | null; requiredEntries: number | null;
+}
+
+/** Tick cru com epoch (segundos). `digit` é sempre o dígito cru; W/L é derivado por contrato. */
+export interface LabTick { sym: string; epoch: number; digit: number }
+
+export interface ManualPattern { id: string; pattern: string; contractKey: string | 'all'; validate: boolean }
+
+export interface LabConfig {
+  labOn: boolean;
+  contracts: ContractSpec[];
+  differAll: boolean;
+  minLen: 4 | 5;
+  maxLen: number;
+  windowSize: number;
+  z: number;
+  maxGales: number;
+  historyMax: number;
+  discoveryOn: boolean;
+  discoverEvery: number;
+  bhQ: number;
+  bhMinOcc: number;
+  maxActivePatterns: number;
+  sprtDelta: number;
+  sprtAlpha: number;
+  sprtBeta: number;
+  sprtMinEntries: number;
+  sprtMaxEntries: number;
+  approveMaxBusts: number;
+  rollingWindow: number;
+  fallingToSuspend: number;
+  suspendMinEntries: number;
+  suspendDropPts: number;
+  paperBalanceStart: number;
+  pauseOn: boolean;
+  pauseTrigger: 'bust' | 'losses';
+  pauseLosses: number;
+  pauseMinutes: number;
+  exec: 'auto' | 'manual';
+  autoTop: 1 | 3;
+  autoMinAdvantagePts: number;
+  autoMaxBusts: number;
+  autoMaxLossStreak: number;
+  autoOnlyContract: string | null;
+  preferLowestCost: boolean;
+  onlyLowestCostN: number | null;
+  manualSelection: { sym: string; contractKey: string; pattern: string } | null;
+  manualSym: string;
+  manualSymLocked: boolean;
+  manualPatterns: ManualPattern[];
+  topN: 5 | 10;
+}
+
+export const DEFAULT_LAB_CONFIG: LabConfig = {
+  labOn: false,
+  contracts: [
+    { id: 'c1', kind: 'over', digit: 1, enabled: true },
+    { id: 'c2', kind: 'under', digit: 7, enabled: true },
+    { id: 'c3', kind: 'differ', digit: 5, enabled: false },
+  ],
+  differAll: false,
+  minLen: 4,
+  maxLen: 8,
+  windowSize: 300,
+  z: 1.96,
+  maxGales: 2,
+  historyMax: 5000,
+  discoveryOn: false,
+  discoverEvery: 50,
+  bhQ: 0.05,
+  bhMinOcc: 30,
+  maxActivePatterns: 200,
+  sprtDelta: 0.03,
+  sprtAlpha: 0.05,
+  sprtBeta: 0.2,
+  sprtMinEntries: 100,
+  sprtMaxEntries: 1000,
+  approveMaxBusts: 0,
+  rollingWindow: 300,
+  fallingToSuspend: 3,
+  suspendMinEntries: 30,
+  suspendDropPts: 15,
+  paperBalanceStart: 100,
+  pauseOn: false,
+  pauseTrigger: 'bust',
+  pauseLosses: 3,
+  pauseMinutes: 10,
+  exec: 'manual',
+  autoTop: 1,
+  autoMinAdvantagePts: 0,
+  autoMaxBusts: 0,
+  autoMaxLossStreak: 8,
+  autoOnlyContract: null,
+  preferLowestCost: false,
+  onlyLowestCostN: null,
+  manualSelection: null,
+  manualSym: 'all',
+  manualSymLocked: false,
+  manualPatterns: [],
+  topN: 5,
+};
