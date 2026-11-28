@@ -1,0 +1,128 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DerivService } from '../services/DerivService';
+import { clampLabConfig } from '../services/patternLab/contracts';
+import { LabRuntime, type LabRuntimeDeps, type LabRuntimeStatus } from '../services/patternLab/labRuntime';
+import { loadLabConfig, saveLabConfig } from '../services/patternLab/persistence';
+import type { LabView } from '../services/patternLab/PatternLabEngine';
+import type { RngHealth } from '../services/patternLab/rngHealth';
+import { openTickStore } from '../services/patternLab/tickStore';
+import { DEFAULT_LAB_CONFIG, type LabConfig } from '../services/patternLab/types';
+import { extractLastDigit } from './useBearBot2';
+
+/** Intervalo mínimo entre atualizações da tela (os ticks chegam bem mais rápido que isso). */
+const VIEW_THROTTLE_MS = 250;
+
+const IDLE: LabRuntimeStatus = { phase: 'idle', storeFallback: false, pollerOn: false };
+
+function createDeps(): LabRuntimeDeps {
+  const deriv = DerivService.getInstance();
+  return {
+    openStore: () => openTickStore(),
+    fetchHistory: async (req) => {
+      const res = await deriv.send({ ticks_history: req.sym, end: req.end, count: req.count, style: 'ticks' });
+      return { prices: res?.history?.prices ?? [], times: res?.history?.times ?? [] };
+    },
+    subscribeTicks: (cb) => {
+      const id = deriv.observerInstance.on('deriv.tick', (data: any) => {
+        const t = data?.tick;
+        if (t && typeof t.symbol === 'string' && typeof t.quote === 'number' && typeof t.epoch === 'number') {
+          cb({ sym: t.symbol, epoch: t.epoch, quote: t.quote });
+        }
+      });
+      return () => deriv.observerInstance.removeById(id);
+    },
+    toDigit: (price, sym) => extractLastDigit(price, sym),
+    sendProposal: (req) => deriv.send(req),
+    now: () => Date.now(),
+    nowEpoch: () => Math.floor(Date.now() / 1000),
+  };
+}
+
+/**
+ * Ponte React do Laboratório de Padrões W/L. Com `labOn` desligado não faz NADA:
+ * não abre IndexedDB, não pede histórico, não escuta ticks, não coleta payout.
+ */
+export function useBearPatternLab(opts: { hasAccount: boolean }) {
+  const [config, setConfigState] = useState<LabConfig>(DEFAULT_LAB_CONFIG);
+  const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<LabView | null>(null);
+  const [status, setStatus] = useState<LabRuntimeStatus>(IDLE);
+  const configRef = useRef(config);
+  const runtimeRef = useRef<LabRuntime | null>(null);
+  const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // A config só é lida no cliente, depois da hidratação (evita divergência servidor × cliente).
+  useEffect(() => {
+    const c = loadLabConfig();
+    configRef.current = c;
+    setConfigState(c);
+    setLoaded(true);
+  }, []);
+
+  const updateConfig = useCallback((partial: Partial<LabConfig>) => {
+    const next = clampLabConfig({ ...configRef.current, ...partial });
+    configRef.current = next;
+    setConfigState(next);
+    saveLabConfig(next);
+    runtimeRef.current?.updateConfig(partial);
+  }, []);
+
+  // Liga/desliga o runtime conforme `labOn`.
+  useEffect(() => {
+    if (!loaded) return;
+    if (!config.labOn) {
+      if (runtimeRef.current) {
+        runtimeRef.current.stop();
+        runtimeRef.current = null;
+      }
+      setView(null);
+      setStatus(IDLE);
+      return;
+    }
+    if (runtimeRef.current) return;
+
+    const rt = new LabRuntime(createDeps());
+    runtimeRef.current = rt;
+    rt.setAccount(opts.hasAccount);
+    const offStatus = rt.onChange(() => setStatus({ ...rt.status }));
+    let offEngine: (() => void) | null = null;
+    let dead = false;
+
+    const refresh = () => {
+      if (throttleRef.current) return;
+      throttleRef.current = setTimeout(() => {
+        throttleRef.current = null;
+        if (!dead && rt.engine) setView(rt.engine.getView());
+      }, VIEW_THROTTLE_MS);
+    };
+
+    rt.start(configRef.current).then((engine) => {
+      if (dead) return;
+      offEngine = engine.subscribe(refresh);
+      setView(engine.getView());
+    }).catch(() => { /* parado durante a carga */ });
+
+    return () => {
+      dead = true;
+      offStatus();
+      offEngine?.();
+      if (throttleRef.current) { clearTimeout(throttleRef.current); throttleRef.current = null; }
+      rt.stop();
+      if (runtimeRef.current === rt) runtimeRef.current = null;
+    };
+    // `opts.hasAccount` é tratado no efeito abaixo, sem religar o runtime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, config.labOn]);
+
+  useEffect(() => {
+    runtimeRef.current?.setAccount(opts.hasAccount);
+  }, [opts.hasAccount, status.phase]);
+
+  const getRngHealth = useCallback((sym: string): RngHealth | null => {
+    return runtimeRef.current?.engine?.getRngHealth(sym) ?? null;
+  }, []);
+
+  return { config, updateConfig, view, status, getRngHealth };
+}
