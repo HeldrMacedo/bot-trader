@@ -12,6 +12,7 @@ import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
 import ControlTab from './ControlTab';
 import CostTab from './CostTab';
+import GeneratedTab from './GeneratedTab';
 import LogTab from './LogTab';
 import ManualPatternsPanel from './ManualPatternsPanel';
 import PaperPanel from './PaperPanel';
@@ -30,13 +31,20 @@ interface Props {
   actions?: LabActions;
 }
 
-type Tab = 'ranking' | 'cost' | 'control' | 'log' | 'rng';
+type Tab = 'ranking' | 'generated' | 'cost' | 'control' | 'log' | 'rng';
 
 const NO_ACTIONS: LabActions = {
   selectManual: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   clearManual: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   resetPaper: () => {},
   exportCsv: () => '',
+  generateNow: async () => {},
+  pinPattern: () => {},
+  removePattern: () => false,
+  reactivatePattern: () => false,
+  exportPatterns: () => '',
+  importPatterns: () => ({ imported: 0, skipped: 0 }),
+  clearData: async () => {},
 };
 
 export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS }: Props) {
@@ -74,6 +82,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'ranking', label: 'Ranking' },
+    { id: 'generated', label: 'Gerados' },
     { id: 'cost', label: 'Menor custo' },
     { id: 'control', label: 'Controle' },
     { id: 'log', label: 'Log' },
@@ -146,6 +155,8 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
                 <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} />
               ))}
             </div>
+          ) : tab === 'generated' ? (
+            <GeneratedTab view={view} config={config} updateConfig={updateConfig} actions={actions} />
           ) : tab === 'cost' ? (
             <CostTab view={view} maxGales={config.maxGales} />
           ) : tab === 'control' ? (

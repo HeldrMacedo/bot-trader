@@ -55,6 +55,8 @@ export interface LabPattern {
   createdSeq: number;
   /** Estatísticas de descoberta, congeladas. Nunca se misturam com `validation`. */
   discovery: { pValue: number; N: number; stats: PatternStats } | null;
+  /** Padrão manual criado pela caixa "validar": id do `ManualPattern` de origem. */
+  manualId?: string;
   validation: ValidationStats;
   /** Últimos `rollingWindow` resultados fora da amostra. */
   rolling: boolean[];
@@ -62,7 +64,8 @@ export interface LabPattern {
   postApproval: { entries: number; wins: number };
   fallingStreak: number;
   sinceReeval: number;
-  rejectedAtSeq: number | null;
+  /** Epoch do tick da reprovação: a quarentena acaba quando o histórico inteiro é mais novo (D8). */
+  rejectedAtEpoch: number | null;
   /** Último p0 (empate) e margem validada vistos, para o painel. */
   lastP0: number | null;
   log: { t: number; text: string }[];
@@ -71,6 +74,13 @@ export interface LabPattern {
 export interface EntryInput { win: boolean; p0: number; profit: number; bust: boolean }
 export interface EntryCtx { seq: number; now: number; epoch: number }
 export interface IngestCtx { epochOf(sym: string): number; seqOf(sym: string): number; now: number }
+export interface ReleaseCtx {
+  /** Epoch do tick mais antigo guardado do sym; null = sem histórico. */
+  oldestEpochOf(sym: string): number | null;
+  newestEpochOf(sym: string): number;
+  seqOf(sym: string): number;
+  now: number;
+}
 
 const LOG_MAX = 20;
 const activeStatus = (s: LabStatus) => s === 'candidato' || s === 'em_prova';
@@ -87,14 +97,30 @@ export class PatternBook {
     return [...this.map.values()].sort((a, b) => a.sym.localeCompare(b.sym) || a.key.localeCompare(b.key) || a.pattern.localeCompare(b.pattern));
   }
 
-  /** Padrões que a validação sombra deve acompanhar neste sym (SUSPENSO e REPROVADO ficam de fora). */
+  /**
+   * Padrões que a validação sombra deve acompanhar neste sym (SUSPENSO e REPROVADO ficam de fora).
+   * Cacheado por versão estrutural: é chamado a cada tick.
+   */
   validating(sym: string): LabPattern[] {
-    const out: LabPattern[] = [];
-    for (const p of this.map.values()) {
-      if (p.sym === sym && p.status !== 'suspenso' && p.status !== 'reprovado') out.push(p);
+    if (this.validatingVersion !== this.structVersion) {
+      this.validatingCache.clear();
+      this.validatingVersion = this.structVersion;
     }
-    return out;
+    let list = this.validatingCache.get(sym);
+    if (!list) {
+      list = [];
+      for (const p of this.map.values()) {
+        if (p.sym === sym && p.status !== 'suspenso' && p.status !== 'reprovado') list.push(p);
+      }
+      this.validatingCache.set(sym, list);
+    }
+    return list;
   }
+  /** Muda a cada entrada/saída de padrão ou mudança de status (não a cada entrada de validação). */
+  structure(): number { return this.structVersion; }
+  private structVersion = 0;
+  private validatingVersion = -1;
+  private validatingCache = new Map<string, LabPattern[]>();
 
   rejectionCount(id: string): number { return this.rejected.get(id) ?? 0; }
 
@@ -117,16 +143,24 @@ export class PatternBook {
         dropped++;
       }
       this.map.set(id, this.fresh(id, c.sym, c.key, c.pattern, 'gerado', ctx, { pValue: c.pValue, N: result.N, stats: c.stats }));
+      this.structVersion++;
       added++;
     }
     return { added, dropped };
   }
 
-  /** Padrão manual com "validar" marcado: candidato sem estatística de descoberta, nunca descartado pelo limite. */
-  addManual(sym: string, key: string, pattern: string, ctx: IngestCtx, _cfg: BookCfg): boolean {
+  /**
+   * Padrão manual (caixa "validar") ou importado: candidato sem estatística de descoberta,
+   * nunca descartado pelo limite. `opts.manualId` liga ao `ManualPattern` de origem.
+   */
+  addManual(sym: string, key: string, pattern: string, ctx: IngestCtx, _cfg: BookCfg, opts: { manualId?: string; origin?: LabPattern['origin']; pinned?: boolean } = {}): boolean {
     const id = patternId(sym, key, pattern);
     if (this.map.has(id)) return false;
-    this.map.set(id, this.fresh(id, sym, key, pattern, 'manual', ctx, null));
+    const p = this.fresh(id, sym, key, pattern, opts.origin ?? 'manual', ctx, null);
+    if (opts.manualId) p.manualId = opts.manualId;
+    if (opts.pinned) p.pinned = true;
+    this.map.set(id, p);
+    this.structVersion++;
     return true;
   }
 
@@ -140,6 +174,7 @@ export class PatternBook {
     const p = this.map.get(id);
     if (!p || p.pinned) return false;
     this.map.delete(id);
+    this.structVersion++;
     return true;
   }
 
@@ -151,6 +186,7 @@ export class PatternBook {
       this.map.delete(id);
       n++;
     }
+    this.structVersion++;
     for (const id of [...this.rejected.keys()]) {
       const [sym, key] = id.split('|');
       if ((filter.sym && sym !== filter.sym) || (filter.key && key !== filter.key)) continue;
@@ -159,11 +195,23 @@ export class PatternBook {
     return n;
   }
 
-  /** Solta REPROVADOS cuja quarentena acabou (`historyMax` ticks novos desde a reprovação). */
-  release(seqOf: (sym: string) => number, historyMax: number): void {
+  /**
+   * Solta REPROVADOS cuja quarentena acabou: o tick mais antigo do histórico é posterior à
+   * reprovação, ou seja, a descoberta não vê mais nenhum dado de antes dela (D8). Conta por epoch,
+   * então sobrevive a recarregar a página. Fixado não some: volta a CANDIDATO com novo corte.
+   */
+  release(ctx: ReleaseCtx): void {
     for (const [id, p] of [...this.map]) {
-      if (p.status !== 'reprovado' || p.rejectedAtSeq === null) continue;
-      if (seqOf(p.sym) - p.rejectedAtSeq >= historyMax) this.map.delete(id);
+      if (p.status !== 'reprovado') continue;
+      if (p.pinned) {
+        this.resetValidation(p, { seq: ctx.seqOf(p.sym), now: ctx.now, epoch: ctx.newestEpochOf(p.sym) });
+        this.move(p, 'candidato', ctx, 'fixado: nova prova com novo ponto de corte');
+        continue;
+      }
+      // gravado por versão antiga (sem epoch): recomeça a quarentena a partir do último tick
+      if (p.rejectedAtEpoch === null) { p.rejectedAtEpoch = ctx.newestEpochOf(p.sym); continue; }
+      const oldest = ctx.oldestEpochOf(p.sym);
+      if (oldest !== null && oldest > p.rejectedAtEpoch) { this.map.delete(id); this.structVersion++; }
     }
   }
 
@@ -205,8 +253,12 @@ export class PatternBook {
 
   // ── persistência ──
 
-  snapshot(): { patterns: LabPattern[]; rejected: [string, number][] } {
-    return { patterns: this.list(), rejected: [...this.rejected] };
+  /** `rolling` vai como texto de 1/0: serializar 300 booleanos por padrão pesava a cada gravação. */
+  snapshot(): { patterns: unknown[]; rejected: [string, number][] } {
+    return {
+      patterns: [...this.map.values()].map(p => ({ ...p, rolling: p.rolling.map(w => (w ? '1' : '0')).join('') })),
+      rejected: [...this.rejected],
+    };
   }
 
   /** Nunca lança: entradas inválidas são ignoradas. */
@@ -214,10 +266,13 @@ export class PatternBook {
     const s = snap as { patterns?: unknown; rejected?: unknown } | null | undefined;
     if (!s || typeof s !== 'object') return;
     if (Array.isArray(s.patterns)) {
+      this.structVersion++;
       this.map.clear();
       for (const raw of s.patterns) {
-        if (!isPattern(raw)) continue;
-        this.map.set(raw.id, raw);
+        const r = raw as { rolling?: unknown } | null;
+        if (r && typeof r.rolling === 'string') r.rolling = [...r.rolling].map(c => c === '1');
+        const p = normalizePattern(raw);
+        if (p) this.map.set(p.id, p);
       }
     }
     if (Array.isArray(s.rejected)) {
@@ -245,6 +300,7 @@ export class PatternBook {
     }
     if (!worst || worst.discovery!.pValue <= incomingP) return false;
     this.map.delete(worst.id);
+    this.structVersion++;
     return true;
   }
 
@@ -254,7 +310,7 @@ export class PatternBook {
       cutEpoch: ctx.epochOf(sym), createdAt: ctx.now, createdSeq: ctx.seqOf(sym),
       discovery, validation: emptyValidation(), rolling: [], approval: null,
       postApproval: { entries: 0, wins: 0 }, fallingStreak: 0, sinceReeval: 0,
-      rejectedAtSeq: null, lastP0: null,
+      rejectedAtEpoch: null, lastP0: null,
       log: [{ t: ctx.now, text: origin === 'gerado' ? 'descoberto: candidato' : 'adicionado à validação (manual)' }],
     };
   }
@@ -262,6 +318,7 @@ export class PatternBook {
   private move(p: LabPattern, to: LabStatus, ctx: { now: number }, text: string): void {
     if (!canTransition(p.status, to)) return;
     p.status = to;
+    this.structVersion++;
     p.log.push({ t: ctx.now, text: `${to.replace('_', ' ')}: ${text}` });
     if (p.log.length > LOG_MAX) p.log.splice(0, p.log.length - LOG_MAX);
   }
@@ -275,7 +332,7 @@ export class PatternBook {
     p.sinceReeval = 0;
     p.cutEpoch = ctx.epoch;
     p.createdSeq = ctx.seq;
-    p.rejectedAtSeq = null;
+    p.rejectedAtEpoch = null;
   }
 
   /** Decisão do SPRT para EM PROVA (spec 5.3). */
@@ -288,6 +345,9 @@ export class PatternBook {
       p.fallingStreak = 0;
       p.sinceReeval = 0;
       this.move(p, 'aprovado', ctx, `LLR ${v.llr.toFixed(2)} ≥ ${A.toFixed(2)} em ${v.entries} entradas`);
+    } else if (v.busts > cfg.approveMaxBusts) {
+      // a aprovação exige estouros ≤ limite e estouros só crescem: seguir a prova só ocupa vaga
+      this.reject(p, ctx, `estouros acima do limite (${v.busts} > ${cfg.approveMaxBusts})`);
     } else if (v.llr <= B) {
       this.reject(p, ctx, `LLR ${v.llr.toFixed(2)} ≤ ${B.toFixed(2)}`);
     } else if (v.entries >= cfg.sprtMaxEntries) {
@@ -297,7 +357,7 @@ export class PatternBook {
 
   private reject(p: LabPattern, ctx: EntryCtx, why: string): void {
     this.move(p, 'reprovado', ctx, why);
-    p.rejectedAtSeq = ctx.seq;
+    p.rejectedAtEpoch = ctx.epoch;
     this.rejected.set(p.id, (this.rejected.get(p.id) ?? 0) + 1);
     if (p.pinned) {
       // fixado nunca some: novo ponto de corte e LLR 0 (pendência 4 com o cliente)
@@ -337,11 +397,48 @@ export class PatternBook {
   }
 }
 
-function isPattern(r: unknown): r is LabPattern {
-  const x = r as Partial<LabPattern> | null;
-  return !!x && typeof x === 'object' && typeof x.id === 'string' && typeof x.sym === 'string'
-    && typeof x.key === 'string' && typeof x.pattern === 'string'
-    && typeof x.status === 'string' && x.status in TRANSITIONS
-    && typeof x.cutEpoch === 'number' && !!x.validation && typeof x.validation === 'object'
-    && Array.isArray(x.rolling) && Array.isArray(x.log);
+const finite = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/**
+ * Valida a identidade e completa o resto com padrões seguros: um `lab_state_v1` parcial ou
+ * corrompido nunca pode lançar no `onTick` nem deixar o LLR em NaN.
+ */
+function normalizePattern(raw: unknown): LabPattern | null {
+  const x = raw as Partial<LabPattern> | null;
+  if (!x || typeof x !== 'object') return null;
+  if (typeof x.sym !== 'string' || typeof x.key !== 'string' || typeof x.pattern !== 'string') return null;
+  if (!/^[WL]+$/.test(x.pattern) || x.id !== patternId(x.sym, x.key, x.pattern)) return null;
+  if (typeof x.status !== 'string' || !(x.status in TRANSITIONS)) return null;
+  const v = (x.validation && typeof x.validation === 'object' ? x.validation : {}) as Partial<ValidationStats>;
+  const pa = (x.postApproval && typeof x.postApproval === 'object' ? x.postApproval : {}) as Partial<LabPattern['postApproval']>;
+  const ap = x.approval as Partial<NonNullable<LabPattern['approval']>> | null | undefined;
+  const d = x.discovery as Partial<NonNullable<LabPattern['discovery']>> | null | undefined;
+  return {
+    id: x.id, sym: x.sym, key: x.key, pattern: x.pattern,
+    origin: x.origin === 'manual' ? 'manual' : 'gerado',
+    status: x.status,
+    pinned: x.pinned === true,
+    cutEpoch: finite(x.cutEpoch),
+    createdAt: finite(x.createdAt),
+    createdSeq: finite(x.createdSeq),
+    discovery: d && typeof d === 'object' && Number.isFinite(d.pValue) && Number.isFinite(d.N) && d.stats && typeof d.stats === 'object'
+      ? { pValue: d.pValue!, N: d.N!, stats: d.stats } : null,
+    ...(typeof x.manualId === 'string' ? { manualId: x.manualId } : {}),
+    validation: {
+      entries: finite(v.entries), wins: finite(v.wins), losses: finite(v.losses), llr: finite(v.llr),
+      busts: finite(v.busts), unitPnl: finite(v.unitPnl), discarded: finite(v.discarded),
+    },
+    rolling: Array.isArray(x.rolling) ? x.rolling.map(w => w === true) : [],
+    approval: ap && typeof ap === 'object' && Number.isFinite(ap.accuracy)
+      ? { at: finite(ap.at), entries: finite(ap.entries), accuracy: ap.accuracy! } : null,
+    postApproval: { entries: finite(pa.entries), wins: finite(pa.wins) },
+    fallingStreak: finite(x.fallingStreak),
+    sinceReeval: finite(x.sinceReeval),
+    rejectedAtEpoch: finiteOrNull(x.rejectedAtEpoch),
+    lastP0: finiteOrNull(x.lastP0),
+    log: Array.isArray(x.log)
+      ? x.log.filter((l): l is { t: number; text: string } => !!l && typeof l.text === 'string' && Number.isFinite(l.t)).slice(-LOG_MAX)
+      : [],
+  };
 }

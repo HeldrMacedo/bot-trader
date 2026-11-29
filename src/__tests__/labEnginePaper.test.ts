@@ -104,13 +104,13 @@ describe('engine — papel operacional manual', () => {
     const e = make({}, random(400, 1));
     e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
     feed(e, random(3000, 8));
-    const controlBefore = e.getView().paper.control.entries;
+    const controlBefore = e.getView().paper.controlAll.entries;
     e.resetPaper();
     const p = e.getView().paper;
     expect(p.balance).toBe(100);
     expect(p.records).toEqual([]);
     expect(p.galeLevel).toBe(0);
-    expect(p.control.entries).toBe(controlBefore);
+    expect(p.controlAll.entries).toBe(controlBefore);
     expect(e.getDigits(SYM).length).toBeGreaterThan(400);
   });
 
@@ -144,7 +144,7 @@ describe('engine — grupo de controle', () => {
     const e = make({}, random(400, 1));
     feed(e, random(5000, 2));
     const p = e.getView().paper;
-    expect(p.control.entries).toBeGreaterThan(0);
+    expect(p.controlAll.entries).toBeGreaterThan(0);
     expect(p.balance).toBe(100);
     expect(p.records).toEqual([]);
   });
@@ -153,13 +153,13 @@ describe('engine — grupo de controle', () => {
     const a = make({}, random(400, 1)), b = make({}, random(400, 1));
     const ds = random(4000, 3);
     feed(a, ds); epoch = 100000 + 400; feed(b, ds);
-    expect(a.getView().paper.control).toEqual(b.getView().paper.control);
+    expect(a.getView().paper.controlAll).toEqual(b.getView().paper.controlAll);
   });
 
   it('sem padrão operado a taxa cai para 1/16', () => {
     const e = make({ contracts: [{ id: 'c', kind: 'over', digit: 1, enabled: true }] }, random(400, 1));
     feed(e, random(20000, 5));
-    const entries = e.getView().paper.control.entries;
+    const entries = e.getView().paper.controlAll.entries;
     // com gale a entrada só abre quando livre: a taxa efetiva fica um pouco abaixo de 1/16
     expect(entries / 20000).toBeGreaterThan(0.03);
     expect(entries / 20000).toBeLessThan(1 / 16 + 0.01);
@@ -238,5 +238,82 @@ describe('engine — ranking de menor custo (9B)', () => {
     const first = e.getView().cost[0];
     expect(first.sym).toBe(SYM);
     expect(first.costPer1).not.toBeNull();
+  });
+});
+
+describe('engine — revisão da Fase 2', () => {
+  function operated(e: PatternLabEngine) {
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    for (let i = 0; i < 6; i++) feed(e, [...toDigits('WWWL'), 7]);
+    feed(e, random(600, 9));
+  }
+  const controlRows = (e: PatternLabEngine) => {
+    const lines = e.exportTradesCSV().split('\n').slice(1).map(l => l.split(','));
+    return lines.filter(c => c[3] === 'controle');
+  };
+
+  it('controle compara só os mesmos pares (sym × contrato) operados em papel', () => {
+    const e = make({}, random(400, 1));
+    operated(e);
+    const rows = controlRows(e);
+    expect(rows.some(c => c[5] === 'under:7')).toBe(true); // o controle roda nos dois
+    const same = rows.filter(c => c[4] === SYM && c[5] === KEY);
+    expect(e.getView().paper.control.entries).toBe(same.length);
+  });
+
+  it('sem entradas de papel o comparativo do controle fica vazio', () => {
+    const e = make({}, random(400, 1));
+    feed(e, random(600, 9));
+    expect(controlRows(e).length).toBeGreaterThan(0);
+    expect(e.getView().paper.control.entries).toBe(0);
+    expect(e.getView().paper.controlAll.entries).toBe(controlRows(e).length);
+  });
+
+  it('o controle é gravado junto com o papel e volta após recarregar', () => {
+    const e = make({}, random(400, 1));
+    operated(e);
+    const before = e.getView().paper.control;
+    expect(before.entries).toBeGreaterThan(0);
+    const e2 = make({}, random(400, 1));
+    e2.restorePaper(JSON.parse(JSON.stringify(e.snapshotPaper())));
+    expect(e2.getView().paper.control).toEqual(before);
+    expect(controlRows(e2).length).toBe(controlRows(e).length);
+  });
+
+  it('ZERAR PAPEL não zera o controle', () => {
+    const e = make({}, random(400, 1));
+    operated(e);
+    const n = controlRows(e).length;
+    e.resetPaper();
+    expect(controlRows(e).length).toBe(n);
+  });
+
+  it('padrão fora do ranking da janela: log com origem janela e métricas calculadas', () => {
+    const e = make({ rankMinOcc: 1000 }, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    const m = e.getView().paper.records[0].meta;
+    expect(m.origins).toEqual(['janela']);
+    expect(m.rank).toBeNull();
+    expect(m.wilson).not.toBeNull();
+    expect(m.margin).not.toBeNull();
+    expect(m.expectationPer1).not.toBeNull();
+  });
+
+  it('padrão manual cadastrado fora do ranking: origem manual', () => {
+    const e = make({ rankMinOcc: 1000, manualPatterns: [{ id: 'm1', pattern: 'LLLLW', contractKey: KEY, validate: false }] }, random(400, 1));
+    const sel = e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLLW' });
+    expect(sel.ok).toBe(true);
+    feed(e, [...toDigits('LLLLW'), 7]);
+    expect(e.getView().paper.records[0].meta.origins).toContain('manual');
+  });
+
+  it('entrada do controle leva a posição no ranking de custo', () => {
+    const e = make({}, random(400, 1));
+    feed(e, random(600, 9));
+    const header = e.exportTradesCSV().split('\n')[0].split(',');
+    const rows = controlRows(e).filter(c => c[4] === SYM);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every(c => c[header.indexOf('posicao_custo')] !== '')).toBe(true);
   });
 });

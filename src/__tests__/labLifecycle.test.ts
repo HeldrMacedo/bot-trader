@@ -119,13 +119,19 @@ describe('validação SPRT', () => {
     expect(b.get(id)!.status).toBe('aprovado');
   });
 
-  it('estouros acima do limite impedem a aprovação', () => {
+  it('estouro acima do limite reprova na hora (a aprovação ficou impossível)', () => {
     const { b, id } = bookWith();
     b.recordEntry(id, loss(0.8333, true), ENT, cfg);
-    for (let i = 0; i < 150; i++) b.recordEntry(id, win(), ENT, cfg);
+    const p = b.get(id)!;
+    expect(p.status).toBe('reprovado');
+    expect(p.validation.busts).toBe(1);
+    expect(p.log.at(-1)!.text).toMatch(/estouros acima do limite/);
+  });
+
+  it('estouros dentro do limite não reprovam', () => {
+    const { b, id } = bookWith('LLLL', { ...cfg, approveMaxBusts: 1 });
+    b.recordEntry(id, loss(0.8333, true), ENT, { ...cfg, approveMaxBusts: 1 });
     expect(b.get(id)!.status).toBe('em_prova');
-    expect(b.get(id)!.validation.llr).toBeGreaterThan(A);
-    expect(b.get(id)!.validation.busts).toBe(1);
   });
 
   it('LLR ≤ B reprova e entra em quarentena', () => {
@@ -135,7 +141,7 @@ describe('validação SPRT', () => {
     const p = b.get(id)!;
     expect(p.status).toBe('reprovado');
     expect(p.validation.llr).toBeLessThanOrEqual(B);
-    expect(p.rejectedAtSeq).toBe(ENT.seq);
+    expect(p.rejectedAtEpoch).toBe(ENT.epoch);
     expect(b.rejectionCount(id)).toBe(1);
   });
 
@@ -168,16 +174,54 @@ describe('quarentena e fixado', () => {
     return { b, id };
   }
 
-  it('reprovado bloqueia a redescoberta até chegarem historyMax ticks novos', () => {
+  const rel = (oldest: number | null, newest = 9999, seq = ENT.seq + 5000) =>
+    ({ oldestEpochOf: () => oldest, newestEpochOf: () => newest, seqOf: () => seq, now: ENT.now });
+
+  it('reprovado bloqueia a redescoberta até o histórico inteiro ser renovado (D8)', () => {
     const { b, id } = rejected();
     expect(b.ingest(res(cand('LLLL')), ctx(2000, ENT.seq + 999), cfg).added).toBe(0);
-    b.release(() => ENT.seq + 999, cfg.historyMax);
+    b.release(rel(ENT.epoch));
     expect(b.get(id)).toBeTruthy();
-    b.release(() => ENT.seq + 1000, cfg.historyMax);
+    b.release(rel(null));
+    expect(b.get(id)).toBeTruthy();
+    b.release(rel(ENT.epoch + 1));
     expect(b.get(id)).toBeUndefined();
     expect(b.ingest(res(cand('LLLL')), ctx(3000, ENT.seq + 1000), cfg).added).toBe(1);
     expect(b.get(id)!.status).toBe('candidato');
     expect(b.rejectionCount(id)).toBe(1);
+  });
+
+  it('a quarentena sobrevive a recarregar (conta por epoch, não por contador da sessão)', () => {
+    const { b, id } = rejected();
+    const b2 = new PatternBook();
+    b2.restore(JSON.parse(JSON.stringify(b.snapshot())));
+    b2.release(rel(ENT.epoch));
+    expect(b2.get(id)).toBeTruthy();
+    b2.release(rel(ENT.epoch + 1));
+    expect(b2.get(id)).toBeUndefined();
+  });
+
+  it('reprovado gravado sem epoch (versão antiga) recomeça a quarentena no último tick', () => {
+    const { b, id } = rejected();
+    const snap = JSON.parse(JSON.stringify(b.snapshot()));
+    delete snap.patterns[0].rejectedAtEpoch;
+    snap.patterns[0].rejectedAtSeq = 5100;
+    const b2 = new PatternBook();
+    b2.restore(snap);
+    b2.release(rel(ENT.epoch + 10, 5000));
+    expect(b2.get(id)).toBeTruthy();
+    b2.release(rel(5001, 6000));
+    expect(b2.get(id)).toBeUndefined();
+  });
+
+  it('fixado durante a quarentena não é apagado: volta a CANDIDATO com novo corte', () => {
+    const { b, id } = rejected();
+    b.pin(id, true);
+    b.release(rel(ENT.epoch + 1, 7777));
+    const p = b.get(id)!;
+    expect(p.status).toBe('candidato');
+    expect(p.cutEpoch).toBe(7777);
+    expect(p.validation.llr).toBe(0);
   });
 
   it('fixado reprovado volta a CANDIDATO com novo corte e LLR 0', () => {
@@ -312,4 +356,26 @@ describe('importação e exportação', () => {
     const p = b.get(patternId('R_100', 'over:1', 'LLLL'))!;
     expect(p).toMatchObject({ origin: 'manual', status: 'candidato', discovery: null });
   });
+
+  it('restore completa campos ausentes ou inválidos: entrada seguinte não lança nem vira NaN', () => {
+    const b = new PatternBook();
+    b.restore({ patterns: [
+      { id: 'R_100|over:1|WWWW', sym: 'R_100', key: 'over:1', pattern: 'WWWW', status: 'aprovado', cutEpoch: 0, validation: {}, rolling: '', log: [] },
+      { id: 'R_100|over:1|LLLL', sym: 'R_100', key: 'over:1', pattern: 'LLLL', status: 'em_prova', cutEpoch: 0, validation: { entries: 'x', llr: null }, rolling: '', log: [], origin: 'hacker' },
+    ] });
+    expect(() => b.recordEntry('R_100|over:1|WWWW', win(), ENT, cfg)).not.toThrow();
+    expect(b.get('R_100|over:1|WWWW')!.postApproval.entries).toBe(1);
+    b.recordEntry('R_100|over:1|LLLL', loss(), ENT, cfg);
+    const p = b.get('R_100|over:1|LLLL')!;
+    expect(Number.isFinite(p.validation.llr)).toBe(true);
+    expect(p.validation.entries).toBe(1);
+    expect(p.origin).toBe('gerado');
+  });
+
+  it('restore descarta id que não bate com sym|contrato|padrão', () => {
+    const b = new PatternBook();
+    b.restore({ patterns: [{ id: 'x', sym: 'R_100', key: 'over:1', pattern: 'WWWW', status: 'candidato', cutEpoch: 0, validation: {}, rolling: '', log: [] }] });
+    expect(b.list()).toHaveLength(0);
+  });
 });
+

@@ -9,10 +9,11 @@ const ST: PatternStats = { occurrences: 40, wins: 38, losses: 2, rawAccuracy: 0.
 const NOW = 1_700_000_000_000;
 const CUT = 1000;
 
-function setup(patterns: string[] = ['LLLL'], key = 'over:1') {
+function setup(patterns: string[] = ['LLLL'], key = 'over:1', over: Partial<typeof cfg> = {}) {
+  const cfgT = { ...cfg, ...over };
   const book = new PatternBook();
   const result: DiscoveryResult = { N: 100, candidates: patterns.map(pattern => ({ sym: 'R_100', key, pattern, pValue: 0.001, stats: ST })) };
-  book.ingest(result, { epochOf: () => CUT, seqOf: () => 0, now: NOW }, cfg);
+  book.ingest(result, { epochOf: () => CUT, seqOf: () => 0, now: NOW }, cfgT);
   const v = new ShadowValidator();
   let epoch = CUT;
   let seq = 0;
@@ -21,7 +22,7 @@ function setup(patterns: string[] = ['LLLL'], key = 'over:1') {
     digits.forEach((d, i) => {
       seq++;
       epoch = opts.epochs ? opts.epochs[i] : epoch + 1;
-      const ctx: ValidatorCtx = { book, cfg, payoutFor: () => payout, seq, now: NOW + seq };
+      const ctx: ValidatorCtx = { book, cfg: cfgT, payoutFor: () => payout, seq, now: NOW + seq };
       v.onTick('R_100', epoch, d, ctx);
     });
   };
@@ -71,7 +72,7 @@ describe('ShadowValidator', () => {
   });
 
   it('D1: o gale espera o padrão se formar de novo e conta estouro no último nível', () => {
-    const t = setup(); // maxGales 2, mult 2
+    const t = setup(['LLLL'], 'over:1', { approveMaxBusts: 5 }); // maxGales 2, mult 2; o estouro não reprova aqui
     t.feed([L, L, L, L, L]);                  // nível 0 perde (stake 1)
     t.feed([L, L, L, L, L]);                  // reforma, nível 1 perde (stake 2)
     t.feed([L, L, L, L, L]);                  // reforma, nível 2 perde (stake 4) = estouro

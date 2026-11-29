@@ -1,6 +1,7 @@
 import { MARKETS } from '../bearbot2.types';
 import { activeContractKeys } from './contracts';
 import { loadHistory, type HistoryDeps } from './historyLoader';
+import { disposeDiscoveryWorker } from './discoveryRunner';
 import { PatternLabEngine } from './PatternLabEngine';
 import { createPayoutPoller, type PayoutPoller } from './payoutPoller';
 import type { TickStore } from './tickStore';
@@ -81,7 +82,7 @@ export class LabRuntime {
     this.poller = null;
     const engine = this.engine;
     const store = this.store;
-    void (engine ? engine.flush() : Promise.resolve()).finally(() => store?.close());
+    void (engine ? engine.whenIdle().then(() => engine.flush()) : Promise.resolve()).finally(() => { store?.close(); disposeDiscoveryWorker(); });
     this.engine = null;
     this.store = null;
     this.pendingCfg = null;
@@ -111,6 +112,7 @@ export class LabRuntime {
     const engine = new PatternLabEngine(cfg, { store, now: this.deps.now });
     this.engine = engine;
     await engine.loadPaper();
+    await engine.loadLab();
     if (aborted()) {
       store.close();
       throw new Error('LabRuntime parado durante a inicialização');

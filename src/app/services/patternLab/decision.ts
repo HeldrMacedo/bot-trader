@@ -108,7 +108,7 @@ export class PaperOperator {
     this.stopReason = null;
     this.busts = 0;
     this.skippedNoPayout = 0;
-    this.entrySeqs.clear();
+    // entrySeqs fica: a taxa do controle não zera com ZERAR PAPEL (D30).
     this.sinceEntry = Infinity;
   }
 

@@ -1,5 +1,5 @@
 import { outcomeOf } from './contracts';
-import { PaperLedger } from './ledger';
+import { PaperLedger, type LedgerSnapshot } from './ledger';
 import type { LabTradeMeta, LabTradeRecord } from './types';
 
 /**
@@ -49,6 +49,12 @@ interface PairState {
   stats: ControlStats;
 }
 
+export interface ControlSnapshot {
+  pairs: Record<string, { galeLevel: number; stats: ControlStats }>;
+  discarded: number;
+  ledger: LedgerSnapshot;
+}
+
 const emptyStats = (): ControlStats => ({ entries: 0, wins: 0, losses: 0, busts: 0, unitPnl: 0 });
 
 /** Hash simples e estável de texto para derivar a seed de cada par. */
@@ -94,8 +100,44 @@ export class ControlGroup {
   }
 
   totals(): ControlTotals {
-    const t: ControlTotals = { ...emptyStats(), hitRate: null, discardedNoPayout: this.discarded };
-    for (const p of this.pairs.values()) {
+    return this.sum([...this.pairs.values()], this.discarded);
+  }
+
+  /** Totais só dos pares `sym|key` pedidos (comparação com os mesmos pares operados em papel). */
+  totalsFor(pairIds: string[]): ControlTotals {
+    const list = pairIds.map(id => this.pairs.get(id)).filter((p): p is PairState => !!p);
+    return this.sum(list, this.discarded);
+  }
+
+  /** Estatísticas, nível de gale e registros. A entrada pendente e o RNG não são gravados. */
+  snapshot(): ControlSnapshot {
+    const pairs: ControlSnapshot['pairs'] = {};
+    for (const [id, p] of this.pairs) pairs[id] = { galeLevel: p.galeLevel, stats: { ...p.stats } };
+    return { pairs, discarded: this.discarded, ledger: this.ledger.snapshot() };
+  }
+
+  /** Restaura de um snapshot gravado; par inválido é ignorado. Nunca lança. */
+  restore(snap: unknown): void {
+    const s = snap as Partial<ControlSnapshot> | null | undefined;
+    if (!s || typeof s !== 'object' || !s.pairs || typeof s.pairs !== 'object') return;
+    this.reset();
+    for (const [id, raw] of Object.entries(s.pairs)) {
+      const st = raw?.stats;
+      if (!st || ![st.entries, st.wins, st.losses, st.busts, st.unitPnl].every(v => typeof v === 'number' && Number.isFinite(v))) continue;
+      const [sym, key] = id.split('|');
+      if (!sym || !key) continue;
+      const pair = this.pair(sym, key);
+      pair.stats = { entries: st.entries, wins: st.wins, losses: st.losses, busts: st.busts, unitPnl: st.unitPnl };
+      const lvl = raw.galeLevel;
+      pair.galeLevel = typeof lvl === 'number' && Number.isInteger(lvl) && lvl >= 0 ? lvl : 0;
+    }
+    if (typeof s.discarded === 'number' && Number.isFinite(s.discarded) && s.discarded >= 0) this.discarded = s.discarded;
+    this.ledger.restore(s.ledger);
+  }
+
+  private sum(list: PairState[], discarded: number): ControlTotals {
+    const t: ControlTotals = { ...emptyStats(), hitRate: null, discardedNoPayout: discarded };
+    for (const p of list) {
       t.entries += p.stats.entries; t.wins += p.stats.wins; t.losses += p.stats.losses;
       t.busts += p.stats.busts; t.unitPnl += p.stats.unitPnl;
     }

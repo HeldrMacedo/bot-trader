@@ -88,6 +88,31 @@ describe('PaperLedger', () => {
   });
 });
 
+describe('PaperLedger.restore — registros corrompidos', () => {
+  const good = () => ({ ...rec(), id: 1, balance: 100.2 });
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ['baseStake ausente', { baseStake: undefined }],
+    ['baseStake zero', { baseStake: 0 }],
+    ['stake texto', { stake: 'x' }],
+    ['profit NaN', { profit: Number.NaN }],
+    ['resultado inválido', { result: 'EMPATE' }],
+    ['exitDigit ausente', { exitDigit: undefined }],
+    ['entryDigit texto', { entryDigit: '5' }],
+    ['galeLevel ausente', { galeLevel: undefined }],
+    ['t não é data', { t: 'x' }],
+    ['meta sem origins', { meta: { ...META, origins: undefined } }],
+    ['meta vazia', { meta: {} }],
+  ];
+  for (const [name, over] of cases) {
+    it(`descarta registro com ${name} e o CSV não lança`, () => {
+      const l = new PaperLedger(100);
+      l.restore({ start: 100, balance: 100.2, nextId: 2, records: [good(), { ...good(), id: 2, ...over }] });
+      expect(l.records).toHaveLength(1);
+      expect(() => exportLabTradesCSV(l.records)).not.toThrow();
+    });
+  }
+});
+
 describe('exportLabTradesCSV', () => {
   it('cabeçalho com todas as colunas do item 18 e uma linha por entrada', () => {
     const l = new PaperLedger(100);
@@ -114,6 +139,12 @@ describe('exportLabTradesCSV', () => {
     expect(row).toHaveLength(LAB_CSV_HEADER.length);
     expect(row[LAB_CSV_HEADER.indexOf('llr')]).toBe('');
     expect(row[LAB_CSV_HEADER.indexOf('posicao_ranking')]).toBe('');
+  });
+
+  it('quebra de linha \\r também vai entre aspas', () => {
+    const l = new PaperLedger(100);
+    l.add(rec({ pattern: 'WW\rWL' }));
+    expect(exportLabTradesCSV(l.records).split('\n')[1]).toContain('"WW\rWL"');
   });
 
   it('lista vazia: só o cabeçalho', () => {

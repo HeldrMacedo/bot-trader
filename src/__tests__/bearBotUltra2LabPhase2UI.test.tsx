@@ -139,9 +139,9 @@ describe('padrões manuais', () => {
     expect(arg.manualPatterns[0]).toMatchObject({ pattern: 'WWWL', contractKey: 'under:7', validate: false });
   });
 
-  it('a caixa "validar" fica desabilitada até a validação existir', () => {
+  it('a caixa "validar" do formulário está habilitada (a prova existe desde a Fase 3)', () => {
     setup();
-    expect((screen.getByLabelText('Validar este padrão') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Validar este padrão') as HTMLInputElement).disabled).toBe(false);
   });
 
   it('remove um padrão manual', () => {
@@ -265,5 +265,54 @@ describe('aba Log', () => {
     expect(rows[0].textContent).toContain('[PAPEL]');
     expect(rows[0].textContent).toContain('WIN');
     expect(rows[0].textContent).toContain('$100,20');
+  });
+});
+
+describe('revisão da Fase 2 — colunas e destaques', () => {
+  it('ranking mostra Custo/$1 do contrato e Resultado papel por padrão', () => {
+    const e = engineWith();
+    const cfg = e.getConfig();
+    const row = buildSymRanking(e.getView().syms['R_100'], { topN: cfg.topN, contractFilter: null, maxGales: cfg.maxGales, galeMult: cfg.galeMult }).exploratory[0];
+    // dígitos que dão W/L nos dois contratos: 5 (W em over:1 e under:7) e 8 (L em under:7) / 0 (L em over:1)
+    const lossDigit = row.key === 'over:1' ? 0 : 8;
+    const digits = row.pattern.split('').map(c => (c === 'W' ? 5 : lossDigit));
+    e.selectManual({ sym: 'R_100', key: row.key, pattern: row.pattern });
+    let ep = 90000;
+    for (const d of [...digits, 5]) e.onTick({ sym: 'R_100', epoch: ep++, digit: d });
+    const expectedCost = row.key === 'over:1' ? '−4,0¢' : '−2,0¢';
+    const expectedPaper = row.key === 'over:1' ? '1 · +$0,20' : '1 · +$0,40';
+    setup(e);
+    const card = screen.getByTestId('vol-card-R_100');
+    const heads = within(card).getAllByRole('columnheader').map(h => h.textContent);
+    expect(heads.some(h => h?.includes('Custo/$1'))).toBe(true);
+    expect(heads.some(h => h?.includes('Resultado papel'))).toBe(true);
+    const costs = within(card).getAllByTestId('cell-cost').map(c => c.textContent);
+    expect(costs[0]).toBe(expectedCost);
+    const paper = within(card).getAllByTestId('cell-paper').map(c => c.textContent);
+    expect(paper).toContain(expectedPaper);
+    expect(paper.filter(t => t === '—').length).toBeGreaterThan(0);
+  });
+
+  it('o resumo do topo destaca o menor custo agora', () => {
+    setup();
+    expect(screen.getByTestId('best-cost').textContent).toMatch(/Menor custo agora.*R_100 · Under 7 · −2,0¢ por \$1/);
+  });
+
+  it('sem payout o resumo do topo não inventa custo', () => {
+    setup(engineWith({}, false));
+    expect(screen.queryByTestId('best-cost')).toBeNull();
+  });
+
+  it('controle compara os mesmos pares e mostra o total de todos os pares à parte', () => {
+    setup();
+    tab(/Controle/);
+    expect(screen.getByTestId('control-random').textContent).toMatch(/mesmos pares/);
+    expect(screen.getByTestId('control-all').textContent).toMatch(/todos os pares ativos/);
+  });
+
+  it('selo do laboratório é MODO PAPEL mesmo com o clássico em real (lab só opera papel até a Fase 4)', () => {
+    setup(engineWith(), { paperMode: false });
+    expect(screen.getByText('MODO PAPEL')).toBeDefined();
+    expect(screen.queryByText('MODO REAL')).toBeNull();
   });
 });

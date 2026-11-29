@@ -220,4 +220,12 @@ describe('PaperOperator — frequência de entradas', () => {
     expect(op.entriesInLast(SYM, KEY, 10, 3)).toBe(1);
     expect(op.entriesInLast('R_50', KEY, 10, 500)).toBe(0);
   });
+
+  it('ZERAR PAPEL (resetCycle) não zera a frequência usada pelo controle (D30)', () => {
+    const { op, feed } = setup();
+    op.select({ sym: SYM, key: KEY, pattern: 'WWWL' }, []);
+    feed(...toDigits('WWWL'), 7);
+    op.resetCycle();
+    expect(op.entriesInLast(SYM, KEY, 5, 500)).toBe(1);
+  });
 });

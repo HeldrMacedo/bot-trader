@@ -3,19 +3,28 @@ import { ControlGroup, controlRate, CONTROL_RATE_WINDOW, type ControlTotals } fr
 import { buildCostTable, type CostTableRow } from './cost';
 import { PaperOperator, type OperatorSelection, type OperatorPhase } from './decision';
 import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary } from './ledger';
-import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP } from './contracts';
+import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
+import { MIN_DISCOVERY_HISTORY } from './discovery';
+import { runDiscovery } from './discoveryRunner';
+import { PatternBook, patternId, type LabPattern, type ValidationStats } from './lifecycle';
+import { parseImport, serializePatterns } from './persistence';
+import { ShadowValidator } from './validation';
+import { sprtBounds, wilsonLowerBound } from './stats';
 import { rngHealth, type RngHealth } from './rngHealth';
 import { buildSymRanking, compareRanked, mergeOrigins } from './ranking';
 import { breakEven, isForming, naturalRate, normalizePattern, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
 import { validatePattern } from './patternMath';
-import { WINDOW_BUFFER, type LabConfig, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type ScoredStats } from './types';
+import { WINDOW_BUFFER, type LabConfig, type LabStatus, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type PatternStats, type ScoredStats } from './types';
 
 export { WINDOW_BUFFER } from './types';
 const TAPE_LEN = 60;
 const MAX_ROWS_PER_CONTRACT = 30;
 const FLUSH_EVERY_TICKS = 20;
 const FLUSH_EVERY_MS = 5000;
+const LAB_SAVE_EVERY_MS = 30_000;
+/** Mudança de status grava logo, mas no máximo 1 vez a cada 5 s (o livro inteiro é serializado). */
+const LAB_SAVE_MIN_GAP_MS = 5_000;
 
 export interface ContractView {
   key: string;
@@ -66,7 +75,50 @@ export interface PaperView {
   byPattern: PatternSummary[];
   /** Padrões operados em papel × controle aleatório, em $ por $1 de stake base. */
   operated: { entries: number; wins: number; hitRate: number | null; unitPnl: number };
+  /** Controle só nos pares sym × contrato que o papel operou (comparação justa, item 9). */
   control: ControlTotals;
+  /** Controle em todos os pares ativos. */
+  controlAll: ControlTotals;
+}
+
+export interface GeneratedPatternView {
+  id: string;
+  sym: string;
+  key: string;
+  pattern: string;
+  origin: 'gerado' | 'manual';
+  status: LabStatus;
+  pinned: boolean;
+  cutEpoch: number;
+  createdAt: number;
+  pValue: number | null;
+  /** Estatísticas de descoberta, congeladas (nunca se misturam com `validation`). */
+  discovery: { pValue: number; N: number; stats: PatternStats } | null;
+  validation: ValidationStats;
+  sprt: { llr: number; A: number; B: number; entries: number };
+  /** Métricas VALIDADAS (fora da amostra); null sem entradas ou sem payout. */
+  validatedAccuracy: number | null;
+  validatedWilson: number | null;
+  validatedMargin: number | null;
+  validatedExpectation: number | null;
+  rejections: number;
+  fallingStreak: number;
+  rollingN: number;
+  approval: LabPattern['approval'];
+  log: LabPattern['log'];
+}
+
+export interface GeneratedView {
+  discoveryOn: boolean;
+  running: boolean;
+  /** Última rodada da descoberta: N testes, FDR e quantos o BH aprovou. */
+  round: { N: number; q: number; approved: number; at: number } | null;
+  patterns: GeneratedPatternView[];
+  counts: Record<LabStatus, number>;
+  rejectionsTotal: number;
+  discardedNoPayout: number;
+  /** Dígitos acumulados por volatilidade. */
+  digits: Record<string, number>;
 }
 
 export interface LabView {
@@ -76,6 +128,7 @@ export interface LabView {
   paper: PaperView;
   /** Ranking de menor custo (9B): todas as volatilidades × contratos ativos. */
   cost: CostTableRow[];
+  generated: GeneratedView;
 }
 
 export interface LabDeps {
@@ -87,6 +140,7 @@ export interface LabDeps {
 }
 
 const PAPER_STATE_KEY = 'bb2_lab_paper';
+const LAB_STATE_KEY = 'lab_state_v1';
 const PAPER_RECORDS_IN_VIEW = 100;
 
 /**
@@ -114,6 +168,19 @@ export class PatternLabEngine {
   private control: ControlGroup;
   private paperVersion = 0;
   private paperDirty = false;
+  private book = new PatternBook();
+  private validator = new ShadowValidator();
+  private labVersion = 0;
+  private labDirty = false;
+  private savedStructure = -1;
+  private payoutVersion = 0;
+  private costCache: { sig: string; rows: CostTableRow[] } | null = null;
+  private lastLabSaveAt = -Infinity;
+  private round: GeneratedView['round'] = null;
+  private discovering: Promise<void> | null = null;
+  private ticksSinceDiscovery = 0;
+  /** Muda a cada LIMPAR HISTÓRICO: rodada de descoberta iniciada antes é descartada. */
+  private dataGen = 0;
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
@@ -126,8 +193,22 @@ export class PatternLabEngine {
   getConfig(): LabConfig { return this.cfg; }
 
   updateConfig(partial: Partial<LabConfig>): void {
+    const prevKeys = activeContractKeys(this.cfg);
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
+    // contrato desativado: o payout guardado dele envelhece; some (volta a ser coletado se reativar)
+    const nowKeys = new Set(activeContractKeys(this.cfg));
+    const removed = prevKeys.filter(k => !nowKeys.has(k));
+    if (removed.length) {
+      // exceção: o par do ciclo de gale em andamento no papel (D29: o ciclo termina como começou)
+      const sel = this.operator.isLocked() ? this.operator.selection : null;
+      for (const sym of Object.keys(this.payouts)) {
+        for (const k of removed) if (!(sel && sel.sym === sym && sel.key === k)) delete this.payouts[sym][k];
+        this.bump(sym);
+      }
+      this.payoutVersion++;
+    }
+    if ('manualPatterns' in partial || 'contracts' in partial || 'differAll' in partial) this.syncManual();
     if (this.ledger.records.length === 0 && this.ledger.start !== this.cfg.paperBalanceStart) {
       this.ledger.reset(this.cfg.paperBalanceStart);
       this.touchPaper();
@@ -148,6 +229,7 @@ export class PatternLabEngine {
   /** Payout (lucro por $1) da proposal de um contrato; null = indisponível. */
   setPayout(sym: string, key: string, ratio: number | null): void {
     (this.payouts[sym] ??= {})[key] = ratio !== null && Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+    this.payoutVersion++;
     this.bump(sym);
     this.notify();
   }
@@ -156,6 +238,7 @@ export class PatternLabEngine {
   clearPayouts(): void {
     const syms = Object.keys(this.payouts);
     this.payouts = {};
+    this.payoutVersion++;
     for (const sym of syms) this.bump(sym);
     this.notify();
   }
@@ -183,25 +266,41 @@ export class PatternLabEngine {
     if (h.length > keep) h.splice(0, h.length - keep);
     this.bump(t.sym);
     this.runPaper(t);
+    this.runLab(t);
 
     this.pending.push(t);
     this.ticksSinceTrim++;
     if (this.pending.length >= FLUSH_EVERY_TICKS || this.deps.now() - this.lastFlushAt >= FLUSH_EVERY_MS) {
-      void this.flush();
+      void this.flush(true);
     }
     this.notify();
   }
 
-  /** Grava os ticks pendentes no store. Nunca lança. */
-  async flush(): Promise<void> {
+  /**
+   * Grava os ticks pendentes e o estado no store. Nunca lança. No fluxo automático (`auto`), os
+   * padrões gerados só são gravados quando a estrutura muda (padrão novo, removido ou novo status)
+   * (no máximo a cada 5 s) ou a cada 30 s: serializar o livro inteiro a cada 20 ticks pesaria na thread principal.
+   */
+  async flush(auto = false): Promise<void> {
+    // O lote sai da fila antes de qualquer await: várias chamadas seguidas (ticks em rajada)
+    // não regravam o mesmo lote nem reserializam o estado.
+    const batch = this.pending;
+    this.pending = [];
+    if (batch.length) this.lastFlushAt = this.deps.now();
     if (this.paperDirty) {
       this.paperDirty = false;
       try { await this.deps.store.setState(PAPER_STATE_KEY, this.snapshotPaper()); } catch { /* segue em memória */ }
     }
-    if (!this.pending.length) return;
-    const batch = this.pending;
-    this.pending = [];
-    this.lastFlushAt = this.deps.now();
+    const structure = this.book.structure();
+    const since = this.deps.now() - this.lastLabSaveAt;
+    const labDue = !auto || (structure !== this.savedStructure && since >= LAB_SAVE_MIN_GAP_MS) || since >= LAB_SAVE_EVERY_MS;
+    if (this.labDirty && labDue) {
+      this.labDirty = false;
+      this.savedStructure = structure;
+      this.lastLabSaveAt = this.deps.now();
+      try { await this.deps.store.setState(LAB_STATE_KEY, { book: this.book.snapshot(), round: this.round }); } catch { /* segue em memória */ }
+    }
+    if (!batch.length) return;
     try {
       await this.deps.store.append(batch);
       if (this.ticksSinceTrim >= 1000) {
@@ -231,11 +330,11 @@ export class PatternLabEngine {
   getView(): LabView {
     const syms = new Set<string>(MARKETS.map(m => m.sym));
     for (const s of Object.keys(this.history)) syms.add(s);
-    const sig = `${this.cfgVersion}|${this.paperVersion}|` + [...syms].map(s => `${s}:${this.symVersion[s] ?? 0}`).join(',');
+    const sig = `${this.cfgVersion}|${this.paperVersion}|${this.labVersion}|${this.discovering ? 1 : 0}|` + [...syms].map(s => `${s}:${this.symVersion[s] ?? 0}`).join(',');
     if (this.viewCache && this.viewCache.sig === sig) return this.viewCache.view;
     const out: Record<string, SymView> = {};
     for (const s of syms) out[s] = this.symView(s);
-    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), cost: this.buildCostRows() };
+    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), cost: this.buildCostRows(), generated: this.buildGeneratedView() };
     this.viewCache = { sig, view };
     return view;
   }
@@ -272,10 +371,12 @@ export class PatternLabEngine {
     return exportLabTradesCSV(all);
   }
 
-  snapshotPaper() { return this.ledger.snapshot(); }
+  /** Papel operacional e controle no mesmo snapshot, para o comparativo valer entre sessões. */
+  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot() }; }
 
   restorePaper(snap: unknown): void {
     this.ledger.restore(snap);
+    if (snap && typeof snap === 'object') this.control.restore((snap as { control?: unknown }).control);
     this.touchPaper();
   }
 
@@ -287,7 +388,239 @@ export class PatternLabEngine {
     } catch { /* sem estado salvo */ }
   }
 
+  // ── laboratório: descoberta, validação e padrões gerados ──
+
+  /** GERAR AGORA: roda a descoberta já. Descarta se uma rodada estiver ocupada. */
+  async generateNow(): Promise<void> {
+    await this.runDiscoveryRound();
+  }
+
+  /** Espera a rodada de descoberta em andamento (testes e desligamento). */
+  async whenIdle(): Promise<void> {
+    while (this.discovering) await this.discovering;
+  }
+
+  pinPattern(id: string, on: boolean): void {
+    this.book.pin(id, on);
+    this.touchLab();
+  }
+
+  removePattern(id: string): boolean {
+    const ok = this.book.remove(id);
+    if (ok) this.touchLab();
+    return ok;
+  }
+
+  /** Reativar um SUSPENSO: volta a EM PROVA com LLR 0 e novo corte. */
+  reactivatePattern(id: string): boolean {
+    const p = this.book.get(id);
+    if (!p) return false;
+    const ok = this.book.reactivate(id, { seq: this.tickSeq[p.sym] ?? 0, now: this.deps.now(), epoch: this.epochOf(p.sym) }, this.cfg);
+    if (ok) this.touchLab();
+    return ok;
+  }
+
+  exportPatterns(): string {
+    return serializePatterns(this.book.list());
+  }
+
+  /** Importa um JSON exportado: todo padrão entra como CANDIDATO com corte novo. Nunca lança. */
+  importPatterns(json: string): { imported: number; skipped: number } {
+    const { items, skipped: bad } = parseImport(json, (sym, key, pattern) => this.isImportable(sym, key, pattern));
+    let imported = 0, skipped = bad;
+    const ctx = this.ingestCtx();
+    for (const it of items) {
+      if (this.book.addManual(it.sym, it.key, it.pattern, ctx, this.cfg, { origin: it.origin, pinned: it.pinned })) imported++;
+      else skipped++;
+    }
+    if (imported) this.touchLab();
+    return { imported, skipped };
+  }
+
+  /**
+   * LIMPAR HISTÓRICO. Só `sym`: apaga os ticks e os padrões da volatilidade. Só `key`: apaga os
+   * padrões do contrato (os dígitos são crus, valem para todos). `sym` + `key`: só os padrões do par.
+   * Sem filtro: tudo.
+   */
+  async clearData(filter: { sym?: string; key?: string } = {}): Promise<void> {
+    const { sym, key } = filter;
+    const dropTicks = !key;
+    if (dropTicks) {
+      const targets = sym ? [sym] : Object.keys(this.history);
+      for (const s of targets) {
+        this.history[s] = [];
+        this.lastEpoch[s] = -Infinity;
+        delete this.rngCache[s];
+        this.bump(s);
+      }
+      this.pending = sym ? this.pending.filter(t => t.sym !== sym) : [];
+      try { await this.deps.store.clear(sym); } catch { /* segue em memória */ }
+    }
+    this.dataGen++;
+    this.book.clear({ sym, key });
+    this.validator.reset();
+    if (!sym && !key) this.round = null;
+    this.cfgVersion++; // invalida caches de view por sym
+    this.touchLab();
+  }
+
+  /** Recarrega os padrões gerados gravados e reaplica os manuais com "validar". Nunca lança. */
+  async loadLab(): Promise<void> {
+    try {
+      const saved = await this.deps.store.getState(LAB_STATE_KEY) as { book?: unknown; round?: GeneratedView['round'] } | null;
+      if (saved?.book) this.book.restore(saved.book);
+      if (saved?.round && typeof saved.round.N === 'number') this.round = saved.round;
+    } catch { /* sem estado salvo */ }
+    this.syncManual();
+    this.touchLab(false);
+    this.labDirty = false;
+  }
+
   // ── interno ──
+
+  private epochOf(sym: string): number {
+    const e = this.lastEpoch[sym];
+    return e === undefined || e === -Infinity ? 0 : e;
+  }
+
+  private ingestCtx(): { epochOf(sym: string): number; seqOf(sym: string): number; now: number } {
+    return { epochOf: (s) => this.epochOf(s), seqOf: (s) => this.tickSeq[s] ?? 0, now: this.deps.now() };
+  }
+
+  private touchLab(notify = true): void {
+    this.labVersion++;
+    this.labDirty = true;
+    if (notify) this.notify();
+  }
+
+  private isImportable(sym: string, key: string, pattern: string): boolean {
+    if (!MARKETS.some(m => m.sym === sym)) return false;
+    if (!/^(over|under|differ):\d$/.test(key)) return false;
+    const [kind, d] = key.split(':');
+    if (validateContract({ kind: kind as 'over' | 'under' | 'differ', digit: Number(d) }) !== null) return false;
+    if (!activeContractKeys(this.cfg).includes(key)) return false; // sem payout, ficaria preso em prova
+    return validatePattern(pattern, this.cfg.minLen, this.cfg.maxLen) === null;
+  }
+
+  /** Mantém no livro os candidatos manuais das caixas "validar" marcadas (volatilidade × contrato). */
+  private syncManual(): void {
+    const keys = activeContractKeys(this.cfg);
+    const ctx = this.ingestCtx();
+    const wanted = new Set<string>();
+    for (const m of this.cfg.manualPatterns) {
+      if (!m.validate || validatePattern(m.pattern, this.cfg.minLen, this.cfg.maxLen) !== null) continue;
+      const pattern = normalizePattern(m.pattern);
+      const targets = m.contractKey === 'all' ? keys : keys.includes(m.contractKey) ? [m.contractKey] : [];
+      for (const { sym } of MARKETS) for (const key of targets) {
+        const id = patternId(sym, key, pattern);
+        wanted.add(id);
+        this.book.addManual(sym, key, pattern, ctx, this.cfg, { manualId: m.id });
+      }
+    }
+    for (const p of this.book.list()) {
+      if (!p.manualId || wanted.has(p.id) || p.pinned) continue;
+      if (p.status === 'candidato' || p.status === 'em_prova') this.book.remove(p.id);
+    }
+    this.touchLab(false);
+  }
+
+  private runLab(t: LabTick): void {
+    try {
+      this.runLabUnsafe(t);
+    } catch {
+      // falha no laboratório nunca pode impedir a gravação dos ticks nem a atualização do painel
+    }
+  }
+
+  private runLabUnsafe(t: LabTick): void {
+    if (this.book.validating(t.sym).length) {
+      const changes = this.validator.onTick(t.sym, t.epoch, t.digit, {
+        book: this.book, cfg: this.cfg, activeKeys: new Set(activeContractKeys(this.cfg)),
+        payoutFor: (key) => this.payouts[t.sym]?.[key] ?? null,
+        seq: this.tickSeq[t.sym] ?? 0, now: this.deps.now(),
+      });
+      if (changes) this.touchLab(false);
+    }
+    this.ticksSinceDiscovery++;
+    if (this.cfg.discoveryOn && this.ticksSinceDiscovery >= this.cfg.discoverEvery) {
+      this.ticksSinceDiscovery = 0;
+      void this.runDiscoveryRound();
+    }
+  }
+
+  private runDiscoveryRound(): Promise<void> {
+    if (this.discovering) return this.discovering;
+    const histories: Record<string, number[]> = {};
+    const epochs: Record<string, number> = {};
+    const seqs: Record<string, number> = {};
+    for (const [sym, h] of Object.entries(this.history)) {
+      if (h.length < MIN_DISCOVERY_HISTORY) continue;
+      histories[sym] = h.map(x => x.digit);
+      epochs[sym] = h[h.length - 1].epoch;
+      seqs[sym] = this.tickSeq[sym] ?? 0;
+    }
+    if (!Object.keys(histories).length) return Promise.resolve();
+    const cfg = this.cfg;
+    const gen = this.dataGen;
+    const run = (async () => {
+      try {
+        const result = await runDiscovery({
+          histories, keys: activeContractKeys(cfg), minLen: cfg.minLen, maxLen: cfg.maxLen,
+          maxGales: cfg.maxGales, bhMinOcc: cfg.bhMinOcc, q: cfg.bhQ,
+        });
+        if (!result || gen !== this.dataGen) return; // LIMPAR no meio da rodada: dados apagados
+        // o corte é o último tick que a descoberta VIU: tudo o que chegou depois é fora da amostra
+        const ctx = { epochOf: (s: string) => epochs[s] ?? this.epochOf(s), seqOf: (s: string) => seqs[s] ?? this.tickSeq[s] ?? 0, now: this.deps.now() };
+        this.book.release({
+          oldestEpochOf: (s) => this.history[s]?.[0]?.epoch ?? null,
+          newestEpochOf: (s) => this.epochOf(s),
+          seqOf: (s) => this.tickSeq[s] ?? 0,
+          now: this.deps.now(),
+        });
+        this.book.ingest(result, ctx, this.cfg);
+        this.round = { N: result.N, q: cfg.bhQ, approved: result.candidates.length, at: this.deps.now() };
+      } catch {
+        // descoberta falhou: o laboratório segue com o que já tem
+      } finally {
+        this.discovering = null;
+        this.touchLab();
+      }
+    })();
+    this.discovering = run;
+    this.notify();
+    return run;
+  }
+
+  private buildGeneratedView(): GeneratedView {
+    const cfg = this.cfg;
+    const { A, B } = sprtBounds(cfg.sprtAlpha, cfg.sprtBeta);
+    const counts: Record<LabStatus, number> = { candidato: 0, em_prova: 0, aprovado: 0, em_queda: 0, suspenso: 0, reprovado: 0 };
+    let discarded = 0;
+    const patterns = this.book.list().map((p): GeneratedPatternView => {
+      counts[p.status]++;
+      const v = p.validation;
+      discarded += v.discarded;
+      const be = breakEven(this.payouts[p.sym]?.[p.key] ?? null) ?? p.lastP0;
+      const acc = v.entries ? v.wins / v.entries : null;
+      const wilson = v.entries ? wilsonLowerBound(v.wins, v.entries, cfg.z) : null;
+      return {
+        id: p.id, sym: p.sym, key: p.key, pattern: p.pattern, origin: p.origin, status: p.status, pinned: p.pinned,
+        cutEpoch: p.cutEpoch, createdAt: p.createdAt, pValue: p.discovery?.pValue ?? null, discovery: p.discovery,
+        validation: v, sprt: { llr: v.llr, A, B, entries: v.entries },
+        validatedAccuracy: acc, validatedWilson: wilson,
+        validatedMargin: wilson !== null && be !== null ? wilson - be : null,
+        validatedExpectation: wilson !== null && be !== null ? wilson * (1 / be - 1) - (1 - wilson) : null,
+        rejections: this.book.rejectionCount(p.id), fallingStreak: p.fallingStreak, rollingN: p.rolling.length,
+        approval: p.approval, log: p.log,
+      };
+    });
+    const digits: Record<string, number> = {};
+    for (const m of MARKETS) digits[m.sym] = this.history[m.sym]?.length ?? 0;
+    return {
+      discoveryOn: cfg.discoveryOn, running: this.discovering !== null, round: this.round, patterns, counts,
+      rejectionsTotal: this.book.totalRejections(), discardedNoPayout: discarded, digits,
+    };
+  }
 
   private touchPaper(): void {
     this.paperVersion++;
@@ -309,7 +642,10 @@ export class PatternLabEngine {
     this.control.onTick(t.sym, t.digit, {
       keys: activeContractKeys(cfg),
       payoutFor: (key) => this.payouts[t.sym]?.[key] ?? null,
-      rateFor: (key) => controlRate(this.operator.entriesInLast(t.sym, key, seq, CONTROL_RATE_WINDOW)),
+      rateFor: (key) => {
+        // D41: mesma frequência do lado comparado (papel operado); sem entradas, 1/16.
+        return controlRate(this.operator.entriesInLast(t.sym, key, seq, CONTROL_RATE_WINDOW));
+      },
       params: { galeMult: cfg.galeMult, maxGales: cfg.maxGales },
       now,
       metaFor: (key) => this.buildControlMeta(t.sym, key),
@@ -323,16 +659,20 @@ export class PatternLabEngine {
     const ranking = buildSymRanking(view, { topN: 1000, contractFilter: null, maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult }).exploratory;
     const idx = ranking.findIndex(r => r.key === sel.key && r.pattern === sel.pattern);
     const row = idx >= 0 ? ranking[idx] : null;
+    // Fora do ranking (abaixo de rankMinOcc ou além das 30 linhas): calcula direto na janela.
+    const stats = row?.stats ?? this.windowStats(sel.sym, sel.key, sel.pattern);
+    const origins: PatternOrigin[] = row?.origins
+      ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
     return {
       kind: 'padrao',
-      origins: row?.origins ?? ['manual'],
+      origins,
       status: null,
       rank: idx >= 0 ? idx + 1 : null,
       patternLen: sel.pattern.length,
-      wilson: row?.stats.wilson ?? null,
-      margin: row?.stats.margin ?? null,
+      wilson: stats?.wilson ?? null,
+      margin: stats?.margin ?? null,
       marginKind: 'estimada',
-      expectationPer1: row?.stats.expectationPer1 ?? null,
+      expectationPer1: stats?.expectationPer1 ?? null,
       windowSize: this.cfg.windowSize,
       validationEntries: null,
       llr: null,
@@ -341,12 +681,23 @@ export class PatternLabEngine {
     };
   }
 
+  /** Métricas da janela de um padrão específico (null se a janela ainda não tem dígitos suficientes). */
+  private windowStats(sym: string, key: string, pattern: string): ScoredStats | null {
+    const h = this.history[sym] ?? [];
+    if (h.length < this.cfg.windowSize + 1) return null;
+    const tape = toTape(h.slice(-this.cfg.windowSize).map(t => t.digit), key);
+    const st = scanPatterns(tape, pattern.length, pattern.length, this.cfg.maxGales).get(pattern);
+    const payout = this.payouts[sym]?.[key] ?? null;
+    const natural = naturalRate(tape);
+    return st ? scorePattern(st, natural, payout, this.cfg.z) : emptyScored(natural, payout);
+  }
+
   private buildControlMeta(sym: string, key: string): LabTradeMeta {
     return {
       kind: 'controle', origins: [], status: null, rank: null, patternLen: 0,
       wilson: null, margin: null, marginKind: 'estimada', expectationPer1: null,
       windowSize: this.cfg.windowSize, validationEntries: null, llr: null,
-      costPer1: this.costFor(sym, key), costRank: null,
+      costPer1: this.costFor(sym, key), costRank: this.costRank(sym, key),
     };
   }
 
@@ -374,12 +725,21 @@ export class PatternLabEngine {
     return out;
   }
 
+  /** Tabela de custo só com payout (sem taxa medida), cacheada por config e payouts. */
+  private payoutCostTable(): CostTableRow[] {
+    const sig = `${this.cfgVersion}|${this.payoutVersion}`;
+    if (this.costCache?.sig !== sig) {
+      this.costCache = { sig, rows: buildCostTable(this.costInputs(), { maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult }) };
+    }
+    return this.costCache.rows;
+  }
+
   private costFor(sym: string, key: string): number | null {
-    return buildCostTable(this.costInputs().filter(i => i.sym === sym && i.key === key), { maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult })[0]?.costPer1 ?? null;
+    return this.payoutCostTable().find(r => r.sym === sym && r.key === key)?.costPer1 ?? null;
   }
 
   private costRank(sym: string, key: string): number | null {
-    const rows = buildCostTable(this.costInputs(), { maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult });
+    const rows = this.payoutCostTable();
     const i = rows.findIndex(r => r.sym === sym && r.key === key);
     return i >= 0 && rows[i].costPer1 !== null ? i + 1 : null;
   }
@@ -398,7 +758,9 @@ export class PatternLabEngine {
       records: recs.slice(0, PAPER_RECORDS_IN_VIEW),
       byPattern: this.ledger.byPattern(),
       operated: { entries: recs.length, wins, hitRate: recs.length ? wins / recs.length : null, unitPnl: +unit.toFixed(4) },
-      control: this.control.totals(),
+      // Mesmo contrato, mesmo gale (item 9): só os pares sym × contrato que o papel operou.
+      control: this.control.totalsFor([...new Set(recs.map(r => `${r.sym}|${r.key}`))]),
+      controlAll: this.control.totals(),
     };
   }
 

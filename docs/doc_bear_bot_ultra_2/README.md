@@ -634,6 +634,11 @@ Aba **Laboratório W/L** da tela do Ultra 2, módulo isolado em `src/app/service
   - Menor custo (`cost.ts`): custo por $1 de cada volatilidade × contrato com a taxa teórica, margem da casa e custo do ciclo de gale.
   - Grupo de controle (`control.ts`): entradas aleatórias com a mesma frequência, stake virtual $1, nunca envia ordem; comparado com os padrões operados.
   - Log com os campos do item 18 e CSV próprio do laboratório (aba Log). O saldo e o log de papel ficam em IndexedDB.
-- **Próximas fases:** descoberta com Benjamini-Hochberg e validação fora da amostra com SPRT (3); automático real só para APROVADOS (4).
+- **Fase 3 (entregue): descoberta e validação fora da amostra. Continua só em PAPEL.**
+  - Descoberta (`discovery.ts`, Web Worker com fallback síncrono): testa os padrões de 4 a 8 resultados por volatilidade × contrato contra o p0 teórico e filtra com Benjamini-Hochberg (FDR 5% por padrão). Roda com a descoberta automática ligada (a cada 50 ticks) ou no GERAR AGORA. Quem passa vira CANDIDATO e grava o ponto de corte: o último tick que a descoberta viu.
+  - Validação sombra (`validation.ts`): só ticks depois do corte valem. Cada disparo é uma entrada de $1 virtual (com o gale configurado) e alimenta o SPRT (δ 0,03, α 5%, β 20%, piso de 100 entradas, teto de 1.000). Ao ficar EM PROVA o padrão mostra a barra do placar; APROVADO exige LLR ≥ +2,77 e estouros dentro do limite; REPROVADO (LLR ≤ −1,56 ou teto) entra em quarentena por `historyMax` ticks.
+  - Ciclo de vida (`lifecycle.ts`): CANDIDATO → EM PROVA → APROVADO → EM QUEDA → SUSPENSO, janela móvel fora da amostra (Wilson abaixo do empate, 3 reavaliações seguidas suspendem), queda de 15 pts da assertividade de aprovação suspende, Reativar volta a EM PROVA com LLR 0. Fixado nunca é removido.
+  - Aba **Gerados**: rodada atual (N testes, FDR, aprovados pelo BH), filtro por status, margem validada em verde/vermelho, exportar/importar JSON (importa tudo como CANDIDATO com corte novo) e LIMPAR HISTÓRICO por volatilidade, contrato ou tudo. A caixa "validar" dos padrões manuais cria uma prova por volatilidade × contrato. Com um gerador justo, quase nada chega a APROVADO: isso é o esperado.
+- **Próxima fase:** automático real só para APROVADOS, pausa por volatilidade e confirmações de modo (4).
 - **Estatística pura** em `patternLab/stats.ts` (Wilson, normal, qui-quadrado, BH, SPRT), testada contra valores de referência. Testes `src/__tests__/lab*.test.ts`.
 

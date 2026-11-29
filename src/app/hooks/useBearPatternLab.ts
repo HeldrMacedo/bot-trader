@@ -50,6 +50,13 @@ export interface LabActions {
   clearManual(): { ok: true } | { ok: false; reason: string };
   resetPaper(): void;
   exportCsv(): string;
+  generateNow(): Promise<void>;
+  pinPattern(id: string, on: boolean): void;
+  removePattern(id: string): boolean;
+  reactivatePattern(id: string): boolean;
+  exportPatterns(): string;
+  importPatterns(json: string): { imported: number; skipped: number };
+  clearData(filter: { sym?: string; key?: string }): Promise<void>;
 }
 
 export function useBearPatternLab(opts: { hasAccount: boolean }) {
@@ -147,6 +154,13 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     clearManual: () => runtimeRef.current?.engine?.clearManual() ?? NOT_READY,
     resetPaper: () => { runtimeRef.current?.engine?.resetPaper(); },
     exportCsv: () => runtimeRef.current?.engine?.exportTradesCSV() ?? '',
+    generateNow: async () => { await runtimeRef.current?.engine?.generateNow(); },
+    pinPattern: (id, on) => { runtimeRef.current?.engine?.pinPattern(id, on); },
+    removePattern: (id) => runtimeRef.current?.engine?.removePattern(id) ?? false,
+    reactivatePattern: (id) => runtimeRef.current?.engine?.reactivatePattern(id) ?? false,
+    exportPatterns: () => runtimeRef.current?.engine?.exportPatterns() ?? '',
+    importPatterns: (json) => runtimeRef.current?.engine?.importPatterns(json) ?? { imported: 0, skipped: 0 },
+    clearData: async (filter) => { await runtimeRef.current?.engine?.clearData(filter); },
   };
 
   return { config, updateConfig, view, status, getRngHealth, actions };

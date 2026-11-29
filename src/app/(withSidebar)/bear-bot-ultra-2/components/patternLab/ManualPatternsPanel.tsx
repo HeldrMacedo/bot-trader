@@ -17,6 +17,7 @@ export default function ManualPatternsPanel({ config, updateConfig }: Props) {
   const [text, setText] = useState('');
   const [contract, setContract] = useState<string>('all');
   const [error, setError] = useState<string | null>(null);
+  const [validate, setValidate] = useState(false);
   const keys = activeContractKeys(config);
 
   const add = () => {
@@ -30,7 +31,7 @@ export default function ManualPatternsPanel({ config, updateConfig }: Props) {
     }
     setError(null);
     setText('');
-    updateConfig({ manualPatterns: [...config.manualPatterns, { id: `m${Date.now()}`, pattern, contractKey: key, validate: false }] });
+    updateConfig({ manualPatterns: [...config.manualPatterns, { id: `m${Date.now()}`, pattern, contractKey: key, validate }] });
   };
 
   return (
@@ -39,7 +40,7 @@ export default function ManualPatternsPanel({ config, updateConfig }: Props) {
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#eef2f8]">Padrões manuais</h3>
         <HelpTip
           label="Padrões manuais"
-          hint="Digite uma sequência de W e L (ex.: WWWL). Ela entra no ranking com a etiqueta manual, com as mesmas métricas dos outros padrões. Só 'validar' dá direito a status de aprovado, e isso chega numa fase futura."
+          hint="Digite uma sequência de W e L (ex.: WWWL). Ela entra no ranking com a etiqueta manual, com as mesmas métricas dos outros padrões. Com 'validar' marcado, o padrão passa pela prova fora da amostra (SPRT) em cada volatilidade e só ganha status de aprovado se provar vantagem. Cada prova tem 5% de chance de aprovar por sorte, então muitas provas somam risco."
           idPrefix="lab-manual"
         />
       </div>
@@ -65,9 +66,9 @@ export default function ManualPatternsPanel({ config, updateConfig }: Props) {
           Adicionar
         </button>
       </div>
-      <label className="flex items-center gap-2 text-[11px] text-[#8593aa]" title="Disponível quando a validação fora da amostra existir.">
-        <input type="checkbox" disabled aria-label="Validar este padrão" />
-        validar fora da amostra (em breve)
+      <label className="flex items-center gap-2 text-[11px] text-[#8593aa]">
+        <input type="checkbox" aria-label="Validar este padrão" checked={validate} onChange={(e) => setValidate(e.target.checked)} />
+        validar fora da amostra (uma prova por volatilidade × contrato)
       </label>
       {error && (
         <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">
@@ -81,6 +82,15 @@ export default function ManualPatternsPanel({ config, updateConfig }: Props) {
               <span className="flex items-center gap-2 min-w-0">
                 <LabPatternText pattern={m.pattern} />
                 <span className="text-[10px] text-[#8593aa]">{m.contractKey === 'all' ? 'todos' : contractLabel(m.contractKey)}</span>
+                <label className="flex items-center gap-1 text-[10px] text-[#8593aa]">
+                  <input
+                    type="checkbox"
+                    aria-label={`Validar ${m.pattern}`}
+                    checked={m.validate}
+                    onChange={(e) => updateConfig({ manualPatterns: config.manualPatterns.map(x => (x.id === m.id ? { ...x, validate: e.target.checked } : x)) })}
+                  />
+                  validar
+                </label>
               </span>
               <button
                 type="button"

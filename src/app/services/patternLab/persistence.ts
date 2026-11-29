@@ -34,3 +34,39 @@ export function saveLabConfig(cfg: LabConfig, storage: WriteStorage = defaultSto
     return false;
   }
 }
+
+// ── Exportar / importar padrões (item 17) ──
+
+export const LAB_EXPORT_VERSION = 1;
+
+export interface ImportItem { sym: string; key: string; pattern: string; origin: 'gerado' | 'manual'; pinned: boolean }
+
+/** JSON `{version: 1, patterns: [...]}`. Só o necessário para recriar o candidato: o resto é descartado. */
+export function serializePatterns(patterns: { sym: string; key: string; pattern: string; origin: 'gerado' | 'manual'; status: string; pinned: boolean }[]): string {
+  return JSON.stringify({
+    version: LAB_EXPORT_VERSION,
+    patterns: patterns.map(p => ({ sym: p.sym, key: p.key, pattern: p.pattern, origin: p.origin, status: p.status, pinned: p.pinned })),
+  }, null, 2);
+}
+
+/**
+ * Lê um JSON exportado. Nunca lança: JSON ruim, versão desconhecida ou lista inválida devolvem vazio;
+ * linhas malformadas ou rejeitadas por `isValid` só entram em `skipped`.
+ */
+export function parseImport(json: string, isValid: (sym: string, key: string, pattern: string) => boolean): { items: ImportItem[]; skipped: number } {
+  const empty = { items: [] as ImportItem[], skipped: 0 };
+  let data: unknown;
+  try { data = JSON.parse(json); } catch { return empty; }
+  const d = data as { version?: unknown; patterns?: unknown } | null;
+  if (!d || typeof d !== 'object' || d.version !== LAB_EXPORT_VERSION || !Array.isArray(d.patterns)) return empty;
+  const items: ImportItem[] = [];
+  let skipped = 0;
+  for (const raw of d.patterns) {
+    const r = raw as Record<string, unknown> | null;
+    if (!r || typeof r !== 'object' || typeof r.sym !== 'string' || typeof r.key !== 'string' || typeof r.pattern !== 'string') { skipped++; continue; }
+    const pattern = r.pattern.replace(/\s+/g, '').toUpperCase();
+    if (!isValid(r.sym, r.key, pattern)) { skipped++; continue; }
+    items.push({ sym: r.sym, key: r.key, pattern, origin: r.origin === 'manual' ? 'manual' : 'gerado', pinned: r.pinned === true });
+  }
+  return { items, skipped };
+}

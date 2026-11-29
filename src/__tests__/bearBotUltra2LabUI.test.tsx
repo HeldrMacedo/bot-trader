@@ -46,10 +46,10 @@ describe('PatternLabPanel — desligado', () => {
 });
 
 describe('PatternLabPanel — cabeçalho', () => {
-  it('selo MODO REAL (vermelho) e MODO PAPEL', () => {
+  it('selo MODO PAPEL com o clássico em papel ou em real (o laboratório só opera papel até a Fase 4)', () => {
     const { unmount } = setup({ paperMode: false });
-    const real = screen.getByText('MODO REAL');
-    expect(real.className).toContain('red');
+    expect(screen.getByText('MODO PAPEL')).toBeDefined();
+    expect(screen.queryByText('MODO REAL')).toBeNull();
     unmount();
     setup({ paperMode: true });
     expect(screen.getByText('MODO PAPEL')).toBeDefined();

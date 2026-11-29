@@ -11,7 +11,8 @@ import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
 import { LAB_HINTS, type LabHintKey } from './labHints';
 import { WINDOW_BUFFER } from '../../../../services/patternLab/types';
-import { contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio } from './labFormat';
+import { contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
+import { formatCents } from '../../../../services/patternLab/cost';
 
 interface Props {
   sym: string;
@@ -43,6 +44,8 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Loss máx.', hint: 'lossMax', tipLabel: 'Loss máximo' },
   { label: 'Estouros de gale', hint: 'estouros', tipLabel: 'Estouros' },
   { label: 'Entradas p/ provar', hint: 'entradas', tipLabel: 'Entradas necessárias' },
+  { label: 'Custo/$1', hint: 'custo', tipLabel: 'Custo por $1 do contrato' },
+  { label: 'Resultado papel', hint: 'resultadoPapel', tipLabel: 'Resultado em papel' },
   { label: 'Ação', hint: null },
 ];
 
@@ -52,6 +55,7 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
   }).exploratory;
   const sel = paper.selection;
+  const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const operate = (key: string, pattern: string) => {
     const r = actions.selectManual({ sym, key, pattern });
     setError('reason' in r ? r.reason : null);
@@ -189,6 +193,15 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                         {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${config.windowSize}`}
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
+                      <td data-testid="cell-cost" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{formatCents(r.costPer1)}</td>
+                      {(() => {
+                        const p = paperBy.get(`${r.key}|${r.pattern}`);
+                        return (
+                          <td data-testid="cell-paper" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                            {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
+                          </td>
+                        );
+                      })()}
                       <td className="px-2 py-1.5 text-left whitespace-nowrap">
                         {sel && sel.sym === sym && sel.key === r.key && sel.pattern === r.pattern ? (
                           <span data-testid="row-operating" className="text-[10px] font-bold text-green-300">● operando</span>

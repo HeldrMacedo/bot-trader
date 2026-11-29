@@ -15,6 +15,8 @@ export interface ValidatorCtx {
   cfg: BookCfg & Pick<LabConfig, 'maxGales' | 'galeMult'>;
   /** Lucro por $1 deste contrato agora; null = indisponível. */
   payoutFor(key: string): number | null;
+  /** Contratos ativos: padrão de contrato desativado fica pausado (sem entrada e sem descarte). Ausente = todos. */
+  activeKeys?: Set<string>;
   /** Contador monotônico de ticks do sym. */
   seq: number;
   now: number;
@@ -59,11 +61,19 @@ export class ShadowValidator {
     return c;
   }
 
-  onTick(sym: string, epoch: number, digit: number, ctx: ValidatorCtx): void {
+  /** Devolve quantas entradas (ou descartes) foram gravadas no livro neste tick. */
+  onTick(sym: string, epoch: number, digit: number, ctx: ValidatorCtx): number {
+    let changes = 0;
+    // o W/L do dígito é o mesmo para todos os padrões do contrato: calcula uma vez por tick
+    const wins = new Map<string, boolean>();
     for (const p of ctx.book.validating(sym)) {
+      if (ctx.activeKeys && !ctx.activeKeys.has(p.key)) continue;
       if (epoch <= p.cutEpoch) continue; // fora da amostra: só vale o que veio DEPOIS do corte
-      this.step(p, epoch, digit, ctx);
+      let win = wins.get(p.key);
+      if (win === undefined) { win = outcomeOf(digit, p.key); wins.set(p.key, win); }
+      if (this.step(p, epoch, digit, win, ctx)) changes++;
     }
+    return changes;
   }
 
   // ── interno ──
@@ -77,25 +87,25 @@ export class ShadowValidator {
     return r;
   }
 
-  private step(p: LabPattern, epoch: number, digit: number, ctx: ValidatorCtx): void {
+  private step(p: LabPattern, epoch: number, _digit: number, win: boolean, ctx: ValidatorCtx): boolean {
     const r = this.state(p);
-    const win = outcomeOf(digit, p.key);
     r.tail.push(win);
     if (r.tail.length > MAX_TAIL) r.tail.shift();
 
     if (r.pending) {
       this.settle(p, r, win, epoch, ctx);
-      return;
+      return true;
     }
     if (r.sinceEntry !== Infinity) r.sinceEntry++;
     this.tryOpen(p, r, ctx);
+    return false;
   }
 
   private tryOpen(p: LabPattern, r: Runtime, ctx: ValidatorCtx): void {
     const L = p.pattern.length;
     if (r.tail.length < L || r.sinceEntry < L) return;
-    const t = r.tail.slice(-L);
-    for (let k = 0; k < L; k++) if (t[k] !== (p.pattern[k] === 'W')) return;
+    const off = r.tail.length - L;
+    for (let k = 0; k < L; k++) if (r.tail[off + k] !== (p.pattern.charCodeAt(k) === 87)) return; // 87 = 'W'
 
     if (r.level === 0 || !r.cycle) r.cycle = { galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
     const payout = ctx.payoutFor(p.key);

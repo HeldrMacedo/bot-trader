@@ -33,13 +33,13 @@ export default function LabHeader({ config, updateConfig, status, paperMode, has
   return (
     <div className="bg-[#131925] border border-[#222c3f] rounded-xl px-4 py-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
+        {/* O laboratório só opera papel até a Fase 4, qualquer que seja o modo do clássico. */}
         <span
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider ${paperMode
-            ? 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'
-            : 'bg-red-600/20 text-red-300 border-red-500/60'}`}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider bg-indigo-500/10 text-indigo-200 border-indigo-500/50"
+          title={paperMode ? undefined : 'O clássico está em modo real; o laboratório continua só em papel.'}
         >
           <span aria-hidden="true">●</span>
-          <span className={paperMode ? 'text-indigo-200' : 'text-red-300'}>{paperMode ? 'MODO PAPEL' : 'MODO REAL'}</span>
+          <span className="text-indigo-200">MODO PAPEL</span>
         </span>
 
         <label className="flex items-center gap-2 text-xs text-[#c3ccdb]">

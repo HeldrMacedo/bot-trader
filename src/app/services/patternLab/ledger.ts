@@ -1,4 +1,4 @@
-import type { LabTradeRecord } from './types';
+import type { LabTradeMeta, LabTradeRecord } from './types';
 
 const MAX_RECORDS = 2000;
 
@@ -37,7 +37,9 @@ export class PaperLedger {
   add(rec: NewRecord): LabTradeRecord {
     if (!this.shadow) this.balance = +(this.balance + rec.profit).toFixed(2);
     const full: LabTradeRecord = { ...rec, id: this.nextId++, balance: this.shadow ? null : this.balance };
-    this.records = [full, ...this.records].slice(0, MAX_RECORDS);
+    // in-place: copiar 2000 registros a cada entrada pesava com muitas entradas por tick
+    this.records.unshift(full);
+    if (this.records.length > MAX_RECORDS) this.records.length = MAX_RECORDS;
     return full;
   }
 
@@ -96,11 +98,23 @@ export class PaperLedger {
   }
 }
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isNumOrNull = (v: unknown): boolean => v === null || isNum(v);
+
+/** Valida todo campo que o view e o CSV usam: registro gravado pode vir corrompido. */
 function isRecord(r: unknown): r is LabTradeRecord {
   const x = r as Partial<LabTradeRecord> | null;
-  return !!x && typeof x === 'object' && typeof x.id === 'number' && typeof x.t === 'string'
-    && typeof x.profit === 'number' && typeof x.sym === 'string' && typeof x.key === 'string'
-    && typeof x.pattern === 'string' && !!x.meta && typeof x.meta === 'object';
+  if (!x || typeof x !== 'object') return false;
+  if (!isNum(x.id) || typeof x.t !== 'string' || !Number.isFinite(Date.parse(x.t))) return false;
+  if (typeof x.sym !== 'string' || typeof x.key !== 'string' || typeof x.pattern !== 'string') return false;
+  if (!isNum(x.profit) || !isNum(x.stake) || !isNum(x.baseStake) || x.baseStake <= 0) return false;
+  if (!isNum(x.galeLevel) || !isNum(x.exitDigit) || !isNumOrNull(x.entryDigit) || !isNumOrNull(x.payout)) return false;
+  if (x.result !== 'WIN' && x.result !== 'LOSS') return false;
+  if (x.balance !== undefined && !isNumOrNull(x.balance)) return false;
+  const m = x.meta as Partial<LabTradeMeta> | undefined;
+  if (!m || typeof m !== 'object') return false;
+  if (m.kind !== 'padrao' && m.kind !== 'controle') return false;
+  return Array.isArray(m.origins) && m.origins.every(o => typeof o === 'string');
 }
 
 // ── CSV (item 18) ──
@@ -115,7 +129,7 @@ export const LAB_CSV_HEADER = [
 const cell = (v: string | number | null | undefined): string => {
   if (v === null || v === undefined) return '';
   const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const num = (v: number | null, digits: number): string => (v === null || !Number.isFinite(v) ? '' : v.toFixed(digits));
 

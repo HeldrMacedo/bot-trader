@@ -56,9 +56,22 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 | D26 | A tira de abas "Clássico \| Laboratório W/L" fica sempre visível, mesmo com `labOn=false`, porque a chave mestra precisa de um lugar para ser ligada. Com `labOn=false` a aba do laboratório mostra só o convite "Ativar laboratório" (nada é montado nem aberto) e o clássico continua idêntico, só ganhando a tira de abas acima. Exceção registrada à restrição "UI do clássico idêntica". | Revisão 2026-11-28 |
 | D27 | Layout segue o mockup `layout-w-l.jpeg`: barra do topo (selo ● MODO, `Janela: [300] dígitos`), faixa "MELHORES PADRÕES AGORA" (na fase 1 diz "Nenhum padrão validado"; não promove o exploratório), duas colunas (contratos à esquerda; abas em pílula + `Mostrar TOP 5/10` + cards à direita), card por volatilidade com mini-cards de contrato, bloco de fitas, faixa PADRÃO FORMANDO (só sobre as linhas exibidas, D2 respeitado) e tabela com Status/Estouros "Gale G → Nx em janela". O botão "pular prova" do mockup **não** será feito (spec 5.3 proíbe pular a prova de gerados). Nome da aba segue o plano ("Laboratório W/L"), não o mockup ("Ranking W/L"). | Revisão 2026-11-28 |
 | D28 | O papel operacional do laboratório vive no módulo do laboratório (`decision.ts`, classe `PaperOperator`, com `ledger.ts`), e **não** em `BearBot2Engine.fireLabEntry`. O engine clássico não foi tocado na Fase 2: sem risco para o clássico e sem misturar saldo, PnL e log de papel dos dois. O `fireLabEntry` só nasce na Fase 4, quando houver entrada real. O CSV do laboratório é próprio (`exportLabTradesCSV`, colunas `lab_*` do item 18); o `exportTradesCSV` do clássico não mudou. | Fase 2 |
-| D29 | Stake, multiplicador e nº de gales ficam congelados no início de cada ciclo de gale; mudar a config no meio do gale vale só para o próximo ciclo. Stop win/loss e saldo inicial valem na hora. | Fase 2 |
+| D29 | Stake, multiplicador e nº de gales ficam congelados no início de cada ciclo de gale; mudar a config no meio do gale vale só para o próximo ciclo. Stop win/loss valem na hora. O saldo inicial vale na hora só quando o papel ainda não tem entradas; com entradas, vale no próximo ZERAR PAPEL. | Fase 2 |
 | D30 | Enquanto não existe validação sombra (Fase 3), a taxa do controle por sym × contrato = entradas do papel operacional nos últimos 500 ticks ÷ 500, ou 1/16 sem entradas. Na Fase 3 passa a ser entradas de validação (D10). ZERAR PAPEL não zera o controle. Comparação em $ por $1 de stake base. | Fase 2 |
-| D31 | Padrão manual entra só no ranking exploratório (etiqueta `[manual]`); a caixa "validar" fica desabilitada até a Fase 3. Papel e controle guardam o estado em IndexedDB (`bb2_lab_paper`, só o papel operacional). | Fase 2 |
+| D31 | Padrão manual entra só no ranking exploratório (etiqueta `[manual]`); a caixa "validar" fica desabilitada até a Fase 3. Papel operacional e controle guardam o estado juntos em IndexedDB (`bb2_lab_paper`: saldo, registros, estatísticas e gale do controle por par). | Fase 2 |
+| D32 | Limite de ativos (D16): só um CANDIDATO gerado, não fixado e ainda sem entradas de validação pode ser removido para abrir vaga, e só por um candidato novo de p-valor menor. EM PROVA nunca é removido para abrir vaga. Manual e importado nunca são descartados nem barrados pelo limite. | Fase 3 |
+| D33 | A janela móvel (5.4) usa as entradas da validação sombra: elas cobrem **todo** disparo, inclusive aqueles em que o papel ou o real entrou. Somar papel/real de novo contaria a mesma entrada duas vezes. A janela vale desde a primeira entrada fora da amostra (inclui as de antes da aprovação). | Fase 3 |
+| D34 | Reavaliação a cada `reevalEvery` (novo campo, padrão 30) entradas pós-aprovação, só com pelo menos `min(rollingWindow, sprtMinEntries)` entradas na janela. O Wilson é comparado ao empate da última entrada. EM QUEDA na 1ª reavaliação abaixo; SUSPENSO na 3ª seguida. | Fase 3 |
+| D35 | Taxa do controle = entradas de validação do par nos últimos 500 ticks ÷ 500. Sem elas usa as do papel operacional (D30) e, sem nenhuma, 1/16. | Fase 3 |
+| D36 | O ponto de corte (`cutEpoch`) é o epoch do último tick que a descoberta **viu** (a foto enviada ao worker), não o da hora em que o resultado chega. Ticks que chegaram durante a rodada são fora da amostra. | Fase 3 |
+| D37 | "Validar" num padrão manual cria uma prova por volatilidade × contrato (7 × N), ligada pelo `manualId`. Desmarcar remove as que ainda não decidiram (CANDIDATO/EM PROVA, não fixadas); as aprovadas ficam. Cada prova carrega α = 5% de aprovar por sorte, por isso a tela avisa. | Fase 3 |
+| D38 | LIMPAR HISTÓRICO: por volatilidade apaga ticks (memória e IndexedDB) e os padrões do sym; por contrato apaga só os padrões do contrato (dígitos são crus, valem para todos); tudo zera. Pede confirmação. | Fase 3 |
+| D39 | Estado do laboratório em IndexedDB (`lab_state_v1`) gravado quando a estrutura muda (padrão novo/removido/novo status), no máximo 1 vez a cada 5 s, e a cada 30 s; sempre ao desligar. `rolling` vai como texto 1/0. A seção "Validados" do ranking vive na aba Gerados e na faixa Melhores padrões, não nos cards por volatilidade (`buildSymRanking().validated` segue vazio). | Fase 3 |
+| D40 | O comparativo "Padrões operados × Controle aleatório" usa só os pares sym × contrato que o papel operou (mesmo contrato, mesmo gale, item 9); o total do controle em todos os pares aparece à parte, com aviso de que não é comparável. O selo do laboratório é sempre MODO PAPEL até a Fase 4, qualquer que seja o modo do clássico. | Fase 2 (review) |
+| D41 | Substitui a D35: a taxa do controle segue o lado comparado na aba Controle (entradas do papel operacional do par nos últimos 500 ticks ÷ 500; sem entradas, 1/16). Com as entradas de validação de dezenas de padrões a taxa chegava a 1 por tick e o comparativo deixava de ter a mesma frequência (item 9). | Fase 3 (review) |
+| D42 | Estouro de gale acima de `approveMaxBusts` na prova reprova na hora (log "estouros acima do limite"): estouros só crescem, então a aprovação já ficou impossível e seguir até o teto só ocupava vaga. O padrão 0 é para confirmar com o cliente (pendência 6). | Fase 3 (review) |
+| D43 | A quarentena (D8) conta por epoch: o REPROVADO sai quando o tick mais antigo do histórico guardado é posterior à reprovação (histórico inteiro renovado). Sobrevive a recarregar a página. Reprovado gravado por versão antiga, sem epoch, recomeça a quarentena no último tick. Fixado em quarentena não some: volta a CANDIDATO com novo corte. | Fase 3 (review) |
+| D44 | Padrão de contrato desativado fica pausado (nem entrada nem descarte) até o contrato voltar; desativar um contrato apaga o payout guardado dele (menos o do ciclo de gale em andamento no papel, D29); importar padrão de contrato inativo conta como pulado; o LIMPAR por contrato lista também os contratos dos padrões guardados. | Fase 3 (review) |
 
 ### Pendências com o cliente
 
@@ -67,6 +80,8 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 3. **D9:** em "15 pontos abaixo do esperado", usamos como "esperado" a assertividade de validação no momento da aprovação.
 4. **Item 5.3** ("REPROVADO → descartado, ou volta a CANDIDATO se estiver fixado"): assumimos que o fixado reprovado ganha novo ponto de corte e LLR = 0.
 5. **Expectativa do item 0:** com RNG justo, praticamente nada chegará a APROVADO, e o automático real vai mostrar quase sempre "Aguardando padrão validado". O cliente precisa aceitar isso por escrito (cláusula "não garante lucro").
+6. **D42 / `approveMaxBusts` = 0:** com gale 2, um padrão com vantagem real de 3 pontos em Over 1 passa uns 470 ciclos na prova; a chance de nenhum estourar fica perto de 1/3. Com 0 estouros permitidos, quase nenhuma vantagem real é aprovada. Sugerir um limite por taxa (ex.: estouros ÷ ciclos) ou um número maior.
+7. **p-valor da descoberta (D15):** a aproximação normal infla falsos candidatos em contratos de taxa baixa (Over 8: 10 de 60 rodadas com RNG justo; Under 2: 5 de 60; padrões do projeto: 0 de 60). Propor o binomial exato no BH (o z segue na tela). O SPRT ainda barra esses padrões, então o custo é vaga e tempo de prova, não dinheiro.
 
 ---
 
@@ -536,72 +551,28 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 
 ---
 
-## Fase 3 — Gerador walk-forward (refinar antes de começar)
+## Fase 3 — Gerador walk-forward ✅ implementada (gate: sessão manual de 2 h pendente)
 
-### Tarefa 3.1: Descoberta com BH (pura + worker)
-- **`discovery.ts`:** `discover(input: { histories: Record<sym, number[]>; keys; minLen; maxLen; maxGales; bhMinOcc; q }) → { N, candidates: Array<{sym, key, pattern, pValue, stats}> }`.
-  - p-valor via `oneSidedPValue(rawAccuracy, theoreticalP(key), occurrences)` (D15).
-  - Só padrões com `occurrences ≥ bhMinOcc` entram no N.
-- **`discovery.worker.ts` + `discoveryRunner.ts` (D20):** roda a cada `discoverEvery` ticks (contador global) e no GERAR AGORA; descarta a rodada se a anterior ainda estiver ocupada.
-- **Linha no topo:** `Rodada atual: N = 10.416 testes · FDR 5% · candidatos aprovados pelo BH: 3`.
-- **Aceite:**
-  - RNG justo semeado, 5 000 dígitos × 7 × 2 contratos ⇒ candidatos ≈ 0 (verificar ≤ 2 em 10 seeds);
-  - viés plantado (depois de `LLLL`, Over 1 ganha 99%) ⇒ o padrão plantado é encontrado;
-  - o fallback sem `Worker` dá o mesmo resultado.
+### Tarefa 3.1: Descoberta com BH (pura + worker) ✅
+- `discovery.ts`: `discover({histories, keys, minLen, maxLen, maxGales, bhMinOcc, q}) → {N, candidates}` com p-valor contra o p0 teórico (D15); histórico < 500 é pulado. `discovery.worker.ts` (invólucro) e `discoveryRunner.ts` (`runDiscovery`: Worker com fallback síncrono, descarta a rodada se a anterior estiver ocupada). Testes em `labDiscovery.test.ts`: RNG justo ⇒ ≤ 2 candidatos em 10 seeds × 7 volatilidades; viés plantado (WWWW em Over 1 com 99%) é encontrado.
+- Engine: `generateNow()` (GERAR AGORA), disparo automático com `discoveryOn` a cada `discoverEvery` ticks (contador global), `whenIdle()`. Linha `Rodada atual: N = … testes · FDR 5% · candidatos aprovados pelo BH: …` na aba Gerados.
 
-### Tarefa 3.2: Ciclo de vida
-- **`lifecycle.ts`:** estados da tabela de decisões + `reprovado`.
-  - Ao criar o candidato: grava `cutEpoch` = epoch do tick de criação (spec 5.1) e congela `discoveryStats`.
-  - Dedupe e limite (D16). Quarentena (D8).
-  - Cadeado (FIXADO): nunca é removido; fixado + REPROVADO ⇒ volta a CANDIDATO com novo corte e LLR 0.
-  - A primeira entrada de validação leva CANDIDATO → EM PROVA.
-- **Aceite:**
-  - tabela de transições com teste para cada seta;
-  - quarentena bloqueia a redescoberta até chegarem `historyMax` ticks novos;
-  - limite de 200 mantém os de menor p-valor.
+### Tarefa 3.2: Ciclo de vida ✅
+- `lifecycle.ts`: `PatternBook`, tabela `TRANSITIONS`/`canTransition` (teste para cada seta e para as proibidas), `ingest` (dedupe, quarentena D8 pelo próprio registro REPROVADO, limite D32), `addManual`, `pin`/`remove` (cadeado), `release`, `clear`, `reactivate`, `snapshot`/`restore` (nunca lança). Fixado reprovado volta a CANDIDATO com novo corte e LLR 0 (pendência 4 com o cliente). Testes em `labLifecycle.test.ts`.
 
-### Tarefa 3.3: Validação sombra + SPRT
-- **Validação:** a cada tick, para todo padrão EM PROVA / APROVADO daquele sym × contrato:
-  - quando o padrão se forma (D2, fora da amostra, só ticks com `epoch > cutEpoch`), o tick seguinte é uma entrada de validação;
-  - a entrada é Bernoulli → `sprtStep` com p0 = `breakEven(payout no tick do disparo)` (D7);
-  - payout null ⇒ descarta (D17);
-  - a sombra usa $1 + gale para estouros e $.
-- **Decisão:**
-  - `llr ≥ A && entries ≥ sprtMinEntries && busts ≤ approveMaxBusts` ⇒ APROVADO;
-  - `llr ≤ B` ⇒ REPROVADO;
-  - `entries ≥ sprtMaxEntries` ⇒ REPROVADO.
-  - Sem "pular a prova" para padrões gerados. Padrão manual só entra na validação com "validar" marcado.
-- **`SprtBar`:** vai de B (vermelho) a A (verde), com o ponto atual e o rótulo `LLR +1,32 · 87 entradas`.
-- **Aceite:**
-  - tick com `epoch ≤ cutEpoch` é ignorado;
-  - uma sequência determinística atinge A no índice esperado;
-  - o teto reprova;
-  - estatísticas de descoberta e de validação nunca se misturam: campos separados, e o teste verifica que as de descoberta não mudam após 50 entradas de validação.
+### Tarefa 3.3: Validação sombra + SPRT ✅
+- `validation.ts`: `ShadowValidator` avalia CANDIDATO/EM PROVA/APROVADO/EM QUEDA do sym em paralelo, só com `epoch > cutEpoch`; cada disparo é uma entrada Bernoulli (D7) liquidada no tick seguinte com o payout do disparo; stake virtual $1 com gale congelado no ciclo; sem payout descarta e consome a ocorrência (D17, D2). Decisão no `PatternBook.recordEntry`: `llr ≥ A` + piso + estouros ⇒ APROVADO; `llr ≤ B` ⇒ REPROVADO; teto ⇒ REPROVADO. Descoberta e validação em campos separados (teste). Testes em `labValidation.test.ts` e `labEngineGenerated.test.ts`.
+- UI: `SprtBar` (`LLR +1,32 · 87 entradas`, limites −1,56 e +2,77).
 
-### Tarefa 3.4: Reavaliação contínua e suspensão
-- **Janela móvel:** últimas `rollingWindow` entradas fora da amostra (papel operacional + real + sombra pós-aprovação).
-  - Wilson < empate ⇒ EM QUEDA (sem real).
-  - Após `fallingToSuspend` reavaliações seguidas ⇒ SUSPENSO.
-  - Voltou acima do empate ⇒ APROVADO.
-- **Regra de queda (D9b):** aviso no log + botão "Reativar", que leva a EM PROVA com LLR 0, nunca direto para APROVADO.
-- **Rótulo:** métricas validadas com `margem validada`, em verde ou vermelho.
-- **Aceite:** cada transição com teste unitário; padrão fixado abaixo do empate não opera real.
+### Tarefa 3.4: Reavaliação contínua e suspensão ✅ (ver D33, D34)
+- Janela móvel + D9(b) dentro de `PatternBook`; botão Reativar leva a EM PROVA com LLR 0 e novo corte. `margem validada` em verde/vermelho na aba Gerados e na faixa Melhores padrões (só APROVADO entra na faixa).
 
-### Tarefa 3.5: Aba Gerados + exportar/importar + limpar
-- **`GeneratedTab`:** lista com filtro por status, dígitos acumulados por volatilidade, contador de reprovações e contador de descartadas sem payout.
-- **Persistência:** estado do laboratório no IndexedDB (store `state`, chave `lab_state_v1`), salvo a cada mudança de status e a cada 30 s.
-- **Exportar/importar:**
-  - exportar gera JSON `{version: 1, patterns: [...]}`;
-  - na importação, todo padrão entra como CANDIDATO, com corte **novo** e validação zerada;
-  - linhas malformadas são puladas e a função devolve `{imported, skipped}`.
-- **LIMPAR HISTÓRICO:** por volatilidade, por contrato ou tudo, com confirmação.
-- **Aceite:** importar um APROVADO gera CANDIDATO; JSON malformado não lança erro; limpar por contrato mantém os outros contratos.
+### Tarefa 3.5: Aba Gerados + exportar/importar + limpar ✅ (ver D37–D39)
+- `GeneratedTab`: filtro por status, contadores (reprovações, descartadas sem payout), dígitos por volatilidade, Fixar/Remover/Reativar, descoberta automática, FDR, ocorrências mínimas, GERAR AGORA, Exportar/Importar JSON (`{version:1, patterns}`; importa tudo como CANDIDATO com corte novo; devolve `{imported, skipped}`), LIMPAR HISTÓRICO com confirmação.
+- Caixa "validar" dos padrões manuais habilitada (por item e no formulário).
+- Persistência `lab_state_v1` (D39) e `LabRuntime` recarrega com `loadLab()`.
 
-**Gate da Fase 3:**
-- suíte verde;
-- sessão de 2 h em papel: a descoberta roda e os candidatos avançam;
-- com dado justo, nada é aprovado por sorte (esperado);
-- sem travamento na thread principal (nenhuma long task > 50 ms no painel Performance).
+**Gate da Fase 3:** ✅ suíte verde (só a falha antiga #12) · ✅ `labOn=false` idêntico (nada nasce) · ✅ `onTick` < 2 ms com 200 padrões em validação · ✅ estado sobrevive a reabrir · ⏳ sessão de 2 h em papel com conta conectada (descoberta roda e candidatos avançam) · ⏳ nenhuma long task > 50 ms no painel Performance.
 
 ---
 
@@ -690,3 +661,6 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 | 2026-11-28 | Fase 1 implementada com TDD (tarefas 1.1–1.8). Desvios do plano, todos para melhor testabilidade: (1) `planHistoryRequests` devolve `{ requests, replace }` e usa `end: 'latest' \| 'before-oldest'`; lacuna maior que uma página recarrega o sym inteiro para não deixar buraco no histórico; (2) `loadHistory` recebe `toDigit` injetado (a regra do dígito vive em `useBearBot2.extractLastDigit`) e `nowEpoch`; (3) novo `labRuntime.ts` (Deriv ↔ engine sem React, com fila de ticks durante a carga) e o hook ficou fino; (4) config ganhou `rankMinOcc` (padrão 5) e `clampLabConfig` descarta contratos/padrões manuais malformados vindos de storage corrompido; (5) o engine expõe `getDigits` e `getRngHealth` (cache de 50 ticks); (6) a página ganhou a tira de abas Clássico \| Laboratório W/L sempre visível, o clássico segue montado (só escondido). Pendente: conferência visual e com conta conectada. |
 | 2026-11-28 | Code review das Fases 0–1 (subagente revisor; 188/188 testes da mudança verdes, benchmark ~1,65 ms/tick com janela cheia). Corrigido com TDD: (1) saúde do RNG congelava com o histórico cheio: cache agora usa contador monotônico de ticks por sym e é invalidado no `seed`; (2) campo Janela gravava a cada tecla e o valor limitado atropelava o rascunho: agora grava só no Enter/blur; (3) PADRÃO FORMANDO ficava sempre aceso: `isForming` (puro, em `patternMath`) respeita D2 e a faixa só considera as linhas exibidas; (4) IndexedDB nunca fechava: `TickStore.close()`, chamado pelo `LabRuntime.stop()` depois do flush e no caminho abortado; `onversionchange` fecha a conexão; (5) D26 registrado; (6) testes de descarte da pendência de papel em `abortOp`/`resetStats`/troca de `paperMode`. Menores corrigidos: payouts apagados ao desconectar a conta; cards aparecem durante a carga (hook assina o engine assim que ele nasce); store guarda no mínimo 508 ticks mesmo com `historyMax` 500; config alterada antes do engine existir é aplicada. Layout ajustado ao mockup (D27). Restantes no tech-debt #14–#16. Suíte: 1157/1158 (falha antiga #12). Pendente: conferência visual no dev com conta conectada. |
 | 2026-11-28 | Fase 2 implementada com TDD (tarefas 2.1–2.5). Desvios do plano: (1) papel operacional no módulo do laboratório (`PaperOperator`), sem `fireLabEntry` e sem tocar o `BearBot2Engine` (D28); (2) CSV próprio do laboratório em vez de estender o do clássico (D28); (3) parâmetros do ciclo congelados (D29); (4) taxa do controle vem do papel operacional até a Fase 3 (D30); (5) `LabConfig` ganhou `stake`, `galeMult`, `stopWin`, `stopLoss`; (6) o benchmark foi separado: `onTick` ≈ 0,06 ms e a reconstrução da view (a cada 250 ms) ≈ 2 ms. Pendente: sessão manual de 30 min em papel, conferência visual, e as 5 confirmações do cliente. |
+| 2026-11-28 | Code review da Fase 2 (subagente revisor, 313/313 testes do laboratório verdes). Corrigido com TDD: (1) controle comparado com os mesmos pares operados (`ControlGroup.totalsFor`, `PaperView.controlAll` à parte, D40); (2) controle gravado junto com o papel (`ControlGroup.snapshot/restore`), D31 reescrito; (3) ranking ganhou as colunas Custo/$1 e Resultado papel, e o resumo do topo mostra "Menor custo agora"; (4) log de padrão fora do ranking da janela não sai mais como `manual` com métricas vazias: origem vem dos padrões manuais cadastrados e as métricas são calculadas direto na janela; (5) `PaperLedger.restore` valida todo campo usado pelo view e pelo CSV. Menores corrigidos: ZERAR PAPEL não zera mais a frequência do controle (D30); entrada do controle leva a posição no ranking de custo; CSV põe `\r` entre aspas; selo sempre MODO PAPEL (D40); D29 reescrito para o saldo inicial. Restantes no tech-debt #17–#21. |
+| 2026-11-28 | Fase 3 implementada com TDD (tarefas 3.1–3.5). Desvios do plano: (1) livro de padrões `PatternBook` + `ShadowValidator` separados em `lifecycle.ts` e `validation.ts`; (2) D32–D39 (limite só remove candidato sem prova; janela móvel por entradas da sombra; `reevalEvery` novo; corte = último tick que a descoberta viu; validar manual = uma prova por volatilidade × contrato; semântica do LIMPAR; gravação do estado com intervalo mínimo); (3) a seção "Validados" ficou na aba Gerados e na faixa Melhores padrões. Achados no caminho: o contador da descoberta parava com o livro vazio (corrigido); `flush` reentrante em rajada de ticks regravava o mesmo lote (agora o lote sai da fila antes do primeiro await); `PaperLedger.add` copiava 2000 registros por entrada (agora in-place). Pendente: sessão de 2 h em papel, conferência visual e as 5 confirmações do cliente. |
+| 2026-11-28 | Code review da Fase 3 (subagente revisor; 430/430 testes do laboratório verdes, descoberta síncrona 58 ms com 5 000 dígitos × 7 × 3 contratos). Corrigido com TDD: (1) quarentena contava ticks da sessão e não terminava após recarregar: agora por epoch (D43); (2) `lab_state_v1` corrompido derrubava o `onTick` a cada tick ou deixava o LLR em NaN: `PatternBook.restore` normaliza cada campo e `runLab` não deixa falha do laboratório parar a gravação de ticks; (3) rodada de descoberta em andamento repunha padrões depois do LIMPAR: contador `dataGen` descarta a rodada; (4) padrões de contrato desativado viravam zumbis (D44); (5) taxa do controle voltou a seguir o papel operado (D41); (6) estouro acima do limite reprova na hora (D42). Menores corrigidos: fixado em quarentena não é apagado; FDR com vírgula. Pendências 6 e 7 com o cliente. Restantes no tech-debt #22–#29. |

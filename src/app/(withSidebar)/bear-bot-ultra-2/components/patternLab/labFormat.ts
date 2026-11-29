@@ -46,3 +46,19 @@ export function kindTextTone(kind: string): string {
   if (kind === 'under') return 'text-orange-300 border-orange-500/50';
   return 'text-purple-300 border-purple-500/50';
 }
+
+/** Dinheiro com sinal: +$0,20 / −$1,00. */
+export function fmtUsdSigned(n: number): string {
+  return `${n >= 0 ? '+' : '−'}$${Math.abs(n).toFixed(2).replace('.', ',')}`;
+}
+
+/** LLR com sinal e vírgula: +1,32 / −0,40. */
+export function fmtLlr(x: number): string {
+  const v = Math.abs(x) < 0.005 ? 0 : x;
+  return `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2).replace('.', ',')}`;
+}
+
+/** Inteiro com ponto de milhar: 10.416. */
+export function fmtInt(n: number): string {
+  return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}

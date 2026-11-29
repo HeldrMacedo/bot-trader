@@ -125,4 +125,36 @@ describe('ControlGroup', () => {
     expect(g.totals().entries).toBe(0);
     expect(g.records).toEqual([]);
   });
+
+  it('totalsFor soma só os pares pedidos', () => {
+    const g = new ControlGroup(9);
+    run(g, digits(800, 3));
+    const a = g.statsFor('R_100', 'over:1');
+    const t = g.totalsFor(['R_100|over:1']);
+    expect(t.entries).toBe(a.entries);
+    expect(t.wins).toBe(a.wins);
+    expect(t.unitPnl).toBeCloseTo(a.unitPnl, 4);
+    expect(g.totalsFor([]).entries).toBe(0);
+    expect(g.totalsFor([]).hitRate).toBeNull();
+  });
+
+  it('snapshot e restore preservam estatísticas, gale, registros e descartadas', () => {
+    const g = new ControlGroup(9);
+    run(g, digits(800, 3));
+    run(g, [1, 2], ctx({ payoutFor: () => null, rateFor: () => 1 }));
+    const g2 = new ControlGroup(9);
+    g2.restore(JSON.parse(JSON.stringify(g.snapshot())));
+    expect(g2.totals()).toEqual(g.totals());
+    expect(g2.statsFor('R_100', 'under:7')).toEqual(g.statsFor('R_100', 'under:7'));
+    expect(g2.records).toHaveLength(g.records.length);
+  });
+
+  it('restore ignora lixo sem lançar', () => {
+    const g = new ControlGroup(9);
+    for (const bad of [null, 3, 'x', { pairs: 7 }, { pairs: { 'R_100|over:1': { stats: { entries: 'a' } } } }]) {
+      expect(() => g.restore(bad as never)).not.toThrow();
+    }
+    expect(g.totals().entries).toBe(0);
+  });
 });
+
