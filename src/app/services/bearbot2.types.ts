@@ -365,3 +365,15 @@ export function isWinCheck(r: number, mode: string, digit: number, comboUnder = 
   }
   return false;
 }
+
+/** Último dígito do preço, com as casas decimais de cada volatilidade (null se desconhecida). */
+export function extractLastDigit(price: number, symbol: string): number | null {
+  const pipSizes: Record<string, number> = {
+    R_100: 2, R_75: 4, R_50: 4, R_25: 3, R_10: 3,
+    RDBEAR: 4, RDBULL: 4,
+  };
+  const pip = pipSizes[symbol];
+  if (pip === undefined) return null;
+  const priceStr = price.toFixed(pip);
+  return Number(priceStr.slice(-1));
+}

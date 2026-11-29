@@ -3,21 +3,13 @@ import { BearBotEngine, createEngine } from '../services/BearBot2Engine';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import {
-  BotConfig, BotState, MARKETS, ProposalEntry,
+  BotConfig, BotState, MARKETS, ProposalEntry, extractLastDigit,
 } from '../services/bearbot2.types';
 
 const SAFETY_TIMEOUT_MS = 30_000;
 
-export function extractLastDigit(price: number, symbol: string): number | null {
-  const pipSizes: Record<string, number> = {
-    R_100: 2, R_75: 4, R_50: 4, R_25: 3, R_10: 3,
-    RDBEAR: 4, RDBULL: 4,
-  };
-  const pip = pipSizes[symbol];
-  if (pip === undefined) return null;
-  const priceStr = price.toFixed(pip);
-  return Number(priceStr.slice(-1));
-}
+// extractLastDigit vive em bearbot2.types (puro); reexportado aqui para quem já importava do hook
+export { extractLastDigit };
 
 function isTerminalContract(contract: any): boolean {
   if (contract.is_valid_to_sell === 1 || contract.is_sold === 1 || contract.is_sold === true) return true;

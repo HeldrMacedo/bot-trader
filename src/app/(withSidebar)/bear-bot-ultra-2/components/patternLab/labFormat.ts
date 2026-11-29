@@ -1,3 +1,5 @@
+import type { LabStatus } from '../../../../services/patternLab/types';
+
 const MINUS = '−';
 const comma = (n: number, d: number) => n.toFixed(d).replace('.', ',');
 /** Arredonda 1 casa afastando do zero na metade, simétrico para positivos e negativos. */
@@ -62,3 +64,13 @@ export function fmtLlr(x: number): string {
 export function fmtInt(n: number): string {
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
+
+/** Rótulo e cores de cada status de padrão. */
+export const STATUS: Record<LabStatus, { label: string; tone: string }> = {
+  candidato: { label: 'CANDIDATO', tone: 'bg-slate-500/15 text-slate-300 border-slate-500/40' },
+  em_prova: { label: 'EM PROVA', tone: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
+  aprovado: { label: 'APROVADO', tone: 'bg-green-500/15 text-green-300 border-green-500/40' },
+  em_queda: { label: 'EM QUEDA', tone: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40' },
+  suspenso: { label: 'SUSPENSO', tone: 'bg-red-500/15 text-red-300 border-red-500/40' },
+  reprovado: { label: 'REPROVADO', tone: 'bg-red-900/30 text-red-400 border-red-800/60' },
+};

@@ -305,3 +305,19 @@ describe('engine — revisão da Fase 3', () => {
     expect(rows.length / 3000).toBeLessThan(1 / 16 + 0.015);
   });
 });
+
+describe('LIMPAR só afeta a sombra dos padrões apagados (#24)', () => {
+  it('limpar R_100 não zera o estado de validação de R_50', async () => {
+    const { e } = make(random(600, 5));
+    e.seed('R_50', random(600, 6).map((d, i) => ({ sym: 'R_50', epoch: 1 + i, digit: d })));
+    e.setPayout('R_50', 'over:1', 0.2);
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: 'R_50', key: 'over:1', pattern: 'LLLL' }] }));
+    let ep = 500_000;
+    const f50 = (ds: number[]) => ds.forEach(d => e.onTick({ sym: 'R_50', epoch: ep++, digit: d }));
+    f50([0, 0, 0]);                                  // 3 L acumulados na sombra de R_50
+    await e.clearData({ sym: 'R_100' });
+    f50([0, 5]);                                     // 4º L completa o padrão; o 5 é a entrada
+    const p = e.getView().generated.patterns.find(x => x.sym === 'R_50')!;
+    expect(p.validation.entries).toBe(1);
+  });
+});

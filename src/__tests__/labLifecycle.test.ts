@@ -403,3 +403,31 @@ describe('clamp do SPRT (#27)', () => {
     expect(c.sprtMaxEntries).toBeGreaterThanOrEqual(c.sprtMinEntries);
   });
 });
+
+describe('remover REPROVADO não pula a quarentena (#23)', () => {
+  it('remove recusa um REPROVADO: a quarentena continua até o histórico renovar', () => {
+    const { b, id } = bookWith();
+    for (let i = 0; i < 60 && b.get(id)!.status !== 'reprovado'; i++) b.recordEntry(id, loss(), ENT, cfg);
+    expect(b.get(id)!.status).toBe('reprovado');
+    expect(b.remove(id)).toBe(false);
+    expect(b.get(id)).toBeTruthy();
+    expect(b.ingest(res(cand('LLLL')), ctx(2000, ENT.seq + 5), cfg).added).toBe(0);
+  });
+});
+
+describe('LIMPAR respeita o cadeado e manuais não ocupam vaga (#28)', () => {
+  it('clear mantém os fixados', () => {
+    const b = new PatternBook();
+    b.ingest(res(cand('LLLL'), cand('WLLL')), ctx(), cfg);
+    b.pin(patternId('R_100', 'over:1', 'LLLL'), true);
+    expect(b.clear({})).toBe(1);
+    expect(b.get(patternId('R_100', 'over:1', 'LLLL'))).toBeTruthy();
+    expect(b.get(patternId('R_100', 'over:1', 'WLLL'))).toBeUndefined();
+  });
+
+  it('padrões manuais/importados não contam no limite de ativos', () => {
+    const b = new PatternBook();
+    for (const p of ['LLLL', 'WLLL', 'LWLL', 'LLWL']) b.addManual('R_100', 'over:1', p, ctx(), cfg);
+    expect(b.ingest(res(cand('WWLL', 0.01), cand('LWWL', 0.02), cand('LLWW', 0.03)), ctx(), cfg).added).toBe(3);
+  });
+});

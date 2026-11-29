@@ -518,7 +518,7 @@ export class PatternLabEngine {
     }
     this.dataGen++;
     this.book.clear({ sym, key });
-    this.validator.reset();
+    this.validator.prune(new Set(this.book.list().map(p => p.id))); // só some o estado dos padrões apagados
     if (!sym && !key) this.round = null;
     this.cfgVersion++; // invalida caches de view por sym
     this.touchLab();

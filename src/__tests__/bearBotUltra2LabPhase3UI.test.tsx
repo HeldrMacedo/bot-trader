@@ -253,3 +253,12 @@ describe('faixa Melhores padrões', () => {
     expect(screen.getByTestId('best-R_100').textContent).toMatch(/Nenhum padrão validado/);
   });
 });
+
+describe('Remover REPROVADO (#23)', () => {
+  it('o botão fica desabilitado enquanto o padrão está em quarentena', async () => {
+    const e = await engineWithCandidate();
+    const id = 'R_100|over:1|WWWW';
+    setup(e, (v) => ({ ...v, generated: { ...v.generated, patterns: v.generated.patterns.map(p => (p.id === id ? { ...p, status: 'reprovado' as const } : p)) } }));
+    expect((within(screen.getByTestId(`gen-row-${id}`)).getByRole('button', { name: /Remover/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

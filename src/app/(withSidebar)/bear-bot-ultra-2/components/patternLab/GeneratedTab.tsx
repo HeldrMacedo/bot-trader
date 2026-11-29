@@ -10,7 +10,7 @@ import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
 import NumField from './NumField';
 import SprtBar from './SprtBar';
-import { contractTone, fmtInt, fmtPct, fmtPts } from './labFormat';
+import { STATUS, contractTone, fmtInt, fmtPct, fmtPts } from './labFormat';
 
 interface Props {
   view: LabView;
@@ -19,14 +19,6 @@ interface Props {
   actions: LabActions;
 }
 
-const STATUS: Record<LabStatus, { label: string; tone: string }> = {
-  candidato: { label: 'CANDIDATO', tone: 'bg-slate-500/15 text-slate-300 border-slate-500/40' },
-  em_prova: { label: 'EM PROVA', tone: 'bg-blue-500/15 text-blue-300 border-blue-500/40' },
-  aprovado: { label: 'APROVADO', tone: 'bg-green-500/15 text-green-300 border-green-500/40' },
-  em_queda: { label: 'EM QUEDA', tone: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40' },
-  suspenso: { label: 'SUSPENSO', tone: 'bg-red-500/15 text-red-300 border-red-500/40' },
-  reprovado: { label: 'REPROVADO', tone: 'bg-red-900/30 text-red-400 border-red-800/60' },
-};
 const STATUS_ORDER: LabStatus[] = ['aprovado', 'em_queda', 'em_prova', 'candidato', 'suspenso', 'reprovado'];
 
 function download(name: string, text: string, type: string): void {
@@ -199,7 +191,8 @@ export default function GeneratedTab({ view, config, updateConfig, actions }: Pr
                         </button>
                         <button
                           type="button"
-                          disabled={p.pinned}
+                          disabled={p.pinned || p.status === 'reprovado'}
+                          title={p.status === 'reprovado' ? 'Em quarentena: sai sozinho quando o histórico renovar.' : undefined}
                           onClick={() => actions.removePattern(p.id)}
                           className="px-1.5 py-0.5 rounded border border-[#2e3a52] hover:border-red-500/60 disabled:opacity-40"
                         >
@@ -237,6 +230,7 @@ export default function GeneratedTab({ view, config, updateConfig, actions }: Pr
         {importMsg && <span data-testid="gen-import-result" className="text-[#c3ccdb]">{importMsg}</span>}
         <span className="text-[#8593aa]">Todo padrão importado entra como CANDIDATO, com corte novo e validação zerada.</span>
 
+        <span className="text-[#8593aa]">O LIMPAR mantém os padrões fixados.</span>
         <span className="ml-auto flex items-center gap-2">
           <select
             aria-label="Escopo da limpeza"

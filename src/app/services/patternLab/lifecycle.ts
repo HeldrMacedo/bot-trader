@@ -172,7 +172,8 @@ export class PatternBook {
   /** Remove respeitando o cadeado. */
   remove(id: string): boolean {
     const p = this.map.get(id);
-    if (!p || p.pinned) return false;
+    // REPROVADO fica até o fim da quarentena: apagar o registro deixaria a descoberta reencontrá-lo já (D8)
+    if (!p || p.pinned || p.status === 'reprovado') return false;
     this.map.delete(id);
     this.structVersion++;
     return true;
@@ -183,6 +184,7 @@ export class PatternBook {
     let n = 0;
     for (const [id, p] of [...this.map]) {
       if ((filter.sym && p.sym !== filter.sym) || (filter.key && p.key !== filter.key)) continue;
+      if (p.pinned) continue; // o cadeado vale também para o LIMPAR
       this.map.delete(id);
       n++;
     }
@@ -287,7 +289,8 @@ export class PatternBook {
 
   private activeCount(): number {
     let n = 0;
-    for (const p of this.map.values()) if (activeStatus(p.status)) n++;
+    // só os gerados contam: manual e importado nunca são barrados nem descartados (D32)
+    for (const p of this.map.values()) if (p.origin === 'gerado' && activeStatus(p.status)) n++;
     return n;
   }
 

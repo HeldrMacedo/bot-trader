@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { contractLabel } from '../../../../services/patternLab/contracts';
 import { formatPattern } from '../../../../services/patternLab/patternMath';
-import type { PaperView, SymView } from '../../../../services/patternLab/PatternLabEngine';
+import type { GeneratedPatternView, PaperView, SymView } from '../../../../services/patternLab/PatternLabEngine';
 import { buildSymRanking } from '../../../../services/patternLab/ranking';
 import type { LabActions } from '../../../../hooks/useBearPatternLab';
 import type { LabConfig } from '../../../../services/patternLab/types';
@@ -11,7 +11,7 @@ import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
 import { LAB_HINTS, type LabHintKey } from './labHints';
 import { WINDOW_BUFFER } from '../../../../services/patternLab/types';
-import { contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
+import { STATUS, contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
 import { formatCents } from '../../../../services/patternLab/cost';
 
 interface Props {
@@ -22,6 +22,8 @@ interface Props {
   paper: PaperView;
   actions: LabActions;
   mode?: 'PAPEL' | 'REAL';
+  /** Padrões do livro (status de cada linha do ranking). */
+  generated?: GeneratedPatternView[];
   /** null = todos os contratos. */
   contractFilter: string | null;
 }
@@ -51,12 +53,13 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Ação', hint: null },
 ];
 
-export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL' }: Props) {
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const rows = buildSymRanking(view, {
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
   }).exploratory;
   const sel = paper.selection;
+  const statusBy = new Map((generated ?? []).filter(g => g.sym === sym).map(g => [`${g.key}|${g.pattern}`, g]));
   const realBy = new Map(paper.real.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const real = mode === 'REAL';
@@ -198,7 +201,14 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                           <span key={o} className={`mr-1 rounded text-[9px] px-1.5 py-0.5 ${o === 'manual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#1f2738] text-[#8593aa]'}`}>{o}</span>
                         ))}
                       </td>
-                      <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa]">—</td>
+                      {(() => {
+                        const g = statusBy.get(`${r.key}|${r.pattern}`);
+                        return (
+                          <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa] whitespace-nowrap">
+                            {g ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[g.status].tone}`}>{STATUS[g.status].label}</span> : '—'}
+                          </td>
+                        );
+                      })()}
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>

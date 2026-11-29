@@ -10,7 +10,7 @@ import type { LabView, RealBridge } from '../services/patternLab/PatternLabEngin
 import type { RngHealth } from '../services/patternLab/rngHealth';
 import { openTickStore } from '../services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabMode } from '../services/patternLab/types';
-import { extractLastDigit } from './useBearBot2';
+import { extractLastDigit } from '../services/bearbot2.types';
 
 /** Intervalo mínimo entre atualizações da tela (os ticks chegam bem mais rápido que isso). */
 const VIEW_THROTTLE_MS = 250;

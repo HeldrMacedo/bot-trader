@@ -288,3 +288,15 @@ describe('resultado real na tela (#36)', () => {
     expect(texts.some(t => t === '1 · +$0,20')).toBe(true);
   });
 });
+
+describe('coluna Status do ranking (#26)', () => {
+  it('mostra o status do padrão quando ele está no livro e "—" quando não está', () => {
+    const e = engineWith();
+    const rows = buildSymRanking(e.getView().syms[SYM], { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2.1 }).exploratory;
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: rows[0].key, pattern: rows[0].pattern }] }));
+    setup(e);
+    const cells = within(screen.getByTestId(`vol-card-${SYM}`)).getAllByTestId('cell-status').map(c => c.textContent);
+    expect(cells[0]).toBe('CANDIDATO');
+    expect(cells.slice(1).every(t => t === '—')).toBe(true);
+  });
+});

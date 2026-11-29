@@ -151,3 +151,19 @@ describe('exportLabTradesCSV', () => {
     expect(exportLabTradesCSV([])).toBe(LAB_CSV_HEADER.join(','));
   });
 });
+
+describe('CSV: id único entre papel, real e controle (#20)', () => {
+  it('prefixa o id pelo tipo para não repetir entre as três listas', async () => {
+    const { exportLabTradesCSV } = await import('../app/services/patternLab/ledger');
+    const base = { t: '2026-11-28T15:00:00.000Z', sym: 'R_100', key: 'over:1', pattern: 'LLLL', galeLevel: 0, baseStake: 1, stake: 1, payout: 0.2, entryDigit: 0, exitDigit: 7, result: 'WIN' as const, profit: 0.2, balance: null };
+    const meta = (kind: 'padrao' | 'controle') => ({ kind, origins: [], status: null, rank: null, patternLen: 4, wilson: null, margin: null, marginKind: 'estimada' as const, expectationPer1: null, windowSize: 300, validationEntries: null, llr: null, costPer1: null, costRank: null });
+    const csv = exportLabTradesCSV([
+      { ...base, id: 1, mode: 'PAPEL', meta: meta('padrao') },
+      { ...base, id: 1, mode: 'REAL', meta: meta('padrao') },
+      { ...base, id: 1, mode: 'PAPEL', meta: meta('controle') },
+    ]);
+    const ids = csv.split('\n').slice(1).map(l => l.split(',')[0]);
+    expect(ids).toEqual(['P1', 'R1', 'C1']);
+    expect(new Set(ids).size).toBe(3);
+  });
+});

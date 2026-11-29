@@ -133,13 +133,13 @@ const cell = (v: string | number | null | undefined): string => {
 };
 const num = (v: number | null, digits: number): string => (v === null || !Number.isFinite(v) ? '' : v.toFixed(digits));
 
-/** Uma linha por entrada, mais nova primeiro (a ordem do ledger). Ponto decimal; separador vírgula. */
+/** O id leva prefixo do tipo (P papel, R real, C controle): cada lista numera a partir de 1. Uma linha por entrada, mais nova primeiro (a ordem do ledger). Ponto decimal; separador vírgula. */
 export function exportLabTradesCSV(records: LabTradeRecord[]): string {
   const lines = [LAB_CSV_HEADER.join(',')];
   for (const r of records) {
     const m = r.meta;
     lines.push([
-      r.id, r.t, r.mode, m.kind, r.sym, r.key, r.pattern, m.patternLen, m.origins.join('+'), m.status ?? '',
+      `${m.kind === 'controle' ? 'C' : r.mode === 'REAL' ? 'R' : 'P'}${r.id}`, r.t, r.mode, m.kind, r.sym, r.key, r.pattern, m.patternLen, m.origins.join('+'), m.status ?? '',
       m.rank, num(m.wilson, 4), num(m.margin, 4), m.marginKind, num(m.expectationPer1, 4), num(r.payout, 4), m.windowSize,
       m.validationEntries, num(m.llr, 4), num(m.costPer1, 4), m.costRank,
       r.galeLevel, r.baseStake.toFixed(2), r.stake.toFixed(2), r.entryDigit, r.exitDigit, r.result, r.profit.toFixed(2),
