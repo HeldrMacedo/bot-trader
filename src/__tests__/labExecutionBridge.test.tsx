@@ -20,13 +20,14 @@ function mk() {
   const resetGale = vi.fn();
   let staleConfig: BotConfig | null = null; // props do React um render atrasado
   const setExternalHold = vi.fn();
+  let lateFlag = false;
   const bot: BridgeBot = {
     get state() { return state; }, get config() { return staleConfig ?? config; },
     executeExternal, resetGale, getLiveState: () => state,
-    getLiveConfig: () => config, setExternalHold,
+    getLiveConfig: () => config, setExternalHold, hasLateContract: () => lateFlag,
   };
-  const actions = { setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn() };
-  return { bot, actions, executeExternal, resetGale, setExternalHold,
+  const actions = { setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn(), recordLateRealResult: vi.fn() };
+  return { bot, actions, executeExternal, setLate: (v: boolean) => { lateFlag = v; }, resetGale, setExternalHold,
     freezeProps: () => { staleConfig = { ...config }; },
     set: (s: Partial<BotState>) => { state = { ...state, ...s } as BotState; },
     setCfg: (c: Partial<BotConfig>) => { config = { ...config, ...c } as BotConfig; } };
@@ -266,24 +267,58 @@ describe('trava do clássico durante ciclo REAL', () => {
 });
 
 describe('lock solto por timeout (#33)', () => {
-  it('depois de um timeout o gate fecha por um tempo para o contrato velho liquidar na Deriv', async () => {
+  async function timeoutCase(late: boolean) {
     vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date('2026-11-28T15:00:00Z'));
-      const t = setup();
-      t.set({ tradeLock: true });
-      t.bridge().fire(REQ);
-      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-      t.rerender();
-      t.set({ tradeLock: false });          // timeout de segurança soltou o lock sem trade novo
-      t.rerender();
-      expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
-      expect(t.bridge().gate()).toMatch(/contrato anterior/i);
-      vi.setSystemTime(new Date('2026-11-28T15:00:20Z'));
-      expect(t.bridge().gate()).toMatch(/contrato anterior/i);
-      vi.setSystemTime(new Date('2026-11-28T15:01:05Z'));
-      expect(t.bridge().gate()).toBeNull();
-    } finally { vi.useRealTimers(); }
+    vi.setSystemTime(new Date('2026-11-28T15:00:00Z'));
+    const t = setup();
+    t.set({ tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender();
+    t.setLate(late);
+    t.set({ tradeLock: false });          // timeout de segurança soltou o lock sem trade novo
+    t.rerender();
+    return t;
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('com contrato ainda aberto: aborta marcando "tardio" e fecha o gate por 60 s', async () => {
+    const t = await timeoutCase(true);
+    expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+    expect(t.actions.realAborted).toHaveBeenCalledWith({ late: true });
+    expect(t.bridge().gate()).toMatch(/contrato anterior/i);
+    vi.setSystemTime(new Date('2026-11-28T15:00:20Z'));
+    expect(t.bridge().gate()).toMatch(/contrato anterior/i);
+    vi.setSystemTime(new Date('2026-11-28T15:01:05Z'));
+    expect(t.bridge().gate()).toBeNull();
+  });
+
+  it('erro de compra (sem contrato aberto) não espera nada', async () => {
+    const t = await timeoutCase(false);
+    expect(t.actions.realAborted).toHaveBeenCalledWith({ late: false });
+    expect(t.bridge().gate()).toBeNull();
+  });
+
+  it('o resultado tardio chega como TradeLog e vira recordLateRealResult; a espera acaba', async () => {
+    const t = await timeoutCase(true);
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 1, resultado: 'LOSS', lucro: '-1.00', saiu: 0 })] });
+    t.rerender();
+    expect(t.actions.recordLateRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordLateRealResult).toHaveBeenCalledWith({ win: false, profit: -1, stake: 1, payout: null, entryDigit: 0, exitDigit: 0 });
+    expect(t.actions.recordRealResult).not.toHaveBeenCalled();
+    expect(t.bridge().gate()).toBeNull();
+    t.rerender();
+    expect(t.actions.recordLateRealResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('trade de outro sym ou contrato não é tomado como o tardio', async () => {
+    const t = await timeoutCase(true);
+    t.set({ trades: [trade({ mercado: 'R_50', alvo: 1 })] });
+    t.rerender();
+    expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 4 }), ...t.bot.state.trades] });
+    t.rerender();
+    expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
   });
 
   it('recusa do prepareTrade (nunca travou) não abre a espera', async () => {

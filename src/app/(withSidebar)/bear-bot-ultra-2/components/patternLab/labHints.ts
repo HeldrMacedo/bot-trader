@@ -44,7 +44,7 @@ export const LAB_HINTS = {
   status: 'Situação do padrão no ciclo de validação (candidato, em prova, aprovado…). Padrões só da janela ainda não entraram na validação fora da amostra: aparecem com “—”.',
   custo: 'Quanto a casa cobra, em média, por $1 apostado neste contrato (taxa teórica × payout − perda). Vale para qualquer padrão do contrato; sem payout aparece “—”.',
   resultadoReal: 'Entradas e lucro deste padrão no REAL (ordens enviadas pelo engine do bot clássico). “—” = ainda não operado no real.',
-  resultadoPapel: 'Entradas e lucro deste padrão no papel operacional (todas as sessões guardadas, até as últimas 2000 entradas). “—” = ainda não operado.',
+  resultadoPapel: 'Entradas e lucro deste padrão no papel operacional (cumulativo, desde o último ZERAR PAPEL). “—” = ainda não operado.',
 } as const;
 
 export type LabHintKey = keyof typeof LAB_HINTS;

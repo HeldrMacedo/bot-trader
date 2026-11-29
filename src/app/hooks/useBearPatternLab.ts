@@ -61,7 +61,8 @@ export interface LabActions {
   // ── execução (Fase 4) ──
   setRealBridge(bridge: RealBridge | null): void;
   recordRealResult(res: Omit<ExternalResult, 'now'>): void;
-  realAborted(): void;
+  realAborted(opts?: { late?: boolean }): void;
+  recordLateRealResult(res: Omit<ExternalResult, 'now'>): void;
   requestMode(mode: LabMode, opts?: { confirmUnvalidated?: boolean }): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean };
   /** Encerra o ciclo de gale sem entrada aberta (no real também zera o gale do clássico). */
   endCycle(): { ok: true } | { ok: false; reason: string };
@@ -188,7 +189,8 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     clearData: async (filter) => { await runtimeRef.current?.engine?.clearData(filter); },
     setRealBridge: (b) => { bridgeRef.current = b; runtimeRef.current?.engine?.setRealBridge(b); },
     recordRealResult: (res) => { runtimeRef.current?.engine?.recordRealResult(res); },
-    realAborted: () => { runtimeRef.current?.engine?.realAborted(); },
+    realAborted: (opts) => { runtimeRef.current?.engine?.realAborted(opts); },
+    recordLateRealResult: (res) => { runtimeRef.current?.engine?.recordLateRealResult(res); },
     requestMode: (mode, opts) => runtimeRef.current?.engine?.requestMode(mode, opts) ?? NOT_READY,
     endCycle: () => runtimeRef.current?.engine?.endCycle() ?? NOT_READY,
     releasePause: (sym) => { runtimeRef.current?.engine?.releasePause(sym); },

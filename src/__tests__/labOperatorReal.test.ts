@@ -229,3 +229,88 @@ describe('stop do papel não vaza para o REAL (#34)', () => {
     expect(fired).toHaveLength(1);
   });
 });
+
+describe('PaperOperator — resultado real tardio (#33)', () => {
+  it('abortExternal guarda a entrada; restoreAborted a recoloca e o resultado segue o ciclo normal', () => {
+    const { op, feed, ctx, real, fired } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);                           // timeout: sem resultado ainda
+    expect(op.phase()).toBe('waiting');
+    expect(op.restoreAborted()).toBe(true);
+    expect(op.phase()).toBe('pending');
+    const rec = op.settleExternal(done(false), ctx());
+    expect(rec).toMatchObject({ mode: 'REAL', result: 'LOSS' });
+    expect(real.records).toHaveLength(1);
+    expect(op.galeLevel).toBe(1);                 // perda tardia sobe o gale
+    feed(W, ...toDigits('WWWL'));
+    expect(fired[fired.length - 1].galeLevel).toBe(1);
+  });
+
+  it('vitória tardia zera o ciclo', () => {
+    const { op, feed, ctx } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    op.restoreAborted();
+    op.settleExternal(done(true), ctx());
+    expect(op.galeLevel).toBe(0);
+    expect(op.isLocked()).toBe(false);
+  });
+
+  it('sem entrada abortada, restoreAborted devolve false', () => {
+    const { op } = setup();
+    expect(op.restoreAborted()).toBe(false);
+  });
+
+  it('com outra entrada já aberta não restaura (o resultado vira só registro)', () => {
+    const { op, feed, ctx, real } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    feed(W, ...toDigits('WWWL'));                 // nova entrada aberta
+    expect(op.phase()).toBe('pending');
+    expect(op.restoreAborted()).toBe(false);
+    expect(op.logLate(done(true), ctx())).not.toBeNull();
+    expect(real.records).toHaveLength(1);
+    expect(op.phase()).toBe('pending');           // a entrada nova segue intacta
+  });
+
+  it('a entrada abortada só vale uma vez', () => {
+    const { op, feed, ctx } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    expect(op.restoreAborted()).toBe(true);
+    op.settleExternal(done(true), ctx());
+    expect(op.restoreAborted()).toBe(false);
+  });
+
+  it('restaura a seleção se o automático já a tinha limpado', () => {
+    const { op, feed, ctx } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    op.clear();
+    expect(op.selection).toBeNull();
+    expect(op.restoreAborted()).toBe(true);
+    expect(op.selection).toMatchObject(SEL);
+    expect(op.settleExternal(done(true), ctx())).not.toBeNull();
+  });
+});
+
+describe('erro de compra não deixa nada a esperar', () => {
+  it('abortExternal sem timeout não permite restoreAborted', () => {
+    const { op, feed } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal();
+    expect(op.restoreAborted()).toBe(false);
+  });
+});

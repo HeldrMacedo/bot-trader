@@ -17,6 +17,8 @@ export interface BridgeBot {
   getLiveState(): BotState;
   /** Config FRESCA do engine (a prop `config` do React vem um render atrasada). */
   getLiveConfig(): BotConfig;
+  /** Há contrato real que passou do timeout e ainda pode liquidar (`useBearBot.hasLateContract`). */
+  hasLateContract(): boolean;
   /** Trava externa do clássico (startBot e disparo manual) enquanto o ciclo REAL do laboratório está aberto. */
   setExternalHold(reason: string | null): void;
 }
@@ -24,7 +26,7 @@ export interface BridgeBot {
 /** Quanto esperar depois de um timeout do clássico antes de pedir outra ordem real. */
 const LATE_SETTLE_HOLD_MS = 60_000;
 
-type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted'>;
+type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult'>;
 
 interface Args {
   labOn: boolean;
@@ -50,7 +52,9 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
    * Pedido em andamento: o trade mais novo do engine quando pedimos. A liquidação é reconhecida pela
    * IDENTIDADE do topo da lista, não pelo tamanho (a lista do clássico para de crescer em 2000).
    */
-  const pending = useRef<{ head: TradeLog | undefined } | null>(null);
+  const pending = useRef<{ head: TradeLog | undefined; sym: string; barrier: number } | null>(null);
+  /** Entrada abortada por timeout cujo contrato ainda pode liquidar: o TradeLog tardio vem desse sym/barreira. */
+  const lateWait = useRef<{ head: TradeLog | undefined; sym: string; barrier: number } | null>(null);
   const prevLock = useRef(false);
   /** Depois de um timeout o contrato pode ainda estar aberto na Deriv: não pedimos outro até passar. */
   const holdUntil = useRef(0);
@@ -90,16 +94,17 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         } else if (live0.galeLevel !== req.galeLevel) {
           return false;
         }
-        pending.current = { head: live0.trades[0] };
+        lateWait.current = null;
+        pending.current = { head: live0.trades[0], sym: req.sym, barrier: req.barrier };
         void b.executeExternal({ sym: req.sym, kind: req.kind, barrier: req.barrier }).then(() => {
           // prepareTrade recusou (stop, taxa) ou a compra falhou: sem lock e sem trade novo
           const live = botRef.current.getLiveState();
           if (pending.current && !live.tradeLock && live.trades[0] === pending.current.head) {
             pending.current = null;
-            actionsRef.current.realAborted();
+            actionsRef.current.realAborted({ late: false });
           }
         }, () => {
-          if (pending.current) { pending.current = null; actionsRef.current.realAborted(); }
+          if (pending.current) { pending.current = null; actionsRef.current.realAborted({ late: false }); }
         });
         return true;
       },
@@ -117,26 +122,45 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
     const lock = state.tradeLock;
     const wasLocked = prevLock.current;
     prevLock.current = lock;
-    if (!p) return;
     const t = state.trades[0];
+
+    // Resultado tardio: o contrato passou do timeout e liquidou depois (#33)
+    const lw = lateWait.current;
+    if (lw && !p && t && t !== lw.head && !t.paper && t.mercado === lw.sym && Number(t.alvo) === lw.barrier) {
+      lateWait.current = null;
+      holdUntil.current = 0;
+      actionsRef.current.recordLateRealResult(toResult(t));
+      return;
+    }
+
+    if (!p) return;
     if (t && t !== p.head) {
       if (t.paper) return;
       pending.current = null;
-      const stake = Number(t.stake);
-      const profit = Number(t.lucro);
-      const win = t.resultado === 'WIN';
-      const entry = Number(t.audit?.tick_start);
-      actionsRef.current.recordRealResult({
-        win, profit, stake,
-        payout: win && stake > 0 ? +(profit / stake).toFixed(4) : null,
-        entryDigit: Number.isFinite(entry) && t.audit?.tick_start !== '—' ? entry : null,
-        exitDigit: Number(t.saiu),
-      });
+      lateWait.current = null;
+      actionsRef.current.recordRealResult(toResult(t));
     } else if (wasLocked && !lock) {
-      // lock liberado sem trade novo: timeout de segurança ou erro depois da compra
+      // lock liberado sem trade novo: timeout de segurança (contrato pode estar aberto) ou erro de compra
       pending.current = null;
-      holdUntil.current = Date.now() + LATE_SETTLE_HOLD_MS;
-      actionsRef.current.realAborted();
+      const late = botRef.current.hasLateContract();
+      if (late) {
+        holdUntil.current = Date.now() + LATE_SETTLE_HOLD_MS;
+        lateWait.current = { head: t, sym: p.sym, barrier: p.barrier };
+      }
+      actionsRef.current.realAborted({ late });
     }
   }, [state.trades, state.tradeLock]);
+}
+
+function toResult(t: TradeLog) {
+  const stake = Number(t.stake);
+  const profit = Number(t.lucro);
+  const win = t.resultado === 'WIN';
+  const entry = Number(t.audit?.tick_start);
+  return {
+    win, profit, stake,
+    payout: win && stake > 0 ? +(profit / stake).toFixed(4) : null,
+    entryDigit: Number.isFinite(entry) && t.audit?.tick_start !== '—' ? entry : null,
+    exitDigit: Number(t.saiu),
+  };
 }

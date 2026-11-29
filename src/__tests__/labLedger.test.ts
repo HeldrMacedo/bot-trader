@@ -167,3 +167,84 @@ describe('CSV: id único entre papel, real e controle (#20)', () => {
     expect(new Set(ids).size).toBe(3);
   });
 });
+
+describe('PaperLedger — totais cumulativos (#19)', () => {
+  it('totais e por padrão passam das 2000 entradas guardadas', () => {
+    const l = new PaperLedger(100);
+    for (let i = 0; i < 2100; i++) l.add(rec({ profit: i % 2 ? -1 : 0.2, result: i % 2 ? 'LOSS' : 'WIN' }));
+    expect(l.records).toHaveLength(2000);
+    const t = l.totals();
+    expect(t.entries).toBe(2100);
+    expect(t.wins).toBe(1050);
+    expect(t.pnl).toBeCloseTo(1050 * 0.2 - 1050, 6);
+    expect(t.unitPnl).toBeCloseTo(1050 * 0.2 - 1050, 6);
+    const [p] = l.byPattern();
+    expect(p.entries).toBe(2100);
+    expect(p.wins).toBe(1050);
+    expect(p.losses).toBe(1050);
+  });
+
+  it('unitPnl divide o lucro pelo stake base de cada entrada', () => {
+    const l = new PaperLedger(100);
+    l.add(rec({ baseStake: 2, stake: 2, profit: 0.4 }));
+    l.add(rec({ baseStake: 1, stake: 1, profit: -1, result: 'LOSS' }));
+    expect(l.totals().unitPnl).toBeCloseTo(0.2 - 1, 10);
+  });
+
+  it('snapshot e restore mantêm os totais além dos registros', () => {
+    const l = new PaperLedger(100);
+    for (let i = 0; i < 2050; i++) l.add(rec());
+    const m = new PaperLedger(100);
+    m.restore(JSON.parse(JSON.stringify(l.snapshot())));
+    expect(m.totals().entries).toBe(2050);
+    expect(m.byPattern()[0].entries).toBe(2050);
+    m.add(rec());
+    expect(m.totals().entries).toBe(2051);
+  });
+
+  it('snapshot antigo (sem totais) é recalculado a partir dos registros', () => {
+    const l = new PaperLedger(100);
+    l.add(rec()); l.add(rec({ result: 'LOSS', profit: -1 }));
+    const old = JSON.parse(JSON.stringify(l.snapshot()));
+    delete old.totals; delete old.patterns;
+    const m = new PaperLedger(100);
+    m.restore(old);
+    expect(m.totals()).toMatchObject({ entries: 2, wins: 1 });
+    expect(m.byPattern()[0]).toMatchObject({ entries: 2, wins: 1, losses: 1 });
+  });
+
+  it('totais corrompidos no snapshot caem no recálculo', () => {
+    const l = new PaperLedger(100);
+    l.add(rec());
+    const bad = JSON.parse(JSON.stringify(l.snapshot()));
+    bad.totals = { entries: 'x' }; bad.patterns = 5;
+    const m = new PaperLedger(100);
+    m.restore(bad);
+    expect(m.totals().entries).toBe(1);
+  });
+
+  it('reset zera os totais', () => {
+    const l = new PaperLedger(100);
+    l.add(rec());
+    l.reset();
+    expect(l.totals()).toMatchObject({ entries: 0, wins: 0, pnl: 0, unitPnl: 0 });
+    expect(l.byPattern()).toEqual([]);
+  });
+});
+
+describe('PaperLedger.summaryByContract (#37)', () => {
+  it('resumo de hoje e total por volatilidade × contrato', () => {
+    const l = new PaperLedger(0, true);
+    const noon = new Date(2026, 10, 28, 12).toISOString();
+    const yesterday = new Date(2026, 10, 27, 12).toISOString();
+    l.add(rec({ t: yesterday, key: 'over:1', profit: 0.2 }));
+    l.add(rec({ t: noon, key: 'over:1', profit: -1, result: 'LOSS' }));
+    l.add(rec({ t: noon, key: 'under:7', profit: 0.4 }));
+    const rows = l.summaryByContract(new Date(2026, 10, 28, 15).getTime());
+    const o = rows.find(r => r.key === 'over:1')!;
+    expect(o.today).toMatchObject({ entries: 1, wins: 0, losses: 1 });
+    expect(o.total).toMatchObject({ entries: 2, wins: 1, losses: 1 });
+    expect(o.total.pnl).toBeCloseTo(-0.8, 6);
+    expect(rows.find(r => r.key === 'under:7')!.today.pnl).toBeCloseTo(0.4, 6);
+  });
+});

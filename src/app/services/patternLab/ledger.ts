@@ -11,7 +11,20 @@ export interface PatternSummary {
   entries: number; wins: number; losses: number; pnl: number;
 }
 
-export interface LedgerSnapshot { start: number; balance: number; nextId: number; records: LabTradeRecord[] }
+/** Totais cumulativos: não dependem do limite de registros guardados (#19). */
+export interface LedgerTotals { entries: number; wins: number; losses: number; pnl: number; unitPnl: number }
+
+export interface ContractSummary {
+  sym: string; key: string;
+  today: DaySummary;
+  total: DaySummary;
+}
+
+export interface LedgerSnapshot {
+  start: number; balance: number; nextId: number; records: LabTradeRecord[];
+  totals?: LedgerTotals;
+  patterns?: PatternSummary[];
+}
 
 /**
  * Saldo e registros do papel operacional do laboratório (D4, D14). Independente do saldo/PnL
@@ -23,6 +36,9 @@ export class PaperLedger {
   /** Mais novo primeiro. */
   records: LabTradeRecord[] = [];
   private nextId = 1;
+  private tot: LedgerTotals = emptyTotals();
+  private pat = new Map<string, PatternSummary>();
+  private con = new Map<string, DaySummary>();
 
   /** `shadow`: ledger virtual (controle). Registra sem saldo (`balance` null). */
   constructor(start: number, private shadow = false) {
@@ -40,6 +56,7 @@ export class PaperLedger {
     // in-place: copiar 2000 registros a cada entrada pesava com muitas entradas por tick
     this.records.unshift(full);
     if (this.records.length > MAX_RECORDS) this.records.length = MAX_RECORDS;
+    this.accumulate(full);
     return full;
   }
 
@@ -49,6 +66,9 @@ export class PaperLedger {
     this.balance = start;
     this.records = [];
     this.nextId = 1;
+    this.tot = emptyTotals();
+    this.pat.clear();
+    this.con.clear();
   }
 
   /** Resumo desde a meia-noite local (D22). */
@@ -66,21 +86,60 @@ export class PaperLedger {
     return out;
   }
 
+  /** Cumulativo desde o último ZERAR (não só os registros guardados). */
+  totals(): LedgerTotals {
+    return { ...this.tot, pnl: +this.tot.pnl.toFixed(2), unitPnl: +this.tot.unitPnl.toFixed(4) };
+  }
+
   byPattern(): PatternSummary[] {
-    const map = new Map<string, PatternSummary>();
+    return [...this.pat.values()].map(p => ({ ...p }));
+  }
+
+  /** Por volatilidade × contrato: hoje (meia-noite local, só dos registros) e total cumulativo. */
+  summaryByContract(now: number): ContractSummary[] {
+    const d = new Date(now);
+    const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = new Map<string, DaySummary>();
     for (const r of this.records) {
-      const k = `${r.sym}|${r.key}|${r.pattern}`;
-      let s = map.get(k);
-      if (!s) { s = { sym: r.sym, key: r.key, pattern: r.pattern, entries: 0, wins: 0, losses: 0, pnl: 0 }; map.set(k, s); }
+      if (Date.parse(r.t) < midnight) continue;
+      const k = `${r.sym}|${r.key}`;
+      const s = today.get(k) ?? { entries: 0, wins: 0, losses: 0, pnl: 0 };
       s.entries++;
       if (r.result === 'WIN') s.wins++; else s.losses++;
       s.pnl = +(s.pnl + r.profit).toFixed(2);
+      today.set(k, s);
     }
-    return [...map.values()];
+    return [...this.con.entries()].map(([k, total]) => {
+      const [sym, key] = k.split('|');
+      return { sym, key, today: today.get(k) ?? { entries: 0, wins: 0, losses: 0, pnl: 0 }, total: { ...total } };
+    });
+  }
+
+  private accumulate(r: LabTradeRecord): void {
+    const win = r.result === 'WIN';
+    this.tot.entries++;
+    if (win) this.tot.wins++; else this.tot.losses++;
+    this.tot.pnl += r.profit;
+    this.tot.unitPnl += r.profit / r.baseStake;
+    const pk = `${r.sym}|${r.key}|${r.pattern}`;
+    let p = this.pat.get(pk);
+    if (!p) { p = { sym: r.sym, key: r.key, pattern: r.pattern, entries: 0, wins: 0, losses: 0, pnl: 0 }; this.pat.set(pk, p); }
+    p.entries++;
+    if (win) p.wins++; else p.losses++;
+    p.pnl = +(p.pnl + r.profit).toFixed(2);
+    const ck = `${r.sym}|${r.key}`;
+    let c = this.con.get(ck);
+    if (!c) { c = { entries: 0, wins: 0, losses: 0, pnl: 0 }; this.con.set(ck, c); }
+    c.entries++;
+    if (win) c.wins++; else c.losses++;
+    c.pnl = +(c.pnl + r.profit).toFixed(2);
   }
 
   snapshot(): LedgerSnapshot {
-    return { start: this.start, balance: this.balance, nextId: this.nextId, records: this.records };
+    return {
+      start: this.start, balance: this.balance, nextId: this.nextId, records: this.records,
+      totals: this.tot, patterns: [...this.pat.values()], contracts: [...this.con.entries()],
+    } as LedgerSnapshot;
   }
 
   /** Restaura de um snapshot gravado; entrada inválida é ignorada. Nunca lança. */
@@ -95,11 +154,34 @@ export class PaperLedger {
     this.balance = s.balance;
     this.records = records;
     this.nextId = records.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+    this.restoreTotals(s as LedgerSnapshot & { contracts?: unknown }, records);
+  }
+
+  /** Totais gravados valem se forem íntegros; senão recalcula só do que há nos registros. */
+  private restoreTotals(s: LedgerSnapshot & { contracts?: unknown }, records: LabTradeRecord[]): void {
+    this.tot = emptyTotals();
+    this.pat.clear();
+    this.con.clear();
+    const t = s.totals;
+    const okTot = !!t && [t.entries, t.wins, t.losses, t.pnl, t.unitPnl].every(isNum);
+    const okPat = Array.isArray(s.patterns) && s.patterns.every(isPatternSummary);
+    const okCon = Array.isArray(s.contracts) && (s.contracts as unknown[]).every(c => Array.isArray(c) && typeof c[0] === 'string' && isDay(c[1]));
+    if (okTot && okPat && okCon) {
+      this.tot = { ...t! };
+      for (const p of s.patterns!) this.pat.set(`${p.sym}|${p.key}|${p.pattern}`, { ...p });
+      for (const [k, v] of s.contracts as [string, DaySummary][]) this.con.set(k, { ...v });
+      return;
+    }
+    for (const r of [...records].reverse()) this.accumulate(r);
   }
 }
 
+const emptyTotals = (): LedgerTotals => ({ entries: 0, wins: 0, losses: 0, pnl: 0, unitPnl: 0 });
+
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isNumOrNull = (v: unknown): boolean => v === null || isNum(v);
+const isDay = (v: unknown): v is DaySummary => !!v && typeof v === 'object' && [(v as DaySummary).entries, (v as DaySummary).wins, (v as DaySummary).losses, (v as DaySummary).pnl].every(isNum);
+const isPatternSummary = (v: unknown): v is PatternSummary => isDay(v) && typeof (v as PatternSummary).sym === 'string' && typeof (v as PatternSummary).key === 'string' && typeof (v as PatternSummary).pattern === 'string';
 
 /** Valida todo campo que o view e o CSV usam: registro gravado pode vir corrompido. */
 function isRecord(r: unknown): r is LabTradeRecord {

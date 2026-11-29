@@ -317,3 +317,46 @@ describe('engine — revisão da Fase 2', () => {
     expect(rows.every(c => c[header.indexOf('posicao_custo')] !== '')).toBe(true);
   });
 });
+
+describe('engine — ciclo do papel sobrevive a recarregar (#18)', () => {
+  it('seleção, gale e stake voltam; o padrão reforma e o gale reentra no nível certo', () => {
+    const a = make({}, random(400, 1));
+    a.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(a, [...toDigits('WWWL'), L]);                // perde: gale 1
+    expect(a.getView().paper.galeLevel).toBe(1);
+    const snap = JSON.parse(JSON.stringify(a.snapshotPaper()));
+
+    const b = make({}, random(400, 1));
+    b.restorePaper(snap);
+    const p = b.getView().paper;
+    expect(p.selection).toMatchObject({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    expect(p.galeLevel).toBe(1);
+    expect(p.locked).toBe(true);
+    feed(b, toDigits('WWWL'));
+    expect(b.getView().paper.phase).toBe('pending');
+    feed(b, [7]);
+    expect(b.getView().paper.records[0]).toMatchObject({ galeLevel: 1, stake: 2.1 });
+  });
+
+  it('o seed do histórico depois do restore reabastece o buffer: o padrão já formado nos últimos ticks não dispara sozinho', () => {
+    const a = make({}, random(400, 1));
+    a.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    const snap = JSON.parse(JSON.stringify(a.snapshotPaper()));
+    const b = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => Date.UTC(2026, 10, 28, 15), seed: 1 });
+    b.restorePaper(snap);
+    b.setPayout(SYM, KEY, 0.2);
+    b.seed(SYM, [...random(396, 1), ...toDigits('WWWL')].map((d, i) => ({ sym: SYM, epoch: 1 + i, digit: d })));
+    expect(b.getView().paper.phase).toBe('waiting');
+    feed(b, [W, W, W, L]);
+    expect(b.getView().paper.phase).toBe('pending');
+  });
+
+  it('snapshot antigo sem operador carrega só o ledger', () => {
+    const a = make({}, random(400, 1));
+    const snap = JSON.parse(JSON.stringify(a.snapshotPaper()));
+    delete snap.operator;
+    const b = make({}, random(400, 1));
+    expect(() => b.restorePaper(snap)).not.toThrow();
+    expect(b.getView().paper.selection).toBeNull();
+  });
+});

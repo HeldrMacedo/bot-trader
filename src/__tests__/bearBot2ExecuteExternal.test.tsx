@@ -74,7 +74,11 @@ vi.mock('../app/services/DerivService', () => {
 });
 
 
-beforeEach(() => { registeredListeners = {}; mockSend.mockClear(); mockSend.mockResolvedValue({}); });
+beforeEach(() => { registeredListeners = {}; mockSend.mockClear(); mockSend.mockResolvedValue({}); persistMock.mockClear(); });
+afterEach(() => { vi.useRealTimers(); });
+
+const persistMock = vi.fn();
+vi.mock('../app/services/botOperationPersistence', () => ({ persistBotOperation: (...a: unknown[]) => persistMock(...a) }));
 
 describe('useBearBot.executeExternal (#30/#31)', () => {
   it('compra o contrato pedido sem mexer em activeSym/mode/digit da tela', async () => {
@@ -95,5 +99,72 @@ describe('useBearBot.executeExternal (#30/#31)', () => {
     await act(async () => { await result.current.executeTrade('under'); });
     const buy = mockSend.mock.calls.map(c => c[0]).find((r: any) => r.buy);
     expect(buy.parameters).toMatchObject({ contract_type: 'DIGITUNDER', underlying_symbol: 'R_100', barrier: '7' });
+  });
+});
+
+describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
+  const poc = (over: Record<string, unknown> = {}) => ({
+    contract_id: 901, status: 'won', is_sold: 1, profit: '0.20', buy_price: '1.00', exit_spot: '100.07', ...over,
+  });
+  const emit = (c: unknown) => (registeredListeners['deriv.proposal_open_contract'] ?? []).forEach(cb => cb({ proposal_open_contract: c }));
+
+  async function openThenTimeout() {
+    vi.useFakeTimers();
+    mockSend.mockImplementation(async (req: any) => (req.buy ? { buy: { contract_id: 901 } } : {}));
+    const hook = renderHook(() => useBearBot());
+    act(() => { hook.result.current.updateConfig({ paperMode: false, activeSym: 'R_100', mode: 'under', digit: 7, stake: 1 }); });
+    await act(async () => { await hook.result.current.executeExternal({ sym: 'R_50', kind: 'over', barrier: 3 }); });
+    expect(hook.result.current.state.tradeLock).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+    expect(hook.result.current.state.tradeLock).toBe(false);
+    expect(hook.result.current.state.trades).toHaveLength(0);
+    return hook;
+  }
+
+  it('o resultado tardio entra no PnL, no log, no gale e no banco (persistBotOperation)', async () => {
+    const { result } = await openThenTimeout();
+    expect(result.current.hasLateContract()).toBe(true);
+    act(() => emit(poc()));
+    const st = result.current.state;
+    expect(st.trades[0]).toMatchObject({ mercado: 'R_50', alvo: 3, resultado: 'WIN', stake: '1.00', lucro: '0.20' });
+    expect(st.pnl).toBeCloseTo(0.2, 6);
+    expect(persistMock).toHaveBeenCalledTimes(1);
+    expect(result.current.hasLateContract()).toBe(false);
+  });
+
+  it('derrota tardia sobe o gale do clássico', async () => {
+    const { result } = await openThenTimeout();
+    act(() => emit(poc({ status: 'lost', profit: '-1.00' })));
+    expect(result.current.state.galeLevel).toBe(1);
+  });
+
+  it('o mesmo POC não conta duas vezes', async () => {
+    const { result } = await openThenTimeout();
+    act(() => { emit(poc()); emit(poc()); });
+    expect(result.current.state.trades).toHaveLength(1);
+    expect(persistMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('POC ainda aberto (não terminal) é ignorado e o contrato segue esperado', async () => {
+    const { result } = await openThenTimeout();
+    act(() => emit(poc({ status: 'open', is_sold: 0 })));
+    expect(result.current.state.trades).toHaveLength(0);
+    expect(result.current.hasLateContract()).toBe(true);
+  });
+
+  it('contrato tardio some da espera depois de 10 min', async () => {
+    const { result } = await openThenTimeout();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000 + 1000); });
+    expect(result.current.hasLateContract()).toBe(false);
+    act(() => emit(poc()));
+    expect(result.current.state.trades).toHaveLength(0);
+  });
+
+  it('erro de compra (sem contrato aberto) não deixa contrato tardio', async () => {
+    mockSend.mockImplementation(async (req: any) => { if (req.buy) throw new Error('boom'); return {}; });
+    const { result } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, stake: 1 }); });
+    await act(async () => { await result.current.executeExternal({ sym: 'R_50', kind: 'over', barrier: 3 }); });
+    expect(result.current.hasLateContract()).toBe(false);
   });
 });

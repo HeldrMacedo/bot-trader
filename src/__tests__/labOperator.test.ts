@@ -229,3 +229,80 @@ describe('PaperOperator — frequência de entradas', () => {
     expect(op.entriesInLast(SYM, KEY, 5, 500)).toBe(1);
   });
 });
+
+describe('PaperOperator — estado gravado (#18)', () => {
+  const SEL = { sym: SYM, key: KEY, pattern: 'WWWL' };
+
+  it('recarregar no meio do gale mantém alvo, nível, stake e estouros; o gale reentra com o stake certo', () => {
+    const a = setup();
+    a.op.select(SEL, []);
+    a.feed(...toDigits('WWWL'));
+    a.feed(L);                              // perde: gale 1
+    expect(a.op.galeLevel).toBe(1);
+    const snap = JSON.parse(JSON.stringify(a.op.snapshotState()));
+
+    const b = setup();
+    b.op.restoreState(snap);
+    expect(b.op.selection).toEqual(SEL);
+    expect(b.op.galeLevel).toBe(1);
+    expect(b.op.curStake).toBe(2);
+    expect(b.op.isLocked()).toBe(true);
+    b.feed(...toDigits('WWWL'));            // padrão reforma
+    expect(b.op.phase()).toBe('pending');
+    const [rec] = b.feed(7);
+    expect(rec).toMatchObject({ galeLevel: 1, stake: 2, baseStake: 1, result: 'WIN' });
+  });
+
+  it('entrada de papel aberta no momento da gravação é descartada (o gale volta ao último nível liquidado)', () => {
+    const a = setup();
+    a.op.select(SEL, []);
+    a.feed(...toDigits('WWWL'));
+    expect(a.op.phase()).toBe('pending');
+    const b = setup();
+    b.op.restoreState(JSON.parse(JSON.stringify(a.op.snapshotState())));
+    expect(b.op.phase()).toBe('waiting');
+    expect(b.op.galeLevel).toBe(0);
+    expect(b.op.selection).toEqual(SEL);
+  });
+
+  it('em REAL só a seleção sobrevive: o ciclo real não existe depois de recarregar', () => {
+    const a = setup();
+    a.op.setMode('REAL');
+    a.op.select(SEL, []);
+    const b = setup();
+    b.op.restoreState(JSON.parse(JSON.stringify(a.op.snapshotState())));
+    expect(b.op.mode).toBe('PAPEL');
+    expect(b.op.selection).toEqual(SEL);
+    expect(b.op.galeLevel).toBe(0);
+  });
+
+  it('guarda estouros, puladas sem payout e o stop do papel', () => {
+    const a = setup({ params: { maxGales: 0, stopLoss: 1 }, start: 100 });
+    a.op.select(SEL, []);
+    a.feed(...toDigits('WWWL'));
+    a.feed(L);                              // perde e bate o stop (maxGales 0 ⇒ estouro)
+    expect(a.op.busts).toBe(1);
+    expect(a.op.stopReason).toMatch(/Stop Loss/);
+    const b = setup();
+    b.op.restoreState(JSON.parse(JSON.stringify(a.op.snapshotState())));
+    expect(b.op.busts).toBe(1);
+    expect(b.op.stopReason).toMatch(/Stop Loss/);
+  });
+
+  it('snapshot corrompido nunca lança e não deixa estado pela metade', () => {
+    for (const bad of [null, undefined, 5, 'x', {}, { selection: 3 }, { selection: { sym: 'R_100', key: 'over:9', pattern: 'WWWL' } },
+      { selection: SEL, galeLevel: -2 }, { selection: SEL, galeLevel: 'a' }, { selection: { ...SEL, pattern: 'WW' } }]) {
+      const b = setup();
+      expect(() => b.op.restoreState(bad)).not.toThrow();
+      expect(b.op.galeLevel).toBe(0);
+      expect(b.op.isLocked()).toBe(false);
+    }
+  });
+
+  it('gale restaurado sem seleção válida é ignorado', () => {
+    const b = setup();
+    b.op.restoreState({ galeLevel: 2, curStake: 4 });
+    expect(b.op.galeLevel).toBe(0);
+    expect(b.op.selection).toBeNull();
+  });
+});

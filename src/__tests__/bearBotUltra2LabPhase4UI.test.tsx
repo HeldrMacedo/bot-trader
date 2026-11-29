@@ -300,3 +300,49 @@ describe('coluna Status do ranking (#26)', () => {
     expect(cells.slice(1).every(t => t === '—')).toBe(true);
   });
 });
+
+describe('resumos do real na tela (#37)', () => {
+  function withReal() {
+    const e = engineWith({ exec: 'manual' });
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }, { confirmUnvalidated: true });
+    let ep = 95_000;
+    const run = (win: boolean) => {
+      [L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
+      e.recordRealResult({ win, profit: win ? 0.2 : -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: win ? 7 : 0 });
+      [5, 5].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
+    };
+    run(true);
+    return { e, run };
+  }
+
+  it('painel mostra o P&L total do real', () => {
+    setup(withReal().e);
+    expect(screen.getByTestId('paper-real-total').textContent).toMatch(/real total: 1 entrada · \+\$0,20/);
+  });
+
+  it('aba Log tem a tabela "Real por contrato" com hoje e total', () => {
+    setup(withReal().e);
+    fireEvent.click(screen.getByRole('tab', { name: /Log/ }));
+    const row = screen.getByTestId(`real-contract-${SYM}-${KEY}`);
+    expect(row.textContent).toMatch(/R_100/);
+    expect(row.textContent).toMatch(/Over 1/);
+    expect(within(row).getByTestId('real-contract-today').textContent).toMatch(/1 · 1W\/0L · \+\$0,20/);
+    expect(within(row).getByTestId('real-contract-total').textContent).toMatch(/1 · 1W\/0L · \+\$0,20/);
+  });
+
+  it('aba Log tem "Real por padrão" separado da do papel', () => {
+    setup(withReal().e);
+    fireEvent.click(screen.getByRole('tab', { name: /Log/ }));
+    const t = screen.getByTestId('real-by-pattern');
+    expect(t.textContent).toMatch(/LLLL/);
+    expect(screen.queryByTestId('by-pattern')).toBeNull(); // o papel não operou
+  });
+
+  it('sem entrada real as tabelas do real não aparecem', () => {
+    setup(engineWith());
+    fireEvent.click(screen.getByRole('tab', { name: /Log/ }));
+    expect(screen.queryByTestId('real-by-pattern')).toBeNull();
+    expect(screen.queryByTestId(/^real-contract-/)).toBeNull();
+  });
+});

@@ -59,6 +59,16 @@ export interface OperatorTickCtx {
   realGate?(): string | null;
 }
 
+export interface OperatorState {
+  selection: OperatorSelection | null;
+  galeLevel: number;
+  curStake: number;
+  busts: number;
+  skippedNoPayout: number;
+  stopReason: string | null;
+  cycle: OperatorParams | null;
+}
+
 export type OperatorPhase = 'idle' | 'waiting' | 'pending' | 'stopped';
 
 interface Pending {
@@ -91,6 +101,8 @@ export class PaperOperator {
   gateReason: string | null = null;
 
   private pending: Pending | null = null;
+  /** Última entrada REAL abortada por timeout (o contrato pode liquidar depois). */
+  private aborted: { p: Pending; sel: OperatorSelection } | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
   private results: boolean[] = [];
   /** Ticks depois do tick de liquidação da última entrada. */
@@ -118,7 +130,9 @@ export class PaperOperator {
   /** Resumos do REAL (separados do papel). */
   realSummaryToday(nowMs: number) { return this.realLedger.summaryToday(nowMs); }
   realByPattern() { return this.realLedger.byPattern(); }
-  realPnl(): number { return +this.realLedger.records.reduce((a, r) => a + r.profit, 0).toFixed(2); }
+  realPnl(): number { return this.realLedger.totals().pnl; }
+  realTotals() { return this.realLedger.totals(); }
+  realByContract(nowMs: number) { return this.realLedger.summaryByContract(nowMs); }
   snapshotReal() { return this.realLedger.snapshot(); }
   restoreReal(snap: unknown): void { this.realLedger.restore(snap); }
 
@@ -178,6 +192,60 @@ export class PaperOperator {
     this.gateReason = null;
     this.lastBust = false;
     return true;
+  }
+
+  /**
+   * Estado do papel para gravar (#18). Entrada aberta não é gravada (o gale volta ao último nível
+   * liquidado). Em REAL só a seleção vale: o ciclo real não existe depois de recarregar (o gale do
+   * clássico está em memória).
+   */
+  snapshotState(): OperatorState {
+    const paper = this.mode === 'PAPEL';
+    return {
+      selection: this.selection,
+      galeLevel: paper ? this.galeLevel : 0,
+      curStake: paper ? this.curStake : 0,
+      busts: this.busts,
+      skippedNoPayout: this.skippedNoPayout,
+      stopReason: paper ? this.stopReason : null,
+      cycle: paper ? this.cycle : null,
+    };
+  }
+
+  /** Restaura o estado gravado; entrada inválida é ignorada. Nunca lança. */
+  restoreState(snap: unknown): void {
+    const s = snap as Partial<OperatorState> | null | undefined;
+    if (!s || typeof s !== 'object') return;
+    const sel = s.selection as Partial<OperatorSelection> | null | undefined;
+    if (!sel || typeof sel !== 'object' || typeof sel.sym !== 'string' || typeof sel.key !== 'string' || typeof sel.pattern !== 'string') return;
+    const chk = this.checkSel({ sym: sel.sym, key: sel.key, pattern: sel.pattern });
+    if (!chk.ok) return;
+    const nat = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+    const gale = s.galeLevel === undefined ? 0 : nat(s.galeLevel);
+    if (gale === null) return;
+    const cyc = s.cycle as Partial<OperatorParams> | null | undefined;
+    const cycleOk = !!cyc && [cyc.stake, cyc.galeMult, cyc.maxGales, cyc.stopWin, cyc.stopLoss].every(v => typeof v === 'number' && Number.isFinite(v));
+    this.pending = null;
+    this.mode = 'PAPEL';
+    this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
+    this.results = [];
+    this.sinceEntry = Infinity;
+    this.galeLevel = gale;
+    this.cycle = gale > 0 && cycleOk ? { ...(cyc as OperatorParams) } : null;
+    // sem os parâmetros do ciclo o gale não pode continuar com o stake certo: recomeça no nível 0
+    if (gale > 0 && !this.cycle) this.galeLevel = 0;
+    const cur = typeof s.curStake === 'number' && Number.isFinite(s.curStake) && s.curStake >= 0 ? s.curStake : 0;
+    this.curStake = this.galeLevel > 0 ? cur : 0;
+    this.busts = nat(s.busts) ?? 0;
+    this.skippedNoPayout = nat(s.skippedNoPayout) ?? 0;
+    this.stopReason = typeof s.stopReason === 'string' ? s.stopReason : null;
+  }
+
+  /** Reabastece o buffer de resultados da seleção restaurada (só se estiver vazio). */
+  prime(sym: string, recentDigits: number[]): void {
+    const sel = this.selection;
+    if (!sel || sel.sym !== sym || this.results.length > 0) return;
+    this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
   }
 
   /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção. */
@@ -257,10 +325,39 @@ export class PaperOperator {
   }
 
   /** REAL: a compra falhou ou foi cancelada (sem entrada): libera sem contar gale nem estouro. */
-  abortExternal(): void {
+  abortExternal(maybeSettlesLater = false): void {
     if (!this.pending?.external) return;
+    // timeout: o contrato pode liquidar depois (`restoreAborted`); erro de compra não deixa nada a esperar
+    this.aborted = null;
+    if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection };
     this.pending = null;
     this.sinceEntry = 0;
+  }
+
+  /**
+   * O contrato abortado por timeout liquidou: recoloca a entrada como pendente para o resultado
+   * seguir o fluxo normal (`settleExternal`). Só vale uma vez e sem outra entrada aberta.
+   */
+  restoreAborted(): boolean {
+    const a = this.aborted;
+    if (!a || this.pending) return false;
+    if (this.selection && (this.selection.sym !== a.sel.sym || this.selection.key !== a.sel.key || this.selection.pattern !== a.sel.pattern)) return false;
+    this.aborted = null;
+    if (!this.selection) this.selection = a.sel;
+    this.pending = a.p;
+    return true;
+  }
+
+  /** Resultado tardio que não pode seguir o ciclo (há outra entrada aberta): só entra no log do real. */
+  logLate(res: ExternalResult, _ctx: OperatorTickCtx): LabTradeRecord | null {
+    const a = this.aborted;
+    if (!a) return null;
+    this.aborted = null;
+    return this.realLedger.add({
+      t: res.now, mode: 'REAL', sym: a.sel.sym, key: a.sel.key, pattern: a.sel.pattern,
+      galeLevel: a.p.galeLevel, baseStake: res.baseStake ?? res.stake, stake: res.stake, payout: res.payout,
+      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: a.p.meta,
+    });
   }
 
   // ── interno ──

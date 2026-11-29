@@ -7,6 +7,8 @@ import {
 } from '../services/bearbot2.types';
 
 const SAFETY_TIMEOUT_MS = 30_000;
+/** Quanto tempo esperamos o POC de um contrato que passou do timeout de segurança. */
+const LATE_CONTRACT_TTL_MS = 10 * 60_000;
 
 /** Ordem real pedida de fora (laboratório W/L), sem mexer na config da tela do clássico. */
 export interface ExternalOrder { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }
@@ -37,6 +39,13 @@ export function useBearBot() {
   /** contract_id → leg kind for partial combo demotion tracking */
   const openContractsRef = useRef<Map<number, string>>(new Map());
   const settledIdsRef = useRef<Set<number>>(new Set());
+  /** Dados de cada contrato real aberto (ordem externa e stake), para a liquidação tardia. */
+  const contractInfoRef = useRef<Map<number, { order: ExternalOrder | null; stake: number }>>(new Map());
+  /**
+   * Contratos que passaram do timeout de segurança: o lock foi solto sem contar nada, mas o contrato
+   * pode ainda estar aberto na Deriv. Quando o POC terminal chega, o resultado é contabilizado (#33).
+   */
+  const lateContractsRef = useRef<Map<number, { kind: string; order: ExternalOrder | null; stake: number; expires: number }>>(new Map());
   const proposalsRef = useRef<Record<string, ProposalEntry>>({});
   const playWinSoundRef = useRef<() => void>(() => { });
   const playLossSoundRef = useRef<() => void>(() => { });
@@ -52,6 +61,11 @@ export function useBearBot() {
     const timeout = setTimeout(() => {
       const engine = engineRef.current;
       if (engine.getState().tradeLock) {
+        const now = Date.now();
+        for (const [id, kind] of openContractsRef.current) {
+          const info = contractInfoRef.current.get(id);
+          lateContractsRef.current.set(id, { kind, order: info?.order ?? null, stake: info?.stake ?? engine.getState().curStake, expires: now + LATE_CONTRACT_TTL_MS });
+        }
         openContractsRef.current.clear();
         pendingKindRef.current = null;
         engine.abortPendingTrade(`⏱ Timeout ${label} · lock liberado sem alterar PnL/gale`);
@@ -237,6 +251,7 @@ export function useBearBot() {
       if (response?.buy?.contract_id != null) {
         const contractId = Number(response.buy.contract_id);
         openContractsRef.current.set(contractId, prep.kind);
+        contractInfoRef.current.set(contractId, { order: order ?? null, stake: stakeVal });
 
         const sym = prep.kind === 'differ' ? '≠' : prep.kind === 'over' ? '>' : '<';
         const isFast = prep.usedProposal;
@@ -274,6 +289,21 @@ export function useBearBot() {
     // Only settle contracts bought by this hook: the shared socket replays old
     // subscriptions on reconnect and carries POCs from other modules, which
     // would otherwise show up as phantom trades and drive the gale.
+    if (contractId != null && !openContractsRef.current.has(contractId) && lateContractsRef.current.has(contractId)) {
+      const late = lateContractsRef.current.get(contractId)!;
+      if (settledIdsRef.current.has(contractId)) return;
+      settledIdsRef.current.add(contractId);
+      lateContractsRef.current.delete(contractId);
+      const profit = Number(contract.profit);
+      persistBotOperation(contract, accountInfoRef.current);
+      const exit = contract.exit_spot !== undefined ? Number(String(contract.exit_spot).slice(-1)) : null;
+      engineRef.current.settleLateContract({
+        profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null,
+        stake: Number.isFinite(Number(contract.buy_price)) && Number(contract.buy_price) > 0 ? Number(contract.buy_price) : late.stake,
+        order: late.order,
+      });
+      return;
+    }
     if (contractId == null || !openContractsRef.current.has(contractId)) return;
     if (settledIdsRef.current.has(contractId)) return;
     settledIdsRef.current.add(contractId);
@@ -315,6 +345,7 @@ export function useBearBot() {
     }
 
     openContractsRef.current.delete(contractId);
+    contractInfoRef.current.delete(contractId);
 
     persistBotOperation(contract, accountInfoRef.current);
 
@@ -536,6 +567,12 @@ export function useBearBot() {
     setConfigState(engineRef.current.getConfig());
   }, []);
 
+  const hasLateContract = useCallback((): boolean => {
+    const now = Date.now();
+    for (const [id, c] of lateContractsRef.current) if (c.expires <= now) lateContractsRef.current.delete(id);
+    return lateContractsRef.current.size > 0;
+  }, []);
+
   const abortOp = useCallback(() => {
     clearSafetyTimeouts();
     openContractsRef.current.clear();
@@ -588,6 +625,7 @@ export function useBearBot() {
     state,
     config,
     updateConfig,
+    hasLateContract,
     executeTrade,
     executeExternal: (order: ExternalOrder) => executeTrade(order.kind, order),
     startBot,

@@ -49,6 +49,7 @@ const NO_ACTIONS: LabActions = {
   setRealBridge: () => {},
   recordRealResult: () => {},
   realAborted: () => {},
+  recordLateRealResult: () => {},
   requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   releasePause: () => {},

@@ -537,3 +537,60 @@ describe('pausa por N losses no meio do gale (#35)', () => {
     expect(view(e).paper.phase).toBe('pending');
   });
 });
+
+describe('totais do papel e do real além do limite de registros (#19, #37)', () => {
+  it('operated e byPattern contam todas as entradas, não só as guardadas', () => {
+    const e = make();
+    const ledger = (e as unknown as { ledger: { add(r: unknown): unknown } }).ledger;
+    const meta = { kind: 'padrao', origins: [], status: null, rank: null, patternLen: 4, wilson: null, margin: null, marginKind: 'estimada', expectationPer1: null, windowSize: 300, validationEntries: null, llr: null, costPer1: null, costRank: null };
+    for (let i = 0; i < 2100; i++) ledger.add({ t: '2026-11-28T15:00:00.000Z', mode: 'PAPEL', sym: SYM, key: KEY, pattern: PAT, galeLevel: 0, baseStake: 1, stake: 1, payout: 0.2, entryDigit: 0, exitDigit: 7, result: 'WIN', profit: 0.2, meta });
+    const p = view(e).paper;
+    expect(p.records.length).toBeLessThanOrEqual(100);
+    expect(p.operated.entries).toBe(2100);
+    expect(p.operated.wins).toBe(2100);
+    expect(p.byPattern[0].entries).toBe(2100);
+  });
+
+  it('real traz P&L total, totais e resumo por contrato', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    feed(e, [W, ...LLLL]);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    const r = view(e).paper.real;
+    expect(r.pnl).toBeCloseTo(-0.8, 6);
+    expect(r.totals).toMatchObject({ entries: 2, wins: 1, losses: 1 });
+    expect(r.byContract).toHaveLength(1);
+    expect(r.byContract[0]).toMatchObject({ sym: SYM, key: KEY });
+    expect(r.byContract[0].today.entries).toBe(2);
+    expect(r.byContract[0].total.pnl).toBeCloseTo(-0.8, 6);
+  });
+});
+
+describe('resultado real tardio no engine (#33)', () => {
+  it('realAborted + recordLateRealResult: o resultado entra no ciclo, no log e na pausa', () => {
+    const e = make({ maxGales: 0, pauseOn: true, pauseTrigger: 'bust', pauseMinutes: 10 });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.realAborted({ late: true });
+    expect(view(e).paper.phase).toBe('idle');
+    e.recordLateRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    const v = view(e);
+    expect(v.paper.realRecords).toHaveLength(1);
+    expect(v.paper.busts).toBe(1);
+    expect(b.resetGale).toHaveBeenCalledTimes(1);
+    expect(v.exec.pauses.map(p => p.sym)).toEqual([SYM]);
+  });
+
+  it('sem entrada abortada o resultado tardio é ignorado', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    expect(e.recordLateRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 })).toBeNull();
+    expect(view(e).paper.realRecords).toHaveLength(0);
+  });
+});

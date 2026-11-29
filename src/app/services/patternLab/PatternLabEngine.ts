@@ -4,7 +4,7 @@ import { buildCostTable, formatCents, type CostTableRow } from './cost';
 import { PaperOperator, type OperatorSelection, type OperatorPhase, type RealEntryRequest, type ExternalResult } from './decision';
 import { eligibleForAuto, selectEntry, type AutoCandidate } from './autoSelect';
 import { VolatilityPause } from './pause';
-import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary } from './ledger';
+import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary, type LedgerTotals, type ContractSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
 import { isDiscoveryWorkerBroken, runDiscovery } from './discoveryRunner';
@@ -106,7 +106,7 @@ export interface PaperView {
   /** Entradas REAL (sem saldo de papel), mais novas primeiro. */
   realRecords: LabTradeRecord[];
   /** Resumos do REAL, separados do papel (item 16). */
-  real: { today: DaySummary; byPattern: PatternSummary[]; pnl: number };
+  real: { today: DaySummary; byPattern: PatternSummary[]; pnl: number; totals: LedgerTotals; byContract: ContractSummary[] };
   byPattern: PatternSummary[];
   /** Padrões operados em papel × controle aleatório, em $ por $1 de stake base. */
   operated: { entries: number; wins: number; hitRate: number | null; unitPnl: number };
@@ -295,6 +295,8 @@ export class PatternLabEngine {
     const sorted = [...byEpoch.values()].sort((a, b) => a.epoch - b.epoch);
     const keep = this.keepSize();
     this.history[sym] = sorted.length > keep ? sorted.slice(sorted.length - keep) : sorted;
+    // seleção restaurada de uma sessão anterior: o buffer de resultados volta com os últimos dígitos
+    this.operator.prime(sym, sorted.slice(-8).map(t => t.digit));
     this.lastEpoch[sym] = sorted.length ? sorted[sorted.length - 1].epoch : -Infinity;
     delete this.rngCache[sym];
     this.bump(sym);
@@ -431,13 +433,14 @@ export class PatternLabEngine {
   }
 
   /** Papel operacional e controle no mesmo snapshot, para o comparativo valer entre sessões. */
-  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot(), real: this.operator.snapshotReal() }; }
+  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot(), real: this.operator.snapshotReal(), operator: this.operator.snapshotState() }; }
 
   restorePaper(snap: unknown): void {
     this.ledger.restore(snap);
     if (snap && typeof snap === 'object') {
       this.control.restore((snap as { control?: unknown }).control);
       this.operator.restoreReal((snap as { real?: unknown }).real);
+      this.operator.restoreState((snap as { operator?: unknown }).operator);
     }
     this.touchPaper();
   }
@@ -945,9 +948,22 @@ export class PatternLabEngine {
     return rec;
   }
 
+  /**
+   * O contrato real que passou do timeout liquidou depois: segue o ciclo normal (gale, estouro, pausa)
+   * se a entrada ainda puder ser recolocada; senão só entra no log do real.
+   */
+  recordLateRealResult(res: Omit<ExternalResult, 'now'>): LabTradeRecord | null {
+    if (this.operator.restoreAborted()) return this.recordRealResult(res);
+    const now = new Date(this.deps.now()).toISOString();
+    const sel = this.operator.selection;
+    const rec = this.operator.logLate({ ...res, now }, this.operatorCtx(sel?.sym ?? '', sel?.key ?? null, 0, now));
+    if (rec) this.touchPaper();
+    return rec;
+  }
+
   /** A compra real falhou ou foi cancelada: libera a pendência sem contar gale nem estouro. */
-  realAborted(): void {
-    this.operator.abortExternal();
+  realAborted(opts: { late?: boolean } = {}): void {
+    this.operator.abortExternal(opts.late === true);
     this.afterCycle();
     this.touchPaper();
   }
@@ -1088,8 +1104,7 @@ export class PatternLabEngine {
   private buildPaperView(): PaperView {
     const op = this.operator;
     const recs = this.ledger.records;
-    let wins = 0, unit = 0;
-    for (const r of recs) { if (r.result === 'WIN') wins++; unit += r.profit / r.baseStake; }
+    const tot = this.ledger.totals();
     return {
       balance: this.ledger.balance, start: this.ledger.start, pnl: this.ledger.pnl(),
       today: this.ledger.summaryToday(this.deps.now()),
@@ -1098,11 +1113,11 @@ export class PatternLabEngine {
       skippedNoPayout: op.skippedNoPayout, stopReason: op.stopReason,
       records: recs.slice(0, PAPER_RECORDS_IN_VIEW),
       realRecords: op.realRecords.slice(0, PAPER_RECORDS_IN_VIEW),
-      real: { today: op.realSummaryToday(this.deps.now()), byPattern: op.realByPattern(), pnl: op.realPnl() },
+      real: { today: op.realSummaryToday(this.deps.now()), byPattern: op.realByPattern(), pnl: op.realPnl(), totals: op.realTotals(), byContract: op.realByContract(this.deps.now()) },
       byPattern: this.ledger.byPattern(),
-      operated: { entries: recs.length, wins, hitRate: recs.length ? wins / recs.length : null, unitPnl: +unit.toFixed(4) },
+      operated: { entries: tot.entries, wins: tot.wins, hitRate: tot.entries ? tot.wins / tot.entries : null, unitPnl: tot.unitPnl },
       // Mesmo contrato, mesmo gale (item 9): só os pares sym × contrato que o papel operou.
-      control: this.control.totalsFor([...new Set(recs.map(r => `${r.sym}|${r.key}`))]),
+      control: this.control.totalsFor([...new Set(this.ledger.byPattern().map(r => `${r.sym}|${r.key}`))]),
       controlAll: this.control.totals(),
     };
   }

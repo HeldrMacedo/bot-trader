@@ -1723,18 +1723,29 @@ export class BearBotEngine {
     this.finishTrade(profit, isLoss, kind.toUpperCase(), exitDig, audit);
   }
 
+  /**
+   * Contrato que liquidou DEPOIS do timeout de segurança (o lock já tinha sido solto sem contar
+   * nada): entra no PnL, no log e no gale, sem tocar no lock nem na operação em andamento.
+   */
+  settleLateContract(r: { profit: number; isLoss: boolean; kind: string; exitDig: number | null; audit: any; stake: number; order: { sym: string; barrier: number } | null }) {
+    this.addLog('⏳ Contrato liquidou depois do timeout · resultado contabilizado agora', 'info');
+    this.finishTrade(r.profit, r.isLoss, r.kind.toUpperCase(), r.exitDig, r.audit, undefined, { stake: r.stake, order: r.order });
+  }
+
   private comboAlvo(): string {
     const u = this.config.comboUnder ?? 4;
     const o = this.config.comboOver ?? 5;
     return `<${Math.min(u, o)} >${Math.max(u, o)}`;
   }
 
-  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.externalOrder?.barrier ?? this.config.digit) {
-    const order = this.externalOrder;
-    this.externalOrder = null;
+  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.externalOrder?.barrier ?? this.config.digit, late?: { stake: number; order: { sym: string; barrier: number } | null }) {
+    // Liquidação tardia (contrato que passou do timeout): não é o trade em andamento, então não
+    // consome nem solta a ordem, o stake, o score e o lock dele.
+    const order = late ? late.order : this.externalOrder;
+    if (late) { if (late.order) alvo = late.order.barrier; } else this.externalOrder = null;
     this.state.pnl = +(this.state.pnl + profit).toFixed(2);
-    const stakeUsed = this.tradeStake ?? this.state.curStake;
-    this.tradeStake = null;
+    const stakeUsed = late ? late.stake : (this.tradeStake ?? this.state.curStake);
+    if (!late) this.tradeStake = null;
     const isPaper = this.config.paperMode;
 
     const newTrade: TradeLog = {
@@ -1743,9 +1754,9 @@ export class BearBotEngine {
       saiu: exitDig !== null ? exitDig : '—', stake: stakeUsed.toFixed(2),
       resultado: isLoss ? 'LOSS' : 'WIN', lucro: profit.toFixed(2),
       acumulado: this.state.pnl.toFixed(2), paper: isPaper,
-      score: this.tradeEntryScore ?? undefined,
+      score: late ? undefined : (this.tradeEntryScore ?? undefined),
     };
-    this.tradeEntryScore = null;
+    if (!late) this.tradeEntryScore = null;
     this.state.trades = [newTrade, ...this.state.trades].slice(0, 2000);
     this.recordTrade();
 
@@ -1797,8 +1808,10 @@ export class BearBotEngine {
       }
       this.addLog(`✔ WIN ${label} +${profit.toFixed(2)}`, 'win');
     }
-    this.state.tradeLock = false;
-    this.clearDigitLock();
+    if (!late) {
+      this.state.tradeLock = false;
+      this.clearDigitLock();
+    }
     this.notify();
     this.tradeFinishedListeners.forEach(cb => cb(newTrade));
   }
