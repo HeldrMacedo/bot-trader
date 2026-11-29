@@ -67,6 +67,12 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 | D37 | "Validar" num padrão manual cria uma prova por volatilidade × contrato (7 × N), ligada pelo `manualId`. Desmarcar remove as que ainda não decidiram (CANDIDATO/EM PROVA, não fixadas); as aprovadas ficam. Cada prova carrega α = 5% de aprovar por sorte, por isso a tela avisa. | Fase 3 |
 | D38 | LIMPAR HISTÓRICO: por volatilidade apaga ticks (memória e IndexedDB) e os padrões do sym; por contrato apaga só os padrões do contrato (dígitos são crus, valem para todos); tudo zera. Pede confirmação. | Fase 3 |
 | D39 | Estado do laboratório em IndexedDB (`lab_state_v1`) gravado quando a estrutura muda (padrão novo/removido/novo status), no máximo 1 vez a cada 5 s, e a cada 30 s; sempre ao desligar. `rolling` vai como texto 1/0. A seção "Validados" do ranking vive na aba Gerados e na faixa Melhores padrões, não nos cards por volatilidade (`buildSymRanking().validated` segue vazio). | Fase 3 |
+| D45 | O modo do laboratório (PAPEL × REAL) é próprio e **efêmero**: nasce PAPEL a cada carga e nunca é gravado. REAL exige conta conectada, o paper do clássico desligado e o robô clássico (`autoOn`) parado; a troca pede `Você vai operar com dinheiro real. Confirmar?` e, pedida no meio de um ciclo, só vale quando o ciclo termina. | Fase 4 |
+| D46 | Execução real passa pelo caminho existente: o laboratório emite um pedido de entrada (`onRealEntry`), a ponte da página aplica `activeSym`/`mode`/`digit` (com `differDynamicDigit` desligado) e chama `executeTrade`, e o engine clássico cuida de stake, gale (multiplicador do clássico), stop win/loss e taxa. O resultado volta pelo `TradeLog` real. O laboratório só decide **o quê e quando**. | Fase 4 |
+| D47 | Estouro no real: o laboratório conta `maxGales` do próprio config; ao estourar chama `BearBot2Engine.resetGale()` (novo, zera nível e stake sem desligar o robô). | Fase 4 |
+| D48 | Detecção de disparo: a validação sombra devolve os padrões que dispararam no tick (já com D2 e payout válido); a seleção automática escolhe só entre eles. O gale do ciclo reentra quando o padrão travado dispara de novo (D1). | Fase 4 |
+| D49 | Pausa por volatilidade (gatilho: estouro ou N losses seguidos, 1–60 min) bloqueia a seleção **automática** da volatilidade em todos os contratos, com contagem e "Liberar"; no manual só avisa. Vale para papel e real. Usa o relógio injetado. | Fase 4 |
+| D50 | Registros reais ficam no log do laboratório (`modo REAL`, sem saldo de papel) e no CSV; `persistBotOperation` segue sendo chamado pelo hook do clássico, que é quem liquida o contrato. | Fase 4 |
 | D40 | O comparativo "Padrões operados × Controle aleatório" usa só os pares sym × contrato que o papel operou (mesmo contrato, mesmo gale, item 9); o total do controle em todos os pares aparece à parte, com aviso de que não é comparável. O selo do laboratório é sempre MODO PAPEL até a Fase 4, qualquer que seja o modo do clássico. | Fase 2 (review) |
 | D41 | Substitui a D35: a taxa do controle segue o lado comparado na aba Controle (entradas do papel operacional do par nos últimos 500 ticks ÷ 500; sem entradas, 1/16). Com as entradas de validação de dezenas de padrões a taxa chegava a 1 por tick e o comparativo deixava de ter a mesma frequência (item 9). | Fase 3 (review) |
 | D42 | Estouro de gale acima de `approveMaxBusts` na prova reprova na hora (log "estouros acima do limite"): estouros só crescem, então a aprovação já ficou impossível e seguir até o teto só ocupava vaga. O padrão 0 é para confirmar com o cliente (pendência 6). | Fase 3 (review) |
@@ -576,43 +582,32 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 
 ---
 
-## Fase 4 — Real (refinar antes de começar)
+## Fase 4 — Real
 
-### Tarefa 4.1: Decisão do automático
-- **`decision.ts`:**
-  - `eligibleForAuto(row, mode)`: REAL ⇒ status APROVADO e margem validada > 0 (regra fixa); PAPEL ⇒ APROVADO + EM PROVA.
-  - Filtros: vantagem mínima, máximo de estouros, loss máximo, Top 1/Top 3, só contrato X, só os N de menor custo.
-  - `selectEntry(triggered)` ⇒ `topOpportunityCandidate` com score = margem validada. Empate < 1 pt com `preferLowestCost` ⇒ menor custo (D13).
-  - Uma operação por vez. `GaleCycle` trava sym+contrato+padrão+modo até o ciclo terminar.
-- **Status:** sem aprovado, mostra `Aguardando padrão validado`.
-- **Aceite:**
-  - o REAL nunca escolhe EM PROVA nem margem estimada;
-  - payout null nunca é escolhido;
-  - mudança de ranking no meio do gale é ignorada;
-  - desempate por custo funciona.
+### Tarefa 4.1: Seleção do automático (pura)
+- **`autoSelect.ts`:** `eligibleForAuto(p, mode)` (REAL: APROVADO com margem validada > 0, regra fixa; PAPEL: APROVADO ou EM PROVA); `applyFilters` (vantagem mínima, máximo de estouros, loss máximo, só contrato X, só os N de menor custo); `selectEntry(triggered, opts)` com `topOpportunityCandidate` e score = margem validada (D13), desempate < 1 pt por menor custo com `preferLowestCost`; Top 1/Top 3.
+- **Aceite:** REAL nunca escolhe EM PROVA nem margem null; payout null nunca; empate decidido por custo; filtros um a um.
 
-### Tarefa 4.2: Pausa por volatilidade
-- **`pause.ts`:**
-  - gatilho: estouro ou X losses seguidos; duração de 1 a 60 min;
-  - bloqueia a volatilidade em todos os contratos, com o contador `volta em 07:32` e o botão "Liberar";
-  - no manual, só avisa;
-  - vale para real e papel.
-- **Aceite:** com fake timers, a pausa bloqueia a seleção automática só naquele sym.
+### Tarefa 4.2: Pausa por volatilidade (pura, D49)
+- **`pause.ts`:** `VolatilityPause` (`onResult`, `isPaused`, `remainingMs`, `release`, `list`).
+- **Aceite:** com relógio injetado, pausa só o sym; expira; Liberar; gatilho por estouro e por N losses seguidos.
 
-### Tarefa 4.3: Manual real com padrão não validado + troca de modo
-- **Diálogos:**
-  - padrão não validado: `Padrão sem validação fora da amostra. Expectativa estimada: −X¢ por $1. Confirmar?`;
-  - PAPEL → REAL: `Você vai operar com dinheiro real. Confirmar?`, aplicado só no fim do ciclo.
-- **Stop/gale/stake:** stop win, stop loss, gale e stake são os existentes do engine, somando todos os contratos (real). `persistBotOperation` só para real (D21).
+### Tarefa 4.3: Operador com modo REAL e adoção (D46–D48)
+- **`decision.ts`:** `PaperOperator.adopt` (abre já, com disparo verificado), modo externo (`fireReal`/`settleExternal`), `maxGales` do lab, cadeado de ciclo com modo.
+- **Aceite:** gale reentra só quando o padrão se forma de novo; estouro em `maxGales`; mudança de ranking no meio do gale é ignorada; troca de modo no ciclo só no fim.
+
+### Tarefa 4.4: Engine do laboratório + `BearBot2Engine.resetGale`
+- **`PatternLabEngine`:** `setExecContext`, `requestMode` (com `pendingMode`), `onRealEntry`, `recordRealResult`, `realAborted`, status do automático (`Aguardando padrão validado`), pausa, log REAL.
+- **`BearBot2Engine.resetGale()`** (D47).
+- **Aceite:** com `labOn=false` nada muda; REAL sem conta, com paper do clássico ou com `autoOn` recusa.
+
+### Tarefa 4.5: Ponte, diálogos e UI
+- **`useLabExecution`** (ponte página): aplica entrada, observa `TradeLog` real, detecta recusa (stop, taxa, erro de compra) e devolve ao laboratório.
+- **UI:** `ExecPanel` (Auto/Manual, filtros, pausa, modo), diálogos `Você vai operar com dinheiro real. Confirmar?` e `Padrão sem validação fora da amostra. Expectativa estimada: −X¢ por $1. Confirmar?`, status e contador da pausa.
 - **Aceite:** testes jsdom dos dois diálogos; troca pedida no meio do gale só vale depois do ciclo.
 
-### Tarefa 4.4: Docs e fechamento
-- **Docs:**
-  - `docs/doc_bear_bot_ultra_2/README.md`: seção "Laboratório W/L";
-  - `docs/ARCHITECTURE.md`: domínio `services/patternLab` e regras de dependência (sem React, sem `window`);
-  - `docs/QUALITY_SCORE.md`: entrada do módulo;
-  - dívidas achadas no caminho vão para `tech-debt-tracker.md`.
-- **Fechamento:** mover este plano para `completed/` e atualizar os dois READMEs.
+### Tarefa 4.6: Docs e fechamento
+- README do Ultra 2, `ARCHITECTURE.md`, `QUALITY_SCORE.md`, tech-debt. Mover o plano para `completed/` só depois do gate manual.
 
 **Gate da Fase 4:**
 - suíte verde;

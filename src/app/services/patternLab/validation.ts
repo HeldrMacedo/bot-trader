@@ -61,9 +61,14 @@ export class ShadowValidator {
     return c;
   }
 
-  /** Devolve quantas entradas (ou descartes) foram gravadas no livro neste tick. */
-  onTick(sym: string, epoch: number, digit: number, ctx: ValidatorCtx): number {
+  /**
+   * `changes`: entradas (ou descartes) gravadas no livro neste tick.
+   * `triggered`: ids dos padrões que dispararam AGORA com payout válido (a entrada é o próximo tick);
+   * é o que o automático usa para escolher (D48).
+   */
+  onTick(sym: string, epoch: number, digit: number, ctx: ValidatorCtx): { changes: number; triggered: string[] } {
     let changes = 0;
+    this.fired = [];
     // o W/L do dígito é o mesmo para todos os padrões do contrato: calcula uma vez por tick
     const wins = new Map<string, boolean>();
     for (const p of ctx.book.validating(sym)) {
@@ -73,10 +78,12 @@ export class ShadowValidator {
       if (win === undefined) { win = outcomeOf(digit, p.key); wins.set(p.key, win); }
       if (this.step(p, epoch, digit, win, ctx)) changes++;
     }
-    return changes;
+    return { changes, triggered: this.fired };
   }
 
   // ── interno ──
+
+  private fired: string[] = [];
 
   private state(p: LabPattern): Runtime {
     let r = this.rt.get(p.id);
@@ -111,7 +118,7 @@ export class ShadowValidator {
     const payout = ctx.payoutFor(p.key);
     const valid = payout !== null && Number.isFinite(payout) && payout > 0;
     r.pending = { payout: valid ? payout : null, level: r.level };
-    if (valid) this.noteEntry(p, ctx.seq);
+    if (valid) { this.noteEntry(p, ctx.seq); this.fired.push(p.id); }
   }
 
   private settle(p: LabPattern, r: Runtime, win: boolean, epoch: number, ctx: ValidatorCtx): void {

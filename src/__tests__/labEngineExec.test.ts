@@ -1,0 +1,303 @@
+import { describe, it, expect, vi } from 'vitest';
+import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { memoryTickStore } from '../app/services/patternLab/tickStore';
+import { DEFAULT_LAB_CONFIG, type LabConfig, type LabStatus } from '../app/services/patternLab/types';
+import { mulberry32 } from '../app/services/patternLab/stats';
+import { patternId } from '../app/services/patternLab/lifecycle';
+import type { RealEntryRequest } from '../app/services/patternLab/decision';
+
+const SYM = 'R_100', KEY = 'over:1', PAT = 'LLLL';
+const ID = patternId(SYM, KEY, PAT);
+const W = 5, L = 0;
+const random = (n: number, seed: number) => { const r = mulberry32(seed); return Array.from({ length: n }, () => Math.floor(r() * 10)); };
+
+let epoch = 100000;
+let clock = Date.UTC(2026, 10, 28, 15, 0, 0);
+
+function bridge(over: Partial<RealBridge> = {}) {
+  const fired: RealEntryRequest[] = [];
+  const b: RealBridge & { fired: RealEntryRequest[]; resetGale: ReturnType<typeof vi.fn> } = {
+    fired,
+    fire: (r) => { fired.push(r); return true; },
+    gate: () => null,
+    available: () => null,
+    resetGale: vi.fn(),
+    ...over,
+  } as never;
+  return b;
+}
+
+function make(over: Partial<LabConfig> = {}, status: LabStatus = 'aprovado') {
+  epoch = 100000;
+  clock = Date.UTC(2026, 10, 28, 15, 0, 0);
+  const e = new PatternLabEngine(
+    { ...DEFAULT_LAB_CONFIG, labOn: true, exec: 'auto', contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }], ...over },
+    { store: memoryTickStore(), now: () => clock, seed: 7 },
+  );
+  e.seed(SYM, random(600, 5).map(d => ({ sym: SYM, epoch: epoch++, digit: d })));
+  e.setPayout(SYM, KEY, 0.2);
+  e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: PAT }] }));
+  const book = (e as unknown as { book: { get(id: string): any } }).book;
+  const p = book.get(ID);
+  p.status = status;
+  if (status === 'aprovado' || status === 'em_prova') {
+    p.validation.entries = 150; p.validation.wins = 142; p.validation.losses = 8;
+    p.approval = { at: 0, entries: 150, accuracy: 142 / 150 };
+  }
+  return e;
+}
+const feed = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => { clock += 1000; e.onTick({ sym: SYM, epoch: epoch++, digit: d }); });
+const LLLL = [L, L, L, L];
+const view = (e: PatternLabEngine) => e.getView();
+
+describe('automático em PAPEL', () => {
+  it('entra no padrão aprovado quando ele dispara e liquida no tick seguinte', () => {
+    const e = make();
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('pending');
+    expect(view(e).paper.selection).toMatchObject({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, [7]);
+    const rec = view(e).paper.records[0];
+    expect(rec).toMatchObject({ mode: 'PAPEL', pattern: PAT, result: 'WIN' });
+    expect(rec.meta.status).toBe('aprovado');
+    expect(rec.meta.marginKind).toBe('validada');
+    expect(rec.meta.validationEntries).toBeGreaterThanOrEqual(150);
+  });
+
+  it('PAPEL também aceita EM PROVA', () => {
+    const e = make({}, 'em_prova');
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('pending');
+  });
+
+  it('candidato nunca entra', () => {
+    const e = make({}, 'candidato');
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('idle');
+  });
+
+  it('manual não escolhe sozinho', () => {
+    const e = make({ exec: 'manual' });
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('idle');
+  });
+
+  it('gale: perde, espera o padrão se formar de novo e fica travado no mesmo alvo', () => {
+    const e = make();
+    feed(e, [...LLLL, L]);               // entrada perde
+    expect(view(e).paper.galeLevel).toBe(1);
+    expect(view(e).paper.locked).toBe(true);
+    feed(e, [W, W]);
+    expect(view(e).paper.phase).toBe('waiting');
+    feed(e, [W, ...LLLL]);               // reforma
+    expect(view(e).paper.phase).toBe('pending');
+  });
+
+  it('status: sem aprovado mostra "Aguardando padrão validado"', () => {
+    const e = make({}, 'candidato');
+    expect(view(e).exec.status).toBe('Aguardando padrão validado');
+    const f = make({}, 'em_prova');
+    expect(view(f).exec.status).not.toBe('Aguardando padrão validado'); // PAPEL aceita EM PROVA
+  });
+});
+
+describe('modo REAL', () => {
+  it('nasce PAPEL e REAL exige a ponte disponível', () => {
+    const e = make();
+    expect(view(e).exec.mode).toBe('PAPEL');
+    expect(e.requestMode('REAL')).toEqual({ ok: false, reason: expect.stringMatching(/ponte|indispon/i) });
+    e.setRealBridge(bridge({ available: () => 'Conecte uma conta para operar no real.' }));
+    expect(e.requestMode('REAL')).toEqual({ ok: false, reason: 'Conecte uma conta para operar no real.' });
+    e.setRealBridge(bridge());
+    expect(e.requestMode('REAL')).toMatchObject({ ok: true, applied: true });
+    expect(view(e).exec.mode).toBe('REAL');
+  });
+
+  it('REAL escolhe só APROVADO com margem validada > 0 e pede a entrada à ponte', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(1);
+    expect(b.fired[0]).toMatchObject({ sym: SYM, key: KEY, pattern: PAT, galeLevel: 0, kind: 'over', barrier: 1 });
+    expect(view(e).paper.balance).toBe(100);
+    feed(e, [7]);                        // tick seguinte NÃO liquida: quem liquida é o engine clássico
+    expect(view(e).paper.realRecords).toHaveLength(0);
+  });
+
+  it('REAL ignora EM PROVA e mostra "Aguardando padrão validado"', () => {
+    const e = make({}, 'em_prova');
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+    expect(view(e).exec.status).toBe('Aguardando padrão validado');
+  });
+
+  it('REAL não escolhe aprovado sem margem validada positiva', () => {
+    const e = make();
+    const p = (e as unknown as { book: { get(id: string): any } }).book.get(ID);
+    p.validation.wins = 110; p.validation.losses = 40; // Wilson ~0,66 < empate 0,833
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+  });
+
+  it('recordRealResult grava o registro REAL e segue o ciclo; vitória zera o gale', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    const v = view(e).paper;
+    expect(v.realRecords).toHaveLength(1);
+    expect(v.realRecords[0]).toMatchObject({ mode: 'REAL', result: 'WIN', stake: 1, balance: null });
+    expect(v.balance).toBe(100);
+    expect(v.phase).toBe('idle');
+  });
+
+  it('estouro no real zera o gale do engine clássico e liga a pausa da volatilidade', () => {
+    const e = make({ maxGales: 1, pauseOn: true, pauseTrigger: 'bust', pauseMinutes: 10 });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    feed(e, [W, ...LLLL]);
+    e.recordRealResult({ win: false, profit: -2.1, stake: 2.1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(b.resetGale).toHaveBeenCalledTimes(1);
+    expect(view(e).exec.pauses.map(p => p.sym)).toEqual([SYM]);
+    const before = b.fired.length;
+    feed(e, [W, ...LLLL, 7]);
+    expect(b.fired.length).toBe(before); // pausado: o automático não entra
+  });
+
+  it('Liberar encerra a pausa', () => {
+    const e = make({ maxGales: 0, pauseOn: true, pauseTrigger: 'bust', pauseMinutes: 10 });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(view(e).exec.pauses).toHaveLength(1);
+    e.releasePause(SYM);
+    expect(view(e).exec.pauses).toHaveLength(0);
+    feed(e, [W, ...LLLL]);
+    expect(b.fired.length).toBe(2);
+  });
+
+  it('a pausa expira com o relógio', () => {
+    const e = make({ maxGales: 0, pauseOn: true, pauseTrigger: 'bust', pauseMinutes: 1 });
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    clock += 61_000;
+    expect(view(e).exec.pauses).toHaveLength(0);
+  });
+
+  it('porta fechada (stop, robô clássico ligado) não entra e mostra o motivo', () => {
+    const e = make();
+    const b = bridge({ gate: () => 'Stop Loss do real atingido.' });
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+    expect(view(e).exec.gateReason).toBe('Stop Loss do real atingido.');
+  });
+
+  it('realAborted (erro de compra) libera sem contar gale', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.realAborted();
+    expect(view(e).paper.phase).toBe('idle');
+    expect(view(e).paper.galeLevel).toBe(0);
+  });
+
+  it('troca de modo pedida no meio do gale só vale no fim do ciclo', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    feed(e, [...LLLL, L]);                       // PAPEL perde: gale em andamento
+    expect(view(e).paper.locked).toBe(true);
+    const r = e.requestMode('REAL');
+    expect(r).toMatchObject({ ok: true, applied: false });
+    expect(view(e).exec.mode).toBe('PAPEL');
+    expect(view(e).exec.pendingMode).toBe('REAL');
+    feed(e, [W, ...LLLL, 7]);                    // reforma e ganha: ciclo termina
+    expect(view(e).exec.mode).toBe('REAL');
+    expect(view(e).exec.pendingMode).toBeNull();
+  });
+
+  it('o modo nunca é gravado: nova instância volta PAPEL', async () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    await e.flush();
+    const store = (e as unknown as { deps: { store: any } }).deps.store;
+    const f = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store, now: () => clock, seed: 1 });
+    await f.loadPaper(); await f.loadLab();
+    expect(f.getView().exec.mode).toBe('PAPEL');
+  });
+});
+
+describe('manual real com padrão não validado', () => {
+  it('pede confirmação com a expectativa estimada; confirmando, trava o padrão', () => {
+    const e = make({ exec: 'manual' }, 'candidato');
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    const sel = { sym: SYM, key: KEY, pattern: 'WWWL' };
+    const r = e.selectManual(sel);
+    expect(r).toMatchObject({ ok: false, needsConfirm: true });
+    expect((r as { reason: string }).reason).toMatch(/^Padrão sem validação fora da amostra\. Expectativa estimada: [−+]?\d+,\d¢ por \$1\. Confirmar\?$/);
+    expect(e.selectManual(sel, { confirmUnvalidated: true })).toEqual({ ok: true });
+    expect(view(e).paper.selection?.pattern).toBe('WWWL');
+  });
+
+  it('padrão APROVADO no real não pede confirmação', () => {
+    const e = make({ exec: 'manual' }, 'aprovado');
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
+  });
+
+  it('em PAPEL nunca pede confirmação', () => {
+    const e = make({ exec: 'manual' }, 'candidato');
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' })).toEqual({ ok: true });
+  });
+
+  it('manual REAL entra pelo padrão escolhido e a pausa só avisa (não bloqueia)', () => {
+    const e = make({ exec: 'manual', pauseOn: true }, 'aprovado');
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(1);
+  });
+});
+
+describe('REAL × config e filtros', () => {
+  it('filtro "só contrato X" e vantagem mínima valem no automático', () => {
+    const e = make({ autoOnlyContract: 'under:7' });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+  });
+
+  it('com labOn desligado nenhuma ponte é chamada (exec contexto vazio)', () => {
+    const e = make({ labOn: false });
+    const b = bridge();
+    e.setRealBridge(b);
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+  });
+});

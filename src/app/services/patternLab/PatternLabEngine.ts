@@ -1,7 +1,9 @@
 import { MARKETS } from '../bearbot2.types';
 import { ControlGroup, controlRate, CONTROL_RATE_WINDOW, type ControlTotals } from './control';
-import { buildCostTable, type CostTableRow } from './cost';
-import { PaperOperator, type OperatorSelection, type OperatorPhase } from './decision';
+import { buildCostTable, formatCents, type CostTableRow } from './cost';
+import { PaperOperator, type OperatorSelection, type OperatorPhase, type RealEntryRequest, type ExternalResult } from './decision';
+import { eligibleForAuto, selectEntry, type AutoCandidate } from './autoSelect';
+import { VolatilityPause } from './pause';
 import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
@@ -15,7 +17,7 @@ import { buildSymRanking, compareRanked, mergeOrigins } from './ranking';
 import { breakEven, isForming, naturalRate, normalizePattern, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
 import { validatePattern } from './patternMath';
-import { WINDOW_BUFFER, type LabConfig, type LabStatus, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type PatternStats, type ScoredStats } from './types';
+import { WINDOW_BUFFER, type LabMode, type LabConfig, type LabStatus, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type PatternStats, type ScoredStats } from './types';
 
 export { WINDOW_BUFFER } from './types';
 const TAPE_LEN = 60;
@@ -57,6 +59,31 @@ export interface SymView {
   windowPatterns: WindowPatternView[];
 }
 
+/**
+ * Ponte com o engine clássico (D46): a página implementa. `fire` pede a entrada real; `gate` diz por
+ * que NÃO entrar agora (stop, operação em andamento, robô clássico ligado); `available` diz por que o
+ * modo REAL não pode ser ligado (sem conta, paper do clássico ligado); `resetGale` zera o gale (D47).
+ */
+export interface RealBridge {
+  fire(req: RealEntryRequest): boolean;
+  gate(): string | null;
+  available(): string | null;
+  resetGale(): void;
+}
+
+export interface ExecView {
+  mode: LabMode;
+  /** Troca pedida no meio de um ciclo: vale quando o ciclo termina. */
+  pendingMode: LabMode | null;
+  exec: 'auto' | 'manual';
+  /** Texto do automático: `Aguardando padrão validado`, `Operando …`, etc. */
+  status: string;
+  /** Motivo da última recusa da porta do REAL (stop, robô clássico ligado…). */
+  gateReason: string | null;
+  pauses: { sym: string; remainingMs: number }[];
+  realReady: boolean;
+}
+
 export interface PaperView {
   balance: number;
   start: number;
@@ -72,6 +99,8 @@ export interface PaperView {
   stopReason: string | null;
   /** Últimas entradas de papel (mais novas primeiro). */
   records: LabTradeRecord[];
+  /** Entradas REAL (sem saldo de papel), mais novas primeiro. */
+  realRecords: LabTradeRecord[];
   byPattern: PatternSummary[];
   /** Padrões operados em papel × controle aleatório, em $ por $1 de stake base. */
   operated: { entries: number; wins: number; hitRate: number | null; unitPnl: number };
@@ -129,6 +158,7 @@ export interface LabView {
   /** Ranking de menor custo (9B): todas as volatilidades × contratos ativos. */
   cost: CostTableRow[];
   generated: GeneratedView;
+  exec: ExecView;
 }
 
 export interface LabDeps {
@@ -181,12 +211,16 @@ export class PatternLabEngine {
   private ticksSinceDiscovery = 0;
   /** Muda a cada LIMPAR HISTÓRICO: rodada de descoberta iniciada antes é descartada. */
   private dataGen = 0;
+  private bridge: RealBridge | null = null;
+  private pendingMode: LabMode | null = null;
+  private pause = new VolatilityPause();
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
     this.lastFlushAt = deps.now();
     this.ledger = new PaperLedger(this.cfg.paperBalanceStart);
     this.operator = new PaperOperator(this.ledger);
+    this.operator.setAuto(this.cfg.exec === 'auto');
     this.control = new ControlGroup(deps.seed ?? (Math.floor(deps.now()) >>> 0));
   }
 
@@ -196,6 +230,7 @@ export class PatternLabEngine {
     const prevKeys = activeContractKeys(this.cfg);
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
+    this.operator.setAuto(this.cfg.exec === 'auto');
     // contrato desativado: o payout guardado dele envelhece; some (volta a ser coletado se reativar)
     const nowKeys = new Set(activeContractKeys(this.cfg));
     const removed = prevKeys.filter(k => !nowKeys.has(k));
@@ -265,8 +300,8 @@ export class PatternLabEngine {
     const keep = this.keepSize();
     if (h.length > keep) h.splice(0, h.length - keep);
     this.bump(t.sym);
-    this.runPaper(t);
-    this.runLab(t);
+    const triggered = this.runLab(t);
+    this.runPaper(t, triggered);
 
     this.pending.push(t);
     this.ticksSinceTrim++;
@@ -331,10 +366,11 @@ export class PatternLabEngine {
     const syms = new Set<string>(MARKETS.map(m => m.sym));
     for (const s of Object.keys(this.history)) syms.add(s);
     const sig = `${this.cfgVersion}|${this.paperVersion}|${this.labVersion}|${this.discovering ? 1 : 0}|` + [...syms].map(s => `${s}:${this.symVersion[s] ?? 0}`).join(',');
-    if (this.viewCache && this.viewCache.sig === sig) return this.viewCache.view;
+    // `exec` (pausas que expiram, status) é recalculado a cada chamada; o resto vem do cache
+    if (this.viewCache && this.viewCache.sig === sig) return { ...this.viewCache.view, exec: this.buildExecView() };
     const out: Record<string, SymView> = {};
     for (const s of syms) out[s] = this.symView(s);
-    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), cost: this.buildCostRows(), generated: this.buildGeneratedView() };
+    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), cost: this.buildCostRows(), generated: this.buildGeneratedView(), exec: this.buildExecView() };
     this.viewCache = { sig, view };
     return view;
   }
@@ -342,11 +378,19 @@ export class PatternLabEngine {
   // ── papel operacional (manual) ──
 
   /** Trava volatilidade × contrato × padrão para operar em papel. */
-  selectManual(sel: OperatorSelection): { ok: true } | { ok: false; reason: string } {
+  selectManual(sel: OperatorSelection, opts: { confirmUnvalidated?: boolean } = {}): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean } {
     if (!MARKETS.some(m => m.sym === sel.sym)) return { ok: false, reason: 'Volatilidade desconhecida.' };
     if (!activeContractKeys(this.cfg).includes(sel.key)) return { ok: false, reason: 'Contrato fora dos contratos ativos.' };
     const bad = validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen);
     if (bad) return { ok: false, reason: bad };
+    if (this.operator.mode === 'REAL' && !opts.confirmUnvalidated) {
+      const pat = normalizePattern(sel.pattern);
+      if (this.book.get(patternId(sel.sym, sel.key, pat))?.status !== 'aprovado') {
+        const exp = this.windowStats(sel.sym, sel.key, pat)?.expectationPer1 ?? null;
+        const est = exp === null ? 'indisponível' : `${formatCents(exp)} por $1`;
+        return { ok: false, needsConfirm: true, reason: `Padrão sem validação fora da amostra. Expectativa estimada: ${est}. Confirmar?` };
+      }
+    }
     const r = this.operator.select(sel, this.getDigits(sel.sym).slice(-8));
     if (r.ok) this.touchPaper();
     return r;
@@ -361,7 +405,8 @@ export class PatternLabEngine {
   /** ZERAR PAPEL: saldo, registros e ciclo do papel operacional. Não mexe em ticks nem no controle. */
   resetPaper(): void {
     this.ledger.reset(this.cfg.paperBalanceStart);
-    this.operator.resetCycle();
+    // um ciclo REAL em andamento não é do papel: ZERAR PAPEL não o solta
+    if (this.operator.mode === 'PAPEL') this.operator.resetCycle();
     this.touchPaper();
   }
 
@@ -372,11 +417,14 @@ export class PatternLabEngine {
   }
 
   /** Papel operacional e controle no mesmo snapshot, para o comparativo valer entre sessões. */
-  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot() }; }
+  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot(), real: this.operator.snapshotReal() }; }
 
   restorePaper(snap: unknown): void {
     this.ledger.restore(snap);
-    if (snap && typeof snap === 'object') this.control.restore((snap as { control?: unknown }).control);
+    if (snap && typeof snap === 'object') {
+      this.control.restore((snap as { control?: unknown }).control);
+      this.operator.restoreReal((snap as { real?: unknown }).real);
+    }
     this.touchPaper();
   }
 
@@ -524,28 +572,33 @@ export class PatternLabEngine {
     this.touchLab(false);
   }
 
-  private runLab(t: LabTick): void {
+  /** Devolve os padrões que dispararam neste tick (a entrada é o próximo tick). */
+  private runLab(t: LabTick): string[] {
     try {
-      this.runLabUnsafe(t);
+      return this.runLabUnsafe(t);
     } catch {
       // falha no laboratório nunca pode impedir a gravação dos ticks nem a atualização do painel
+      return [];
     }
   }
 
-  private runLabUnsafe(t: LabTick): void {
+  private runLabUnsafe(t: LabTick): string[] {
+    let triggered: string[] = [];
     if (this.book.validating(t.sym).length) {
-      const changes = this.validator.onTick(t.sym, t.epoch, t.digit, {
+      const r = this.validator.onTick(t.sym, t.epoch, t.digit, {
         book: this.book, cfg: this.cfg, activeKeys: new Set(activeContractKeys(this.cfg)),
         payoutFor: (key) => this.payouts[t.sym]?.[key] ?? null,
         seq: this.tickSeq[t.sym] ?? 0, now: this.deps.now(),
       });
-      if (changes) this.touchLab(false);
+      if (r.changes) this.touchLab(false);
+      triggered = r.triggered;
     }
     this.ticksSinceDiscovery++;
     if (this.cfg.discoveryOn && this.ticksSinceDiscovery >= this.cfg.discoverEvery) {
       this.ticksSinceDiscovery = 0;
       void this.runDiscoveryRound();
     }
+    return triggered;
   }
 
   private runDiscoveryRound(): Promise<void> {
@@ -628,16 +681,36 @@ export class PatternLabEngine {
     this.notify();
   }
 
-  private runPaper(t: LabTick): void {
-    const seq = this.tickSeq[t.sym] ?? 0;
-    const now = new Date(this.deps.now()).toISOString();
+  /** Contexto do operador para um tick/instante: payout do contrato, parâmetros e ponte do REAL. */
+  private operatorCtx(sym: string, key: string | null, seq: number, now: string) {
     const cfg = this.cfg;
-    const rec = this.operator.onTick(t.sym, t.digit, {
-      payout: this.operator.selection ? (this.payouts[t.sym]?.[this.operator.selection.key] ?? null) : null,
+    return {
+      payout: key ? (this.payouts[sym]?.[key] ?? null) : null,
       params: { stake: cfg.stake, galeMult: cfg.galeMult, maxGales: cfg.maxGales, stopWin: cfg.stopWin, stopLoss: cfg.stopLoss },
       now, seq,
-      metaFor: (sel) => this.buildPatternMeta(sel),
-    });
+      metaFor: (sel: OperatorSelection) => this.withValidation(this.buildPatternMeta(sel), sel),
+      fireReal: (req: RealEntryRequest) => this.bridge?.fire(req) ?? false,
+      realGate: () => (this.bridge ? this.bridge.gate() : 'Ponte com o engine real indisponível.'),
+    };
+  }
+
+  private pauseCfg() {
+    return { on: this.cfg.pauseOn, trigger: this.cfg.pauseTrigger, losses: this.cfg.pauseLosses, minutes: this.cfg.pauseMinutes };
+  }
+
+  private runPaper(t: LabTick, triggered: string[] = []): void {
+    const seq = this.tickSeq[t.sym] ?? 0;
+    const nowMs = this.deps.now();
+    const now = new Date(nowMs).toISOString();
+    const cfg = this.cfg;
+    const op = this.operator;
+    const sel0 = op.selection;
+    const rec = op.onTick(t.sym, t.digit, this.operatorCtx(t.sym, sel0 && sel0.sym === t.sym ? sel0.key : null, seq, now));
+    if (rec) this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
+    if (rec) this.afterCycle();
+    let opened = false;
+    if (cfg.exec === 'auto') opened = this.autoPick(t, triggered, seq, now, nowMs);
+    if (opened) this.touchPaper();
     const before = this.control.records.length;
     this.control.onTick(t.sym, t.digit, {
       keys: activeContractKeys(cfg),
@@ -651,6 +724,163 @@ export class PatternLabEngine {
       metaFor: (key) => this.buildControlMeta(t.sym, key),
     });
     if (rec || this.control.records.length !== before) this.touchPaper();
+  }
+
+  /** Automático: escolhe entre os padrões que dispararam agora (D48); no gale só reentra o alvo travado. */
+  private autoPick(t: LabTick, triggered: string[], seq: number, now: string, nowMs: number): boolean {
+    const op = this.operator;
+    if (!triggered.length || op.phase() === 'pending' || op.stopReason) return false;
+    const sel = op.selection;
+    if (op.galeLevel > 0 && sel) {
+      if (sel.sym !== t.sym || !triggered.includes(patternId(sel.sym, sel.key, sel.pattern))) return false;
+      return op.adopt(sel, t.digit, this.operatorCtx(t.sym, sel.key, seq, now)).ok;
+    }
+    const cfg = this.cfg;
+    const pick = selectEntry(this.autoCandidates(), triggered, {
+      mode: op.mode, top: cfg.autoTop, minAdvantagePts: cfg.autoMinAdvantagePts, maxBusts: cfg.autoMaxBusts,
+      maxLossStreak: cfg.autoMaxLossStreak, onlyContract: cfg.autoOnlyContract,
+      lowestCostPairs: this.lowestCostPairs(), preferLowestCost: cfg.preferLowestCost,
+      isPaused: (s) => this.pause.isPaused(s, nowMs),
+    });
+    if (!pick || pick.sym !== t.sym) return false;
+    return op.adopt({ sym: pick.sym, key: pick.key, pattern: pick.pattern }, t.digit, this.operatorCtx(t.sym, pick.key, seq, now)).ok;
+  }
+
+  /** Pares sym|contrato entre os N de menor custo (filtro opcional do automático). */
+  private lowestCostPairs(): Set<string> | null {
+    const n = this.cfg.onlyLowestCostN;
+    if (!n) return null;
+    return new Set(this.payoutCostTable().filter(r => r.costPer1 !== null).slice(0, n).map(r => `${r.sym}|${r.key}`));
+  }
+
+  /** Candidatos do automático: todo padrão do livro com as métricas VALIDADAS (D48). */
+  private autoCandidates(): AutoCandidate[] {
+    return this.book.list().map((p): AutoCandidate => {
+      const m = this.validatedMetrics(p);
+      return {
+        id: p.id, sym: p.sym, key: p.key, pattern: p.pattern, status: p.status,
+        validatedMargin: m.margin, advantagePts: m.accuracy === null ? 0 : (m.accuracy - theoreticalP(p.key)) * 100,
+        busts: p.validation.busts, maxLossStreak: p.discovery?.stats.maxLossStreak ?? 0,
+        costPer1: this.costFor(p.sym, p.key), payout: this.payouts[p.sym]?.[p.key] ?? null,
+      };
+    });
+  }
+
+  private validatedMetrics(p: LabPattern): { accuracy: number | null; wilson: number | null; margin: number | null; expectation: number | null } {
+    const v = p.validation;
+    if (!v.entries) return { accuracy: null, wilson: null, margin: null, expectation: null };
+    const wilson = wilsonLowerBound(v.wins, v.entries, this.cfg.z);
+    const be = breakEven(this.payouts[p.sym]?.[p.key] ?? null) ?? p.lastP0;
+    return {
+      accuracy: v.wins / v.entries, wilson,
+      margin: be === null ? null : wilson - be,
+      expectation: be === null ? null : wilson * (1 / be - 1) - (1 - wilson),
+    };
+  }
+
+  /** Padrão do livro: o log leva status, entradas de validação, LLR e a margem VALIDADA (item 18). */
+  private withValidation(meta: LabTradeMeta, sel: OperatorSelection): LabTradeMeta {
+    const p = this.book.get(patternId(sel.sym, sel.key, sel.pattern));
+    if (!p) return meta;
+    const m = this.validatedMetrics(p);
+    return {
+      ...meta,
+      status: p.status,
+      validationEntries: p.validation.entries,
+      llr: p.validation.llr,
+      ...(m.margin !== null ? { margin: m.margin, marginKind: 'validada' as const, expectationPer1: m.expectation, wilson: m.wilson } : {}),
+    };
+  }
+
+  // ── execução: modo, ponte do real e pausa (D45–D49) ──
+
+  setRealBridge(bridge: RealBridge | null): void {
+    this.bridge = bridge;
+    this.touchPaper();
+  }
+
+  /** Troca PAPEL × REAL. REAL exige a ponte disponível; no meio de um ciclo só vale quando ele termina. */
+  requestMode(mode: LabMode): { ok: true; applied: boolean } | { ok: false; reason: string } {
+    if (mode === 'REAL') {
+      if (!this.bridge) return { ok: false, reason: 'Ponte com o engine real indisponível.' };
+      const why = this.bridge.available();
+      if (why) return { ok: false, reason: why };
+    }
+    if (mode === this.operator.mode) {
+      this.pendingMode = null;
+      this.touchPaper();
+      return { ok: true, applied: true };
+    }
+    if (this.operator.setMode(mode)) {
+      this.pendingMode = null;
+      this.touchPaper();
+      return { ok: true, applied: true };
+    }
+    this.pendingMode = mode;
+    this.touchPaper();
+    return { ok: true, applied: false };
+  }
+
+  /** O engine clássico liquidou a entrada real pedida: grava o registro e segue o ciclo. */
+  recordRealResult(res: Omit<ExternalResult, 'now'>): LabTradeRecord | null {
+    const sel = this.operator.selection;
+    if (!sel) return null;
+    const nowMs = this.deps.now();
+    const now = new Date(nowMs).toISOString();
+    const rec = this.operator.settleExternal({ ...res, now }, this.operatorCtx(sel.sym, sel.key, this.tickSeq[sel.sym] ?? 0, now));
+    if (!rec) return null;
+    this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: this.operator.lastBust }, nowMs, this.pauseCfg());
+    if (this.operator.lastBust) this.bridge?.resetGale();
+    this.afterCycle();
+    this.touchPaper();
+    return rec;
+  }
+
+  /** A compra real falhou ou foi cancelada: libera a pendência sem contar gale nem estouro. */
+  realAborted(): void {
+    this.operator.abortExternal();
+    this.afterCycle();
+    this.touchPaper();
+  }
+
+  releasePause(sym: string): void {
+    this.pause.release(sym);
+    this.touchPaper();
+  }
+
+  /** Fim de ciclo: aplica a troca de modo pedida e solta a seleção do automático. */
+  private afterCycle(): void {
+    const op = this.operator;
+    if (this.pendingMode && !op.isLocked()) {
+      const target = this.pendingMode;
+      this.pendingMode = null;
+      if (target !== 'REAL' || (this.bridge && this.bridge.available() === null)) op.setMode(target);
+    }
+    if (this.cfg.exec === 'auto' && !op.isLocked() && op.selection && op.phase() === 'waiting') op.clear();
+  }
+
+  private buildExecView(): ExecView {
+    const op = this.operator;
+    const nowMs = this.deps.now();
+    const sel = op.selection;
+    let status: string;
+    if (this.cfg.exec === 'manual') {
+      status = sel ? `Manual: ${sel.sym} · ${sel.pattern}` : 'Manual: escolha um padrão';
+    } else if (op.stopReason) {
+      status = op.stopReason;
+    } else if (op.phase() === 'pending' && sel) {
+      status = `Operando ${sel.sym} · ${sel.pattern}`;
+    } else if (op.galeLevel > 0 && sel) {
+      status = `Gale ${op.galeLevel}: aguardando ${sel.pattern} em ${sel.sym}`;
+    } else {
+      status = this.autoCandidates().some(c => eligibleForAuto(c, op.mode)) ? 'Aguardando disparo' : 'Aguardando padrão validado';
+    }
+    return {
+      mode: op.mode, pendingMode: this.pendingMode, exec: this.cfg.exec, status,
+      gateReason: op.mode === 'REAL' ? op.gateReason : null,
+      pauses: this.pause.list(nowMs),
+      realReady: this.bridge !== null && this.bridge.available() === null,
+    };
   }
 
   /** Métricas do item 18 no instante da entrada (a margem aqui é sempre ESTIMADA: fase sem validação). */
@@ -756,6 +986,7 @@ export class PatternLabEngine {
       galeLevel: op.galeLevel, curStake: op.curStake, busts: op.busts,
       skippedNoPayout: op.skippedNoPayout, stopReason: op.stopReason,
       records: recs.slice(0, PAPER_RECORDS_IN_VIEW),
+      realRecords: op.realRecords.slice(0, PAPER_RECORDS_IN_VIEW),
       byPattern: this.ledger.byPattern(),
       operated: { entries: recs.length, wins, hitRate: recs.length ? wins / recs.length : null, unitPnl: +unit.toFixed(4) },
       // Mesmo contrato, mesmo gale (item 9): só os pares sym × contrato que o papel operou.

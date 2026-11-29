@@ -1,7 +1,7 @@
 import { outcomeOf, toDerivContract, validateContract } from './contracts';
-import type { PaperLedger } from './ledger';
+import { PaperLedger } from './ledger';
 import { normalizePattern, validatePattern } from './patternMath';
-import type { LabTradeMeta, LabTradeRecord } from './types';
+import type { LabMode, LabTradeMeta, LabTradeRecord } from './types';
 
 /**
  * Operador de papel do laboratório (manual): uma operação por vez, saldo próprio (D4, D14).
@@ -20,6 +20,29 @@ export interface OperatorParams {
   stopLoss: number;
 }
 
+/** Pedido de entrada REAL: quem executa é o engine clássico, pela ponte da página (D46). */
+export interface RealEntryRequest {
+  sym: string;
+  key: string;
+  pattern: string;
+  galeLevel: number;
+  kind: 'over' | 'under' | 'differ';
+  barrier: number;
+  payout: number;
+}
+
+/** Resultado de uma entrada REAL liquidada pelo engine clássico. */
+export interface ExternalResult {
+  win: boolean;
+  profit: number;
+  stake: number;
+  baseStake?: number;
+  payout: number | null;
+  entryDigit: number | null;
+  exitDigit: number;
+  now: string;
+}
+
 export interface OperatorTickCtx {
   /** Lucro por $1 deste contrato agora; null = indisponível (não entra). */
   payout: number | null;
@@ -30,11 +53,17 @@ export interface OperatorTickCtx {
   seq: number;
   /** Metadados do item 18; chamado só quando uma entrada é liquidada. */
   metaFor(sel: OperatorSelection): LabTradeMeta;
+  /** REAL: pede a entrada à ponte; false = recusada (nada fica pendente). */
+  fireReal?(req: RealEntryRequest): boolean;
+  /** REAL: motivo para NÃO entrar agora (stop, operação em andamento, robô clássico ligado); null = liberado. */
+  realGate?(): string | null;
 }
 
 export type OperatorPhase = 'idle' | 'waiting' | 'pending' | 'stopped';
 
 interface Pending {
+  /** REAL: liquidada pelo engine clássico (`settleExternal`), não no próximo tick. */
+  external: boolean;
   stake: number;
   baseStake: number;
   galeLevel: number;
@@ -53,6 +82,13 @@ export class PaperOperator {
   busts = 0;
   skippedNoPayout = 0;
   stopReason: string | null = null;
+  mode: LabMode = 'PAPEL';
+  /** Automático: a entrada vem de `adopt`; o operador não detecta o padrão sozinho. */
+  auto = false;
+  /** A última liquidação estourou o gale (a ponte zera o gale do engine clássico). */
+  lastBust = false;
+  /** Último motivo da porta do REAL, para o status da tela. */
+  gateReason: string | null = null;
 
   private pending: Pending | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
@@ -63,7 +99,23 @@ export class PaperOperator {
   private cycle: OperatorParams | null = null;
   private entrySeqs = new Map<string, number[]>();
 
-  constructor(private ledger: PaperLedger) {}
+  constructor(private ledger: PaperLedger, private realLedger: PaperLedger = new PaperLedger(0, true)) {}
+
+  get realRecords(): LabTradeRecord[] { return this.realLedger.records; }
+
+  /** Troca PAPEL × REAL só fora de ciclo (nunca no meio de um gale ou com entrada aberta). */
+  setMode(mode: LabMode): boolean {
+    if (this.isLocked()) return false;
+    this.mode = mode;
+    this.gateReason = null;
+    return true;
+  }
+
+  setAuto(on: boolean): void { this.auto = on; }
+
+  resetReal(): void { this.realLedger.reset(0); }
+  snapshotReal() { return this.realLedger.snapshot(); }
+  restoreReal(snap: unknown): void { this.realLedger.restore(snap); }
 
   phase(): OperatorPhase {
     if (!this.selection) return 'idle';
@@ -77,14 +129,21 @@ export class PaperOperator {
     return this.pending !== null || this.galeLevel > 0;
   }
 
-  select(sel: OperatorSelection, recentDigits: number[]): { ok: true } | { ok: false; reason: string } {
-    if (this.isLocked()) return { ok: false, reason: 'Ciclo em andamento: termine o gale antes de trocar.' };
+  private checkSel(sel: OperatorSelection): { ok: true; pattern: string } | { ok: false; reason: string } {
     const pattern = normalizePattern(sel.pattern);
     const bad = validatePattern(pattern, MIN_PATTERN, MAX_PATTERN);
     if (bad) return { ok: false, reason: bad };
     const { kind, barrier } = toDerivContract(sel.key);
     const badContract = validateContract({ kind, digit: barrier });
     if (badContract || !/^(over|under|differ):\d$/.test(sel.key)) return { ok: false, reason: badContract ?? 'Contrato inválido.' };
+    return { ok: true, pattern };
+  }
+
+  select(sel: OperatorSelection, recentDigits: number[]): { ok: true } | { ok: false; reason: string } {
+    if (this.isLocked()) return { ok: false, reason: 'Ciclo em andamento: termine o gale antes de trocar.' };
+    const chk = this.checkSel(sel);
+    if (!chk.ok) return chk;
+    const pattern = chk.pattern;
     this.selection = { sym: sel.sym, key: sel.key, pattern };
     this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
     this.sinceEntry = Infinity;
@@ -106,6 +165,8 @@ export class PaperOperator {
     this.curStake = 0;
     this.cycle = null;
     this.stopReason = null;
+    this.lastBust = false;
+    this.gateReason = null;
     this.busts = 0;
     this.skippedNoPayout = 0;
     // entrySeqs fica: a taxa do controle não zera com ZERAR PAPEL (D30).
@@ -127,11 +188,57 @@ export class PaperOperator {
     this.results.push(win);
     if (this.results.length > MAX_PATTERN) this.results.shift();
 
-    if (this.pending) return this.settle(sel, digit, win, ctx);
+    if (this.pending) {
+      if (this.pending.external) return null; // o engine clássico liquida
+      return this.settle(sel, digit, win, ctx);
+    }
 
     if (this.sinceEntry !== Infinity) this.sinceEntry++;
-    this.tryOpen(sel, digit, ctx);
+    if (!this.auto) this.tryOpen(sel, digit, ctx);
     return null;
+  }
+
+  /**
+   * Automático: abre já a entrada de um padrão que acabou de disparar (o disparo foi verificado pela
+   * validação sombra, D48). Com ciclo em andamento só aceita o alvo travado (D1).
+   */
+  adopt(sel: OperatorSelection, digit: number, ctx: OperatorTickCtx): { ok: true } | { ok: false; reason: string } {
+    if (this.pending) return { ok: false, reason: 'Entrada em andamento.' };
+    const chk = this.checkSel(sel);
+    if (!chk.ok) return chk;
+    const cur = this.selection;
+    if (this.galeLevel > 0) {
+      if (!cur || cur.sym !== sel.sym || cur.key !== sel.key || cur.pattern !== chk.pattern) {
+        return { ok: false, reason: 'Ciclo em andamento: o alvo fica travado até o fim do gale.' };
+      }
+    } else {
+      this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
+      this.stopReason = null;
+    }
+    return this.openEntry(this.selection!, digit, ctx) ? { ok: true } : { ok: false, reason: this.gateReason ?? 'Entrada não aberta.' };
+  }
+
+  /** REAL: o engine clássico liquidou a entrada pendente. */
+  settleExternal(res: ExternalResult, ctx: OperatorTickCtx): LabTradeRecord | null {
+    const p = this.pending;
+    const sel = this.selection;
+    if (!p || !p.external || !sel) return null;
+    this.pending = null;
+    this.sinceEntry = 0;
+    const rec = this.realLedger.add({
+      t: res.now, mode: 'REAL', sym: sel.sym, key: sel.key, pattern: sel.pattern,
+      galeLevel: p.galeLevel, baseStake: res.baseStake ?? res.stake, stake: res.stake, payout: res.payout,
+      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: p.meta,
+    });
+    this.advance(p, res.win, ctx);
+    return rec;
+  }
+
+  /** REAL: a compra falhou ou foi cancelada (sem entrada): libera sem contar gale nem estouro. */
+  abortExternal(): void {
+    if (!this.pending?.external) return;
+    this.pending = null;
+    this.sinceEntry = 0;
   }
 
   // ── interno ──
@@ -146,18 +253,25 @@ export class PaperOperator {
       galeLevel: p.galeLevel, baseStake: p.baseStake, stake: p.stake, payout: p.payout,
       entryDigit: p.entryDigit, exitDigit: digit, result: win ? 'WIN' : 'LOSS', profit, meta: p.meta,
     });
+    this.advance(p, win, ctx);
+    this.checkStops(ctx.params);
+    return rec;
+  }
+
+  /** Avança o ciclo de gale depois de uma liquidação (papel ou real). */
+  private advance(p: Pending, win: boolean, ctx: OperatorTickCtx): void {
+    this.lastBust = false;
     if (win) {
       this.galeLevel = 0;
     } else if (p.galeLevel >= (this.cycle ?? ctx.params).maxGales) {
       this.busts++;
+      this.lastBust = true;
       this.galeLevel = 0;
     } else {
       this.galeLevel = p.galeLevel + 1;
     }
     if (this.galeLevel === 0) this.cycle = null;
-    this.curStake = this.stakeFor(this.cycle ?? ctx.params, this.galeLevel);
-    this.checkStops(ctx.params);
-    return rec;
+    this.curStake = this.mode === 'REAL' ? 0 : this.stakeFor(this.cycle ?? ctx.params, this.galeLevel);
   }
 
   private tryOpen(sel: OperatorSelection, digit: number, ctx: OperatorTickCtx): void {
@@ -166,24 +280,42 @@ export class PaperOperator {
     if (this.results.length < L || this.sinceEntry < L) return;
     const tail = this.results.slice(-L);
     for (let k = 0; k < L; k++) if (tail[k] !== (sel.pattern[k] === 'W')) return;
+    this.openEntry(sel, digit, ctx);
+  }
 
+  /** Abre a entrada (papel: pendente até o próximo tick; real: pede à ponte). Devolve se abriu. */
+  private openEntry(sel: OperatorSelection, digit: number, ctx: OperatorTickCtx): boolean {
+    if (this.stopReason) return false;
+    const real = this.mode === 'REAL';
     if (this.galeLevel === 0 || !this.cycle) this.cycle = { ...ctx.params };
     const cp = this.cycle;
     const stake = this.stakeFor(cp, this.galeLevel);
-    this.curStake = stake;
-    if (this.checkStops(ctx.params)) return;
+    this.curStake = real ? 0 : stake;
+
+    if (real) {
+      const gate = ctx.realGate?.() ?? null;
+      this.gateReason = gate;
+      if (gate) return false;
+    } else if (this.checkStops(ctx.params)) {
+      return false;
+    }
     if (ctx.payout === null || !Number.isFinite(ctx.payout) || ctx.payout <= 0) {
       this.skippedNoPayout++;
-      return;
+      return false;
     }
-    if (stake > this.ledger.balance) {
+    if (!real && stake > this.ledger.balance) {
       this.stopReason = 'Saldo de papel insuficiente para o próximo stake.';
       this.galeLevel = 0;
       this.cycle = null;
-      return;
+      return false;
+    }
+    if (real) {
+      const { kind, barrier } = toDerivContract(sel.key);
+      const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout }) ?? false;
+      if (!ok) { this.sinceEntry = 0; return false; }
     }
     this.pending = {
-      stake, baseStake: cp.stake, galeLevel: this.galeLevel, payout: ctx.payout,
+      external: real, stake, baseStake: cp.stake, galeLevel: this.galeLevel, payout: ctx.payout,
       entryDigit: digit, meta: ctx.metaFor(sel),
     };
     const pair = `${sel.sym}|${sel.key}`;
@@ -191,6 +323,7 @@ export class PaperOperator {
     list.push(ctx.seq);
     if (list.length > 600) list.splice(0, list.length - 600);
     this.entrySeqs.set(pair, list);
+    return true;
   }
 
   private stakeFor(params: OperatorParams, level: number): number {

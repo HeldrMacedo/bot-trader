@@ -1811,6 +1811,18 @@ export class BearBotEngine {
     this.addLog('✋ Operação abortada', 'info'); this.notify();
   }
 
+  /**
+   * Zera só o ciclo de gale (nível, stake, perda acumulada). Usado pelo laboratório W/L quando o
+   * padrão estoura o gale: não desliga o robô, não mexe no PnL e não solta operação em andamento.
+   */
+  resetGale() {
+    this.state.galeLevel = 0;
+    this.state.lossAcum = 0;
+    this.state.parcelsLeft = 0;
+    this.state.curStake = this.config.stake;
+    this.notify();
+  }
+
   resetStats() {
     this.state.wins = 0; this.state.loss = 0; this.state.pnl = 0; this.state.trades = []; this.state.logLines = [];
     this.state.galeLevel = 0; this.state.curStake = this.config.stake; this.state.tradeLock = false;
