@@ -1785,7 +1785,17 @@ export class BearBotEngine {
   }
 
   // ── Controles ──
+  /**
+   * Trava externa (laboratório W/L com ciclo REAL aberto): impede ligar o robô e o disparo manual do
+   * clássico, que mexeriam em `activeSym`/`mode`/`digit` e no gale no meio do ciclo. Não bloqueia o
+   * `prepareTrade` (é por ele que a ordem do laboratório passa).
+   */
+  setExternalHold(reason: string | null) { this.externalHold = reason; }
+  getExternalHold(): string | null { return this.externalHold; }
+  private externalHold: string | null = null;
+
   startBot() {
+    if (this.externalHold) { this.addLog(`⛔ ${this.externalHold}`, 'warn'); this.notify(); return false; }
     if (this.config.exec !== 'auto') return false;
     this.clearDigitLock();
     this.vlReset(); this.vlResetAllM(); this.state.recovery.active = false;
@@ -1841,6 +1851,7 @@ export class BearBotEngine {
    * Hook must call executeTrade → prepareTrade once.
    */
   tryManualFire(): boolean {
+    if (this.externalHold) { this.addLog(`⛔ ${this.externalHold}`, 'warn'); return false; }
     if (this.state.tradeLock) {
       this.addLog('Operação em andamento · aguarde settlement', 'warn');
       return false;

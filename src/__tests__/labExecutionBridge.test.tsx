@@ -19,12 +19,16 @@ function mk() {
   const updateConfig = vi.fn((u: Partial<BotConfig>) => { config = { ...config, ...u } as BotConfig; });
   const executeTrade = vi.fn(async (_k: string) => { /* a compra real segue em background */ });
   const resetGale = vi.fn();
+  let staleConfig: BotConfig | null = null; // props do React um render atrasado
+  const setExternalHold = vi.fn();
   const bot: BridgeBot = {
-    get state() { return state; }, get config() { return config; },
+    get state() { return state; }, get config() { return staleConfig ?? config; },
     updateConfig, executeTrade, resetGale, getLiveState: () => state,
+    getLiveConfig: () => config, setExternalHold,
   };
   const actions = { setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn() };
-  return { bot, actions, updateConfig, executeTrade, resetGale,
+  return { bot, actions, updateConfig, executeTrade, resetGale, setExternalHold,
+    freezeProps: () => { staleConfig = { ...config }; },
     set: (s: Partial<BotState>) => { state = { ...state, ...s } as BotState; },
     setCfg: (c: Partial<BotConfig>) => { config = { ...config, ...c } as BotConfig; } };
 }
@@ -223,5 +227,42 @@ describe('revisão da Fase 4 — dinheiro real', () => {
     t.setCfg({ galeMode: 'parc' } as Partial<BotConfig>);
     expect(t.bridge().available()).toMatch(/parcel/i);
     expect(t.bridge().gate()).toMatch(/parcel/i);
+  });
+});
+
+
+describe('config viva (props do React atrasadas)', () => {
+  it('gate e available leem a config viva do engine, não as props', () => {
+    const t = setup();
+    t.freezeProps();
+    t.setCfg({ autoOn: true });
+    expect(t.bridge().gate()).toMatch(/robô clássico/i);
+    expect(t.bridge().available()).toMatch(/robô clássico/i);
+    t.setCfg({ autoOn: false, paperMode: true });
+    expect(t.bridge().available()).toMatch(/Paper/i);
+  });
+
+  it('stop loss usa o stopLoss vivo', () => {
+    const t = setup();
+    t.freezeProps();
+    t.setCfg({ stopLoss: 5 });
+    t.set({ pnl: -6 });
+    expect(t.bridge().gate()).toBe('Stop Loss do real atingido.');
+  });
+});
+
+describe('trava do clássico durante ciclo REAL', () => {
+  it('holdClassic liga e desliga a trava externa do engine clássico', () => {
+    const t = setup();
+    t.bridge().holdClassic('Ciclo REAL do laboratório em andamento.');
+    expect(t.setExternalHold).toHaveBeenLastCalledWith('Ciclo REAL do laboratório em andamento.');
+    t.bridge().holdClassic(null);
+    expect(t.setExternalHold).toHaveBeenLastCalledWith(null);
+  });
+
+  it('ao desmontar solta a trava', () => {
+    const t = setup();
+    t.hook.unmount();
+    expect(t.setExternalHold).toHaveBeenLastCalledWith(null);
   });
 });

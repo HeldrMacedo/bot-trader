@@ -601,6 +601,8 @@ export function useBearBot() {
     manualFire,
     resetGale: () => engineRef.current.resetGale(),
     getLiveState: () => engineRef.current.getState(),
+    getLiveConfig: () => engineRef.current.getConfig(),
+    setExternalHold: (reason: string | null) => engineRef.current.setExternalHold(reason),
     exportCSV,
     isConnected,
     accountInfo,

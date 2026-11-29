@@ -16,12 +16,13 @@ let clock = Date.UTC(2026, 10, 28, 15, 0, 0);
 
 function bridge(over: Partial<RealBridge> = {}) {
   const fired: RealEntryRequest[] = [];
-  const b: RealBridge & { fired: RealEntryRequest[]; resetGale: ReturnType<typeof vi.fn> } = {
+  const b: RealBridge & { fired: RealEntryRequest[]; resetGale: ReturnType<typeof vi.fn>; holdClassic: ReturnType<typeof vi.fn> } = {
     fired,
     fire: (r) => { fired.push(r); return true; },
     gate: () => null,
     available: () => null,
     resetGale: vi.fn(),
+    holdClassic: vi.fn(),
     ...over,
   } as never;
   return b;
@@ -387,5 +388,58 @@ describe('revisão da Fase 4 — falha da ponte', () => {
     await e.flush();
     const store = (e as unknown as { deps: { store: { last(s: string, n: number): Promise<unknown[]> } } }).deps.store;
     expect((await store.last(SYM, 1000)).length).toBe(6); // seed não regrava: só os 6 ao vivo
+  });
+});
+
+
+describe('trava do clássico', () => {
+  it('liga ao abrir uma entrada REAL e solta ao terminar o ciclo', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real do laboratório/i));
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    expect(b.holdClassic).toHaveBeenLastCalledWith(null);
+  });
+
+  it('mantém a trava durante o gale', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
+  });
+
+  it('em PAPEL nunca trava o clássico', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    feed(e, [...LLLL, L]);
+    expect(b.holdClassic.mock.calls.every(c => c[0] === null)).toBe(true);
+  });
+
+  it('chama a ponte só quando o estado muda', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    const n = b.holdClassic.mock.calls.length;
+    feed(e, [W, W, W, W, W, W]);
+    expect(b.holdClassic.mock.calls.length).toBe(n);
+  });
+
+  it('trocar a ponte por null solta a trava', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.setRealBridge(null);
+    expect(b.holdClassic).toHaveBeenLastCalledWith(null);
   });
 });

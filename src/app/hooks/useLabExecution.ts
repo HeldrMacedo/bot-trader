@@ -15,6 +15,10 @@ export interface BridgeBot {
   resetGale(): void;
   /** Estado FRESCO do engine (o `state` do React só atualiza no próximo render). */
   getLiveState(): BotState;
+  /** Config FRESCA do engine (a prop `config` do React vem um render atrasada). */
+  getLiveConfig(): BotConfig;
+  /** Trava externa do clássico (startBot e disparo manual) enquanto o ciclo REAL do laboratório está aberto. */
+  setExternalHold(reason: string | null): void;
 }
 
 type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted'>;
@@ -50,22 +54,23 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
     if (!labOn) return;
     const bridge: RealBridge = {
       available: () => {
-        const b = botRef.current;
+        const cfg = botRef.current.getLiveConfig();
         if (!acc.current) return 'Conecte uma conta para operar no real.';
-        if (b.config.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
-        if (b.config.autoOn) return 'Pare o robô clássico antes de operar no real do laboratório.';
-        if (b.config.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
+        if (cfg.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
+        if (cfg.autoOn) return 'Pare o robô clássico antes de operar no real do laboratório.';
+        if (cfg.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
         return null;
       },
       gate: () => {
         const b = botRef.current;
+        const cfg = b.getLiveConfig();
         const st = b.getLiveState();
         if (!acc.current) return 'Conecte uma conta para operar no real.';
-        if (b.config.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
-        if (b.config.autoOn) return 'Robô clássico ligado: pare-o para operar no real do laboratório.';
-        if (b.config.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
-        if (st.pnl <= -Math.abs(b.config.stopLoss)) return 'Stop Loss do real atingido.';
-        if (st.pnl >= Math.abs(b.config.stopWin)) return 'Stop Win do real atingido.';
+        if (cfg.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
+        if (cfg.autoOn) return 'Robô clássico ligado: pare-o para operar no real do laboratório.';
+        if (cfg.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
+        if (st.pnl <= -Math.abs(cfg.stopLoss)) return 'Stop Loss do real atingido.';
+        if (st.pnl >= Math.abs(cfg.stopWin)) return 'Stop Win do real atingido.';
         if (st.tradeLock || pending.current) return 'Operação em andamento no bot.';
         return null;
       },
@@ -94,9 +99,10 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         return true;
       },
       resetGale: () => botRef.current.resetGale(),
+      holdClassic: (reason) => botRef.current.setExternalHold(reason),
     };
     actionsRef.current.setRealBridge(bridge);
-    return () => { actionsRef.current.setRealBridge(null); pending.current = null; };
+    return () => { botRef.current.setExternalHold(null); actionsRef.current.setRealBridge(null); pending.current = null; };
   }, [labOn]);
 
   // Liquidação: o engine clássico grava o TradeLog real e solta o lock.

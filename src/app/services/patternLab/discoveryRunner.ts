@@ -10,6 +10,19 @@ let busy = false;
 let worker: Worker | null = null;
 let workerBroken = false;
 let nextId = 1;
+/** Cancela a rodada que espera o worker (dispose, timeout). */
+let cancelPending: (() => void) | null = null;
+
+const DEFAULT_TIMEOUT_MS = 60_000;
+
+export interface RunOptions {
+  /**
+   * Rodada automática: com o worker quebrado ela é PULADA em vez de rodar na thread principal
+   * (58–117 ms medidos, acima do gate de 50 ms). GERAR AGORA (manual) segue no síncrono.
+   */
+  auto?: boolean;
+  timeoutMs?: number;
+}
 
 function getWorker(): Worker | null {
   if (workerBroken || typeof Worker === 'undefined') return null;
@@ -23,10 +36,23 @@ function getWorker(): Worker | null {
   }
 }
 
-function viaWorker(w: Worker, input: DiscoveryInput): Promise<DiscoveryResult> {
+function breakWorker(): void {
+  workerBroken = true;
+  worker?.terminate();
+  worker = null;
+}
+
+function viaWorker(w: Worker, input: DiscoveryInput, timeoutMs: number): Promise<DiscoveryResult> {
   return new Promise((resolve, reject) => {
     const id = nextId++;
-    const cleanup = () => { w.removeEventListener('message', onMsg); w.removeEventListener('error', onErr); };
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      w.removeEventListener('message', onMsg);
+      w.removeEventListener('error', onErr);
+      if (timer) clearTimeout(timer);
+      if (cancelPending === cancel) cancelPending = null;
+    };
+    const cancel = () => { cleanup(); reject(new Error('cancelled')); };
     const onMsg = (e: MessageEvent) => {
       if (e.data?.id !== id) return;
       cleanup();
@@ -35,31 +61,41 @@ function viaWorker(w: Worker, input: DiscoveryInput): Promise<DiscoveryResult> {
     const onErr = (e: ErrorEvent) => { cleanup(); reject(new Error(e.message || 'worker error')); };
     w.addEventListener('message', onMsg);
     w.addEventListener('error', onErr);
+    timer = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, timeoutMs);
+    cancelPending = cancel;
     w.postMessage({ id, input });
   });
 }
 
-export async function runDiscovery(input: DiscoveryInput): Promise<DiscoveryResult | null> {
+let disposed = 0;
+
+export async function runDiscovery(input: DiscoveryInput, opts: RunOptions = {}): Promise<DiscoveryResult | null> {
   if (busy) return null;
+  // Worker existe no ambiente mas quebrou: automático pula; manual cai no síncrono
+  if (opts.auto && workerBroken && typeof Worker !== 'undefined') return null;
   busy = true;
+  const gen = disposed;
   try {
     const w = getWorker();
     if (w) {
-      try { return await viaWorker(w, input); } catch {
-        workerBroken = true;
-        worker?.terminate();
-        worker = null;
+      try { return await viaWorker(w, input, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS); } catch {
+        if (gen !== disposed) return null; // dispose: rodada descartada
+        breakWorker();
+        if (opts.auto) return null;
       }
     }
     await Promise.resolve();
     return discover(input);
   } finally {
-    busy = false;
+    if (gen === disposed) busy = false; // depois do dispose o `busy` já foi liberado (e pode ser de outra rodada)
   }
 }
 
-/** Libera o worker (ao desligar o laboratório). */
+/** Libera o worker (ao desligar o laboratório): rejeita a rodada pendente e libera o `busy`. */
 export function disposeDiscoveryWorker(): void {
+  disposed++;
+  cancelPending?.();
   worker?.terminate();
   worker = null;
+  busy = false;
 }

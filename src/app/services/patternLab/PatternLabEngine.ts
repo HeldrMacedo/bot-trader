@@ -69,6 +69,8 @@ export interface RealBridge {
   gate(): string | null;
   available(): string | null;
   resetGale(): void;
+  /** Trava (texto) ou solta (null) o clássico enquanto há ciclo REAL do laboratório aberto. */
+  holdClassic(reason: string | null): void;
 }
 
 export interface ExecView {
@@ -604,12 +606,12 @@ export class PatternLabEngine {
     this.ticksSinceDiscovery++;
     if (this.cfg.discoveryOn && this.ticksSinceDiscovery >= this.cfg.discoverEvery) {
       this.ticksSinceDiscovery = 0;
-      void this.runDiscoveryRound();
+      void this.runDiscoveryRound(true);
     }
     return triggered;
   }
 
-  private runDiscoveryRound(): Promise<void> {
+  private runDiscoveryRound(auto = false): Promise<void> {
     if (this.discovering) return this.discovering;
     const histories: Record<string, number[]> = {};
     const epochs: Record<string, number> = {};
@@ -628,7 +630,7 @@ export class PatternLabEngine {
         const result = await runDiscovery({
           histories, keys: activeContractKeys(cfg), minLen: cfg.minLen, maxLen: cfg.maxLen,
           maxGales: cfg.maxGales, bhMinOcc: cfg.bhMinOcc, q: cfg.bhQ,
-        });
+        }, { auto });
         if (!result || gen !== this.dataGen) return; // LIMPAR no meio da rodada: dados apagados
         // o corte é o último tick que a descoberta VIU: tudo o que chegou depois é fora da amostra
         const ctx = { epochOf: (s: string) => epochs[s] ?? this.epochOf(s), seqOf: (s: string) => seqs[s] ?? this.tickSeq[s] ?? 0, now: this.deps.now() };
@@ -683,7 +685,18 @@ export class PatternLabEngine {
     };
   }
 
+  private heldReason: string | null = null;
+
+  /** Liga/solta a trava do clássico conforme o ciclo REAL (só chama a ponte quando muda). */
+  private syncHold(): void {
+    const want = this.operator.mode === 'REAL' && this.operator.isLocked() ? 'Ciclo REAL do laboratório em andamento: espere terminar.' : null;
+    if (want === this.heldReason) return;
+    this.heldReason = want;
+    this.bridge?.holdClassic(want);
+  }
+
   private touchPaper(): void {
+    this.syncHold();
     this.paperVersion++;
     this.paperDirty = true;
     this.notify();
@@ -819,7 +832,10 @@ export class PatternLabEngine {
   // ── execução: modo, ponte do real e pausa (D45–D49) ──
 
   setRealBridge(bridge: RealBridge | null): void {
+    if (this.bridge && this.bridge !== bridge) this.bridge.holdClassic(null);
     this.bridge = bridge;
+    this.heldReason = null;
+    this.syncHold();
     this.touchPaper();
   }
 
