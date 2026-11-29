@@ -211,3 +211,21 @@ describe('PaperOperator — adopt (automático)', () => {
     expect(op.selection).toBeNull();
   });
 });
+
+describe('stop do papel não vaza para o REAL (#34)', () => {
+  it('stop do papel atingido: ao trocar para REAL o stop some e o REAL entra', () => {
+    const ledger = new PaperLedger(100);
+    const op = new PaperOperator(ledger);
+    const fired: RealEntryRequest[] = [];
+    let seq = 0;
+    const params = { ...PARAMS, stopLoss: 1, maxGales: 0 };
+    const ctx = (): OperatorTickCtx => ({ payout: 0.2, params, now: 'x', seq: ++seq, metaFor: () => META, fireReal: (r) => { fired.push(r); return true; }, realGate: () => null });
+    op.select(SEL, []);
+    [W, W, W, L, L].forEach(d => op.onTick(SYM, d, ctx())); // papel perde $1 = stop
+    expect(op.stopReason).toMatch(/Stop Loss/);
+    expect(op.setMode('REAL')).toBe(true);
+    expect(op.stopReason).toBeNull();
+    [W, W, W, L].forEach(d => op.onTick(SYM, d, ctx()));
+    expect(fired).toHaveLength(1);
+  });
+});

@@ -52,6 +52,11 @@ export class ShadowValidator {
     this.entrySeqs.clear();
   }
 
+  /** Apaga o estado interno dos padrões que não estão mais no livro (evita vazamento lento). */
+  prune(liveIds: Set<string>): void {
+    for (const id of [...this.rt.keys()]) if (!liveIds.has(id)) this.rt.delete(id);
+  }
+
   /** Disparos do par sym × contrato nos últimos `n` ticks (base da taxa do controle, D10/D35). */
   entriesInLast(sym: string, key: string, seq: number, n: number): number {
     const list = this.entrySeqs.get(`${sym}|${key}`);

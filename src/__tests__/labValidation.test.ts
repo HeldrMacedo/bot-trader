@@ -149,3 +149,18 @@ describe('ShadowValidator', () => {
     expect(p.validation.entries).toBeGreaterThanOrEqual(100);
   });
 });
+
+describe('ShadowValidator.prune (#29)', () => {
+  it('esquece o estado de padrões que saíram do livro', () => {
+    const t = setup();
+    t.feed([L, L, L]);                       // 3 L acumulados no estado interno
+    const id = t.id('LLLL');
+    t.book.remove(id);
+    t.v.prune(new Set(t.book.list().map(p => p.id)));
+    t.book.addManual('R_100', 'over:1', 'LLLL', { epochOf: () => CUT, seqOf: () => 0, now: NOW }, cfg);
+    t.feed([L]);                             // sem o resíduo, 1 L não completa o padrão
+    expect(t.book.get(id)!.validation.entries).toBe(0);
+    t.feed([L, L, L, W]);
+    expect(t.book.get(id)!.validation.entries).toBe(1);
+  });
+});

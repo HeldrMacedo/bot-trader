@@ -47,6 +47,7 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Entradas p/ provar', hint: 'entradas', tipLabel: 'Entradas necessárias' },
   { label: 'Custo/$1', hint: 'custo', tipLabel: 'Custo por $1 do contrato' },
   { label: 'Resultado papel', hint: 'resultadoPapel', tipLabel: 'Resultado em papel' },
+  { label: 'Resultado real', hint: 'resultadoReal', tipLabel: 'Resultado no real' },
   { label: 'Ação', hint: null },
 ];
 
@@ -56,6 +57,7 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
   }).exploratory;
   const sel = paper.selection;
+  const realBy = new Map(paper.real.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const real = mode === 'REAL';
   /** Padrão não validado no REAL: espera a confirmação do usuário (Fase 4). */
@@ -213,6 +215,14 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                         const p = paperBy.get(`${r.key}|${r.pattern}`);
                         return (
                           <td data-testid="cell-paper" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                            {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
+                          </td>
+                        );
+                      })()}
+                      {(() => {
+                        const p = realBy.get(`${r.key}|${r.pattern}`);
+                        return (
+                          <td data-testid="cell-real" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                             {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
                           </td>
                         );

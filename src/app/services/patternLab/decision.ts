@@ -108,12 +108,17 @@ export class PaperOperator {
     if (this.isLocked()) return false;
     this.mode = mode;
     this.gateReason = null;
+    this.stopReason = null; // o stop do papel não vale no REAL (que usa os stops do clássico) e vice-versa
     return true;
   }
 
   setAuto(on: boolean): void { this.auto = on; }
 
   resetReal(): void { this.realLedger.reset(0); }
+  /** Resumos do REAL (separados do papel). */
+  realSummaryToday(nowMs: number) { return this.realLedger.summaryToday(nowMs); }
+  realByPattern() { return this.realLedger.byPattern(); }
+  realPnl(): number { return +this.realLedger.records.reduce((a, r) => a + r.profit, 0).toFixed(2); }
   snapshotReal() { return this.realLedger.snapshot(); }
   restoreReal(snap: unknown): void { this.realLedger.restore(snap); }
 

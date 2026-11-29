@@ -61,6 +61,11 @@ export default function PaperPanel({ config, updateConfig, paper, actions }: Pro
           <div data-testid="paper-today" className="text-[10px] text-[#8593aa]">
             {`hoje: ${paper.today.entries} entradas · ${paper.today.wins}W/${paper.today.losses}L · ${signed(paper.today.pnl)}`}
           </div>
+          {paper.real.today.entries > 0 && (
+            <div data-testid="paper-real-today" className="text-[10px] text-[#8593aa]">
+              {`real hoje: ${paper.real.today.entries} ${paper.real.today.entries === 1 ? 'entrada' : 'entradas'} · ${paper.real.today.wins}W/${paper.real.today.losses}L · ${signed(paper.real.today.pnl)}`}
+            </div>
+          )}
         </div>
       </div>
 

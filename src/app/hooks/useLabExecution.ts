@@ -21,6 +21,9 @@ export interface BridgeBot {
   setExternalHold(reason: string | null): void;
 }
 
+/** Quanto esperar depois de um timeout do clássico antes de pedir outra ordem real. */
+const LATE_SETTLE_HOLD_MS = 60_000;
+
 type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted'>;
 
 interface Args {
@@ -49,6 +52,8 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
    */
   const pending = useRef<{ head: TradeLog | undefined } | null>(null);
   const prevLock = useRef(false);
+  /** Depois de um timeout o contrato pode ainda estar aberto na Deriv: não pedimos outro até passar. */
+  const holdUntil = useRef(0);
 
   useEffect(() => {
     if (!labOn) return;
@@ -72,6 +77,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         if (st.pnl <= -Math.abs(cfg.stopLoss)) return 'Stop Loss do real atingido.';
         if (st.pnl >= Math.abs(cfg.stopWin)) return 'Stop Win do real atingido.';
         if (st.tradeLock || pending.current) return 'Operação em andamento no bot.';
+        if (Date.now() < holdUntil.current) return 'Aguardando o contrato anterior liquidar na Deriv (timeout de segurança do bot).';
         return null;
       },
       fire: (req: RealEntryRequest) => {
@@ -130,6 +136,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
     } else if (wasLocked && !lock) {
       // lock liberado sem trade novo: timeout de segurança ou erro depois da compra
       pending.current = null;
+      holdUntil.current = Date.now() + LATE_SETTLE_HOLD_MS;
       actionsRef.current.realAborted();
     }
   }, [state.trades, state.tradeLock]);

@@ -379,3 +379,27 @@ describe('importação e exportação', () => {
   });
 });
 
+
+describe('z do Wilson na reavaliação (#25)', () => {
+  const base: BookCfg = { ...cfg, rollingWindow: 60, reevalEvery: 10, fallingToSuspend: 3, suspendDropPts: 100, sprtMinEntries: 50 };
+  function run(z: number) {
+    const c: BookCfg = { ...base, z };
+    const { b, id } = bookWith('LLLL', c);
+    for (let i = 0; i < 80 && b.get(id)!.status !== 'aprovado'; i++) b.recordEntry(id, win(), ENT, c);
+    // 91,7% de acerto: Wilson(z=1,96) ≈ 0,819 < empate 0,833; Wilson(z=1) ≈ 0,874 > empate
+    for (let i = 0; i < 120; i++) b.recordEntry(id, i % 12 === 11 ? loss() : win(), ENT, c);
+    return b.get(id)!.status;
+  }
+  it('z do config vale na janela móvel', () => {
+    expect(run(1.96)).not.toBe('aprovado');
+    expect(run(1)).toBe('aprovado');
+  });
+});
+
+describe('clamp do SPRT (#27)', () => {
+  it('sprtMaxEntries nunca fica abaixo de sprtMinEntries', async () => {
+    const { clampLabConfig } = await import('../app/services/patternLab/contracts');
+    const c = clampLabConfig({ sprtMinEntries: 500, sprtMaxEntries: 200 });
+    expect(c.sprtMaxEntries).toBeGreaterThanOrEqual(c.sprtMinEntries);
+  });
+});

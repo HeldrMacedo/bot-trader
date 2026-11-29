@@ -152,6 +152,19 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, config.labOn]);
 
+  // Fechar ou esconder a aba: grava já o que está em memória (até 30 s de validação se perderiam).
+  useEffect(() => {
+    if (!config.labOn) return;
+    const flush = () => { void runtimeRef.current?.engine?.flush(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [config.labOn]);
+
   useEffect(() => {
     runtimeRef.current?.setAccount(opts.hasAccount);
   }, [opts.hasAccount, status.phase]);

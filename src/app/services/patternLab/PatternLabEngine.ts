@@ -105,6 +105,8 @@ export interface PaperView {
   records: LabTradeRecord[];
   /** Entradas REAL (sem saldo de papel), mais novas primeiro. */
   realRecords: LabTradeRecord[];
+  /** Resumos do REAL, separados do papel (item 16). */
+  real: { today: DaySummary; byPattern: PatternSummary[]; pnl: number };
   byPattern: PatternSummary[];
   /** Padrões operados em papel × controle aleatório, em $ por $1 de stake base. */
   operated: { entries: number; wins: number; hitRate: number | null; unitPnl: number };
@@ -594,6 +596,11 @@ export class PatternLabEngine {
 
   private runLabUnsafe(t: LabTick): string[] {
     let triggered: string[] = [];
+    const structure = this.book.structure();
+    if (structure !== this.prunedStructure) {
+      this.prunedStructure = structure;
+      this.validator.prune(new Set(this.book.list().map(p => p.id)));
+    }
     if (this.book.validating(t.sym).length) {
       const r = this.validator.onTick(t.sym, t.epoch, t.digit, {
         book: this.book, cfg: this.cfg, activeKeys: new Set(activeContractKeys(this.cfg)),
@@ -686,6 +693,7 @@ export class PatternLabEngine {
   }
 
   private heldReason: string | null = null;
+  private prunedStructure = -1;
 
   /** Liga/solta a trava do clássico conforme o ciclo REAL (só chama a ponte quando muda). */
   private syncHold(): void {
@@ -1081,6 +1089,7 @@ export class PatternLabEngine {
       skippedNoPayout: op.skippedNoPayout, stopReason: op.stopReason,
       records: recs.slice(0, PAPER_RECORDS_IN_VIEW),
       realRecords: op.realRecords.slice(0, PAPER_RECORDS_IN_VIEW),
+      real: { today: op.realSummaryToday(this.deps.now()), byPattern: op.realByPattern(), pnl: op.realPnl() },
       byPattern: this.ledger.byPattern(),
       operated: { entries: recs.length, wins, hitRate: recs.length ? wins / recs.length : null, unitPnl: +unit.toFixed(4) },
       // Mesmo contrato, mesmo gale (item 9): só os pares sym × contrato que o papel operou.

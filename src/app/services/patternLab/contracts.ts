@@ -116,6 +116,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
   const D = DEFAULT_LAB_CONFIG;
   const p = (partial ?? {}) as Record<string, any>;
   const minLen: 4 | 5 = p.minLen === 5 ? 5 : 4;
+  const sprtMin = num(p.sprtMinEntries, D.sprtMinEntries, 50, 10000, true);
   return {
     labOn: bool(p.labOn, D.labOn),
     contracts: Array.isArray(p.contracts) ? sanitizeContracts(p.contracts) : D.contracts,
@@ -139,8 +140,9 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     sprtDelta: num(p.sprtDelta, D.sprtDelta, 0.005, 0.2),
     sprtAlpha: num(p.sprtAlpha, D.sprtAlpha, 0.001, 0.2),
     sprtBeta: num(p.sprtBeta, D.sprtBeta, 0.01, 0.5),
-    sprtMinEntries: num(p.sprtMinEntries, D.sprtMinEntries, 50, 10000, true),
-    sprtMaxEntries: num(p.sprtMaxEntries, D.sprtMaxEntries, 100, 100000, true),
+    sprtMinEntries: sprtMin,
+    // o teto nunca fica abaixo do piso (senão nada aprova)
+    sprtMaxEntries: Math.max(sprtMin, num(p.sprtMaxEntries, D.sprtMaxEntries, 100, 100000, true)),
     approveMaxBusts: num(p.approveMaxBusts, D.approveMaxBusts, 0, 100, true),
     rollingWindow: num(p.rollingWindow, D.rollingWindow, 30, 5000, true),
     fallingToSuspend: num(p.fallingToSuspend, D.fallingToSuspend, 1, 20, true),

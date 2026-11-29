@@ -37,6 +37,7 @@ vi.mock('../app/services/DerivService', () => ({
 import { useBearPatternLab } from '../app/hooks/useBearPatternLab';
 import { LAB_CONFIG_KEY } from '../app/services/patternLab/persistence';
 import { MARKETS } from '../app/services/bearbot2.types';
+import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 
 const historyReply = async (req: any) => {
   if (req.ticks_history) {
@@ -185,5 +186,24 @@ describe('useBearPatternLab', () => {
     expect(on.result.current.actions.exportCsv().split('\n')[0]).toContain('volatilidade');
     act(() => { on.result.current.actions.resetPaper(); });
     await waitFor(() => expect(on.result.current.view!.paper.balance).toBe(100));
+  });
+
+  it('grava o estado ao esconder/fechar a aba (pagehide e visibilitychange)', async () => {
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ labOn: true }));
+    const spy = vi.spyOn(PatternLabEngine.prototype, 'flush');
+    const { result, unmount } = renderHook(() => useBearPatternLab({ hasAccount: false }));
+    await waitFor(() => expect(result.current.status.phase).toBe('ready'), { timeout: 3000 });
+    spy.mockClear();
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    expect(spy).toHaveBeenCalledTimes(1);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(spy).toHaveBeenCalledTimes(2);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    unmount();
+    spy.mockClear();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

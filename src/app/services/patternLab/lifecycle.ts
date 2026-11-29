@@ -9,7 +9,7 @@ import type { LabConfig, LabStatus, PatternOrigin, PatternStats } from './types'
  */
 
 export type BookCfg = Pick<LabConfig,
-  'historyMax' | 'maxActivePatterns' | 'sprtDelta' | 'sprtAlpha' | 'sprtBeta' | 'sprtMinEntries' | 'sprtMaxEntries'
+  'z' | 'historyMax' | 'maxActivePatterns' | 'sprtDelta' | 'sprtAlpha' | 'sprtBeta' | 'sprtMinEntries' | 'sprtMaxEntries'
   | 'approveMaxBusts' | 'rollingWindow' | 'fallingToSuspend' | 'reevalEvery' | 'suspendMinEntries' | 'suspendDropPts'>;
 
 export const TRANSITIONS: Record<LabStatus, LabStatus[]> = {
@@ -382,7 +382,7 @@ export class PatternBook {
     if (p.sinceReeval < cfg.reevalEvery || p.rolling.length < Math.min(cfg.rollingWindow, cfg.sprtMinEntries)) return;
     p.sinceReeval = 0;
     const wins = p.rolling.reduce((a, w) => a + (w ? 1 : 0), 0);
-    const wilson = wilsonLowerBound(wins, p.rolling.length);
+    const wilson = wilsonLowerBound(wins, p.rolling.length, cfg.z);
     if (wilson < e.p0) {
       p.fallingStreak++;
       if (p.fallingStreak >= cfg.fallingToSuspend) {

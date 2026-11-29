@@ -443,3 +443,24 @@ describe('trava do clássico', () => {
     expect(b.holdClassic).toHaveBeenLastCalledWith(null);
   });
 });
+
+describe('resumos do REAL separados do papel (#36)', () => {
+  it('view.paper.real traz resumo do dia e por padrão só das entradas REAL', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    feed(e, [W, ...LLLL]);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    const p = view(e).paper;
+    expect(p.real.today).toMatchObject({ entries: 2, wins: 1, losses: 1 });
+    expect(p.real.today.pnl).toBeCloseTo(-0.8, 6);
+    expect(p.real.pnl).toBeCloseTo(-0.8, 6);
+    expect(p.real.byPattern).toHaveLength(1);
+    expect(p.real.byPattern[0]).toMatchObject({ sym: SYM, key: KEY, pattern: PAT, entries: 2 });
+    expect(p.byPattern).toHaveLength(0);          // papel intacto
+    expect(p.today.entries).toBe(0);
+    expect(p.balance).toBe(100);
+  });
+});

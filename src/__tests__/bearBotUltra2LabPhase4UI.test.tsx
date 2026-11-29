@@ -7,6 +7,7 @@ import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import { mulberry32 } from '../app/services/patternLab/stats';
 import { patternId } from '../app/services/patternLab/lifecycle';
+import { buildSymRanking } from '../app/services/patternLab/ranking';
 import type { LabConfig } from '../app/services/patternLab/types';
 import type { LabRuntimeStatus } from '../app/services/patternLab/labRuntime';
 import type { LabActions } from '../app/hooks/useBearPatternLab';
@@ -255,5 +256,35 @@ describe('revisão da Fase 4 — Encerrar ciclo', () => {
   it('sem gale não mostra "Encerrar ciclo"', () => {
     setup(engineWith());
     expect(screen.queryByRole('button', { name: 'Encerrar ciclo' })).toBeNull();
+  });
+});
+
+describe('resultado real na tela (#36)', () => {
+  function withReal() {
+    const e = engineWith({ exec: 'manual' });
+    // padrão da 1ª linha do ranking exibido: é a que a tabela mostra
+    const top = buildSymRanking(e.getView().syms[SYM], { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2.1 }).exploratory[0];
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: top.key, pattern: top.pattern }, { confirmUnvalidated: true });
+    let ep = 90_000;
+    const digits = top.pattern.split('').map(c => (c === 'W' ? 5 : L));
+    digits.forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    return { e, top };
+  }
+  it('painel mostra "real hoje" separado do papel', () => {
+    setup(withReal().e);
+    expect(screen.getByTestId('paper-real-today').textContent).toMatch(/real hoje: 1 entrada · 1W\/0L · \+\$0,20/);
+  });
+  it('sem entrada real a linha não aparece', () => {
+    setup(engineWith());
+    expect(screen.queryByTestId('paper-real-today')).toBeNull();
+  });
+  it('ranking tem a coluna Resultado real com o resultado do padrão', () => {
+    setup(withReal().e);
+    const card = screen.getByTestId(`vol-card-${SYM}`);
+    expect(within(card).getAllByRole('columnheader').some(h => h.textContent?.includes('Resultado real'))).toBe(true);
+    const texts = within(card).getAllByTestId('cell-real').map(c => c.textContent);
+    expect(texts.some(t => t === '1 · +$0,20')).toBe(true);
   });
 });

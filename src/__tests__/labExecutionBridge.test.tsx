@@ -266,3 +266,33 @@ describe('trava do clássico durante ciclo REAL', () => {
     expect(t.setExternalHold).toHaveBeenLastCalledWith(null);
   });
 });
+
+describe('lock solto por timeout (#33)', () => {
+  it('depois de um timeout o gate fecha por um tempo para o contrato velho liquidar na Deriv', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-11-28T15:00:00Z'));
+      const t = setup();
+      t.set({ tradeLock: true });
+      t.bridge().fire(REQ);
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      t.rerender();
+      t.set({ tradeLock: false });          // timeout de segurança soltou o lock sem trade novo
+      t.rerender();
+      expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+      expect(t.bridge().gate()).toMatch(/contrato anterior/i);
+      vi.setSystemTime(new Date('2026-11-28T15:00:20Z'));
+      expect(t.bridge().gate()).toMatch(/contrato anterior/i);
+      vi.setSystemTime(new Date('2026-11-28T15:01:05Z'));
+      expect(t.bridge().gate()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('recusa do prepareTrade (nunca travou) não abre a espera', async () => {
+    const t = setup();
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+    expect(t.bridge().gate()).toBeNull();
+  });
+});
