@@ -50,6 +50,7 @@ const NO_ACTIONS: LabActions = {
   recordRealResult: () => {},
   realAborted: () => {},
   requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   releasePause: () => {},
 };
 

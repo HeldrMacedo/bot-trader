@@ -301,3 +301,91 @@ describe('REAL × config e filtros', () => {
     expect(b.fired).toHaveLength(0);
   });
 });
+
+describe('revisão da Fase 4 — real', () => {
+  const book = (e: PatternLabEngine) => (e as unknown as { book: { get(id: string): any } }).book;
+
+  it('I1: manual em PAPEL com padrão sem validação; trocar para REAL pede a confirmação do item 12', () => {
+    const e = make({ exec: 'manual' }, 'candidato');
+    const b = bridge();
+    e.setRealBridge(b);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
+    const r = e.requestMode('REAL');
+    expect(r).toMatchObject({ ok: false, needsConfirm: true });
+    expect((r as { reason: string }).reason).toMatch(/^Padrão sem validação fora da amostra/);
+    expect(view(e).exec.mode).toBe('PAPEL');
+    expect(e.requestMode('REAL', { confirmUnvalidated: true })).toMatchObject({ ok: true, applied: true });
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(1);
+  });
+
+  it('I1: manual REAL com aprovado que cai para EM QUEDA não entra sem nova confirmação', () => {
+    const e = make({ exec: 'manual' }, 'aprovado');
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
+    book(e).get(ID).status = 'em_queda';
+    feed(e, LLLL);
+    expect(b.fired).toHaveLength(0);
+    expect(view(e).exec.gateReason).toMatch(/confirm/i);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toMatchObject({ ok: false, needsConfirm: true });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: true });
+    feed(e, [W, ...LLLL]);
+    expect(b.fired).toHaveLength(1);
+  });
+
+  it('I2: Encerrar ciclo solta o gale do laboratório e zera o do clássico', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(e.endCycle()).toMatchObject({ ok: false }); // entrada aberta: espera liquidar
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(view(e).paper.galeLevel).toBe(1);
+    expect(e.endCycle()).toEqual({ ok: true });
+    expect(view(e).paper.galeLevel).toBe(0);
+    expect(view(e).paper.locked).toBe(false);
+    expect(b.resetGale).toHaveBeenCalledTimes(1);
+  });
+
+  it('I2: voltar ao papel no meio do gale real (sem entrada aberta) vale na hora e zera o gale do clássico', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(e.requestMode('PAPEL')).toMatchObject({ ok: true, applied: true });
+    expect(view(e).exec.mode).toBe('PAPEL');
+    expect(view(e).paper.galeLevel).toBe(0);
+    expect(b.resetGale).toHaveBeenCalledTimes(1);
+  });
+
+  it('I2: automático REAL abandona o ciclo quando o padrão travado deixa de ser APROVADO', () => {
+    const e = make();
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    book(e).get(ID).status = 'reprovado';
+    feed(e, [W]);
+    expect(view(e).paper.galeLevel).toBe(0);
+    expect(view(e).paper.locked).toBe(false);
+    expect(b.resetGale).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('revisão da Fase 4 — falha da ponte', () => {
+  it('ponte que lança no gate/fire não derruba o onTick nem a gravação de ticks', async () => {
+    const e = make();
+    e.setRealBridge(bridge({ gate: () => { throw new Error('boom'); } }));
+    e.requestMode('REAL');
+    expect(() => feed(e, [...LLLL, 7, 7])).not.toThrow();
+    await e.flush();
+    const store = (e as unknown as { deps: { store: { last(s: string, n: number): Promise<unknown[]> } } }).deps.store;
+    expect((await store.last(SYM, 1000)).length).toBe(6); // seed não regrava: só os 6 ao vivo
+  });
+});

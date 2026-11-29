@@ -158,6 +158,23 @@ export class PaperOperator {
     return { ok: true };
   }
 
+  /** Há entrada aberta (papel aguardando o tick, ou real aguardando o engine clássico). */
+  hasPending(): boolean { return this.pending !== null; }
+
+  /**
+   * Encerra o ciclo de gale sem entrada aberta (o usuário desistiu, o padrão saiu da validação ou a
+   * porta do real fechou no meio do gale). Não grava nada. Devolve false com entrada aberta.
+   */
+  endCycle(): boolean {
+    if (this.pending) return false;
+    this.galeLevel = 0;
+    this.curStake = 0;
+    this.cycle = null;
+    this.gateReason = null;
+    this.lastBust = false;
+    return true;
+  }
+
   /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção. */
   resetCycle(): void {
     this.pending = null;

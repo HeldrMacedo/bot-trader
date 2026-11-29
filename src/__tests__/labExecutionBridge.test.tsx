@@ -14,8 +14,8 @@ const trade = (over: Partial<TradeLog> = {}): TradeLog => ({
 });
 
 function mk() {
-  let state = { pnl: 0, tradeLock: false, trades: [] as TradeLog[] } as unknown as BotState;
-  let config = { paperMode: false, autoOn: false, stopLoss: 20, stopWin: 20, activeSym: 'R_50', mode: 'under', digit: 3 } as unknown as BotConfig;
+  let state = { pnl: 0, tradeLock: false, galeLevel: 0, trades: [] as TradeLog[] } as unknown as BotState;
+  let config = { paperMode: false, autoOn: false, stopLoss: 20, stopWin: 20, activeSym: 'R_50', mode: 'under', digit: 3, galeMode: 'mult' } as unknown as BotConfig;
   const updateConfig = vi.fn((u: Partial<BotConfig>) => { config = { ...config, ...u } as BotConfig; });
   const executeTrade = vi.fn(async (_k: string) => { /* a compra real segue em background */ });
   const resetGale = vi.fn();
@@ -173,5 +173,55 @@ describe('resetGale', () => {
     const t = setup();
     t.bridge().resetGale();
     expect(t.resetGale).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('revisão da Fase 4 — dinheiro real', () => {
+  it('C1: com o histórico do clássico cheio (2000), a liquidação é reconhecida pela identidade do trade', async () => {
+    const t = setup();
+    const full = Array.from({ length: 2000 }, () => trade({ resultado: 'LOSS', lucro: '-1.00' }));
+    t.set({ trades: full, tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender();
+    t.set({ tradeLock: false, trades: [trade({ resultado: 'LOSS', lucro: '-1.00', saiu: 0 }), ...full].slice(0, 2000) });
+    t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.realAborted).not.toHaveBeenCalled();
+  });
+
+  it('C1: compra recusada com o histórico cheio continua virando realAborted', async () => {
+    const t = setup();
+    t.set({ trades: Array.from({ length: 2000 }, () => trade()) });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+  });
+
+  it('C2: início de ciclo (gale 0) zera o gale do clássico antes de comprar', () => {
+    const t = setup();
+    const order: string[] = [];
+    t.resetGale.mockImplementation(() => { order.push('reset'); });
+    t.executeTrade.mockImplementation(async () => { order.push('buy'); });
+    t.set({ galeLevel: 2 });
+    expect(t.bridge().fire(REQ)).toBe(true);
+    expect(order).toEqual(['reset', 'buy']);
+  });
+
+  it('C2: gale do laboratório diferente do gale do clássico recusa a entrada', () => {
+    const t = setup();
+    t.set({ galeLevel: 0 });
+    expect(t.bridge().fire({ ...REQ, galeLevel: 1 })).toBe(false);
+    expect(t.executeTrade).not.toHaveBeenCalled();
+    t.set({ galeLevel: 1 });
+    expect(t.bridge().fire({ ...REQ, galeLevel: 1 })).toBe(true);
+    expect(t.resetGale).not.toHaveBeenCalled();
+  });
+
+  it('C2: gale por parcelas do clássico bloqueia o real do laboratório', () => {
+    const t = setup();
+    t.setCfg({ galeMode: 'parc' } as Partial<BotConfig>);
+    expect(t.bridge().available()).toMatch(/parcel/i);
+    expect(t.bridge().gate()).toMatch(/parcel/i);
   });
 });

@@ -40,7 +40,8 @@ function actionsFor(e: PatternLabEngine) {
     generateNow: vi.fn(async () => {}), pinPattern: vi.fn(), removePattern: vi.fn(() => true), reactivatePattern: vi.fn(() => true),
     exportPatterns: vi.fn(() => '{}'), importPatterns: vi.fn(() => ({ imported: 0, skipped: 0 })), clearData: vi.fn(async () => {}),
     setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn(),
-    requestMode: vi.fn((m) => e.requestMode(m)),
+    requestMode: vi.fn((m, o) => e.requestMode(m, o)),
+    endCycle: vi.fn(() => e.endCycle()),
     releasePause: vi.fn((s) => e.releasePause(s)),
   };
   return { ...spy, spy } as unknown as LabActions & { spy: typeof spy };
@@ -110,6 +111,10 @@ describe('selo e troca de modo', () => {
     fireEvent.click(screen.getByRole('button', { name: /Operar no real/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect(actions.spy.requestMode).toHaveBeenCalledWith('REAL');
+    // padrão manual sem validação: o aviso do item 12 aparece antes de valer
+    expect(screen.getByTestId('confirm-unvalidated').textContent).toMatch(/Padrão sem validação fora da amostra/);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar mesmo assim' }));
+    expect(actions.spy.requestMode).toHaveBeenLastCalledWith('REAL', { confirmUnvalidated: true });
     cleanup();
     rerenderFrom(e, actions);
     expect(screen.getByTestId('exec-pending').textContent).toMatch(/fim do ciclo/i);
@@ -232,5 +237,23 @@ describe('log com entradas REAL', () => {
     const rows = screen.getAllByTestId('log-row');
     expect(rows[0].textContent).toMatch(/\[REAL\]/);
     expect(e.exportTradesCSV()).toMatch(/REAL/);
+  });
+});
+
+describe('revisão da Fase 4 — Encerrar ciclo', () => {
+  it('com gale em andamento mostra "Encerrar ciclo" e chama a ação', () => {
+    const e = engineWith();
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' });
+    let ep = 20_000;
+    [L, L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
+    const { actions } = setup(e);
+    fireEvent.click(screen.getByRole('button', { name: 'Encerrar ciclo' }));
+    expect(actions.spy.endCycle).toHaveBeenCalledTimes(1);
+    expect(e.getView().paper.galeLevel).toBe(0);
+  });
+
+  it('sem gale não mostra "Encerrar ciclo"', () => {
+    setup(engineWith());
+    expect(screen.queryByRole('button', { name: 'Encerrar ciclo' })).toBeNull();
   });
 });

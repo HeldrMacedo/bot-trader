@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from 'react';
-import type { BotConfig, BotState } from '../services/bearbot2.types';
+import type { BotConfig, BotState, TradeLog } from '../services/bearbot2.types';
 import type { RealEntryRequest } from '../services/patternLab/decision';
 import type { RealBridge } from '../services/patternLab/PatternLabEngine';
 import type { LabActions } from './useBearPatternLab';
@@ -39,8 +39,11 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
   acc.current = hasAccount;
   actionsRef.current = actions;
 
-  /** Pedido em andamento: quantos trades o engine tinha quando pedimos. */
-  const pending = useRef<{ tradesLen: number } | null>(null);
+  /**
+   * Pedido em andamento: o trade mais novo do engine quando pedimos. A liquidação é reconhecida pela
+   * IDENTIDADE do topo da lista, não pelo tamanho (a lista do clássico para de crescer em 2000).
+   */
+  const pending = useRef<{ head: TradeLog | undefined } | null>(null);
   const prevLock = useRef(false);
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         if (!acc.current) return 'Conecte uma conta para operar no real.';
         if (b.config.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
         if (b.config.autoOn) return 'Pare o robô clássico antes de operar no real do laboratório.';
+        if (b.config.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
         return null;
       },
       gate: () => {
@@ -59,6 +63,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         if (!acc.current) return 'Conecte uma conta para operar no real.';
         if (b.config.paperMode) return 'Desligue o Paper Trading do bot clássico para operar no real.';
         if (b.config.autoOn) return 'Robô clássico ligado: pare-o para operar no real do laboratório.';
+        if (b.config.galeMode === 'parc') return 'Gale por parcelas do bot clássico não é suportado no real do laboratório: use o gale multiplicador.';
         if (st.pnl <= -Math.abs(b.config.stopLoss)) return 'Stop Loss do real atingido.';
         if (st.pnl >= Math.abs(b.config.stopWin)) return 'Stop Win do real atingido.';
         if (st.tradeLock || pending.current) return 'Operação em andamento no bot.';
@@ -67,13 +72,19 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
       fire: (req: RealEntryRequest) => {
         const b = botRef.current;
         if (pending.current) return false;
-        const tradesLen = b.getLiveState().trades.length;
-        pending.current = { tradesLen };
+        const live0 = b.getLiveState();
+        // O stake real é o do gale do clássico: ele tem de estar no mesmo nível do ciclo do laboratório.
+        if (req.galeLevel === 0) {
+          if (live0.galeLevel !== 0) b.resetGale();
+        } else if (live0.galeLevel !== req.galeLevel) {
+          return false;
+        }
+        pending.current = { head: live0.trades[0] };
         b.updateConfig({ activeSym: req.sym, mode: req.kind, digit: req.barrier, differDynamicDigit: false });
         void b.executeTrade(req.kind).then(() => {
           // prepareTrade recusou (stop, taxa) ou a compra falhou: sem lock e sem trade novo
           const live = botRef.current.getLiveState();
-          if (pending.current && !live.tradeLock && live.trades.length === pending.current.tradesLen) {
+          if (pending.current && !live.tradeLock && live.trades[0] === pending.current.head) {
             pending.current = null;
             actionsRef.current.realAborted();
           }
@@ -96,8 +107,8 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
     const wasLocked = prevLock.current;
     prevLock.current = lock;
     if (!p) return;
-    if (state.trades.length > p.tradesLen) {
-      const t = state.trades[0];
+    const t = state.trades[0];
+    if (t && t !== p.head) {
       if (t.paper) return;
       pending.current = null;
       const stake = Number(t.stake);

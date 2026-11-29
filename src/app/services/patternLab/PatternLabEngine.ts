@@ -76,6 +76,8 @@ export interface ExecView {
   /** Troca pedida no meio de um ciclo: vale quando o ciclo termina. */
   pendingMode: LabMode | null;
   exec: 'auto' | 'manual';
+  /** Nível de gale do ciclo em andamento (0 = fora de ciclo); a tela mostra "Encerrar ciclo". */
+  galeLevel: number;
   /** Texto do automático: `Aguardando padrão validado`, `Operando …`, etc. */
   status: string;
   /** Motivo da última recusa da porta do REAL (stop, robô clássico ligado…). */
@@ -213,6 +215,8 @@ export class PatternLabEngine {
   private dataGen = 0;
   private bridge: RealBridge | null = null;
   private pendingMode: LabMode | null = null;
+  /** Padrão (id) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
+  private realAck: string | null = null;
   private pause = new VolatilityPause();
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
@@ -301,7 +305,11 @@ export class PatternLabEngine {
     if (h.length > keep) h.splice(0, h.length - keep);
     this.bump(t.sym);
     const triggered = this.runLab(t);
-    this.runPaper(t, triggered);
+    try {
+      this.runPaper(t, triggered);
+    } catch {
+      // a ponte do real chama código da página: falha nela nunca pode parar a gravação dos ticks
+    }
 
     this.pending.push(t);
     this.ticksSinceTrim++;
@@ -383,16 +391,16 @@ export class PatternLabEngine {
     if (!activeContractKeys(this.cfg).includes(sel.key)) return { ok: false, reason: 'Contrato fora dos contratos ativos.' };
     const bad = validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen);
     if (bad) return { ok: false, reason: bad };
-    if (this.operator.mode === 'REAL' && !opts.confirmUnvalidated) {
-      const pat = normalizePattern(sel.pattern);
-      if (this.book.get(patternId(sel.sym, sel.key, pat))?.status !== 'aprovado') {
-        const exp = this.windowStats(sel.sym, sel.key, pat)?.expectationPer1 ?? null;
-        const est = exp === null ? 'indisponível' : `${formatCents(exp)} por $1`;
-        return { ok: false, needsConfirm: true, reason: `Padrão sem validação fora da amostra. Expectativa estimada: ${est}. Confirmar?` };
-      }
+    const pat = normalizePattern(sel.pattern);
+    const id = patternId(sel.sym, sel.key, pat);
+    if (this.operator.mode === 'REAL' && !this.realSafe(id)) {
+      if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
     }
     const r = this.operator.select(sel, this.getDigits(sel.sym).slice(-8));
-    if (r.ok) this.touchPaper();
+    if (r.ok) {
+      this.realAck = opts.confirmUnvalidated ? id : null;
+      this.touchPaper();
+    }
     return r;
   }
 
@@ -690,7 +698,7 @@ export class PatternLabEngine {
       now, seq,
       metaFor: (sel: OperatorSelection) => this.withValidation(this.buildPatternMeta(sel), sel),
       fireReal: (req: RealEntryRequest) => this.bridge?.fire(req) ?? false,
-      realGate: () => (this.bridge ? this.bridge.gate() : 'Ponte com o engine real indisponível.'),
+      realGate: () => (this.bridge ? (this.manualRealBlock() ?? this.bridge.gate()) : 'Ponte com o engine real indisponível.'),
     };
   }
 
@@ -708,6 +716,7 @@ export class PatternLabEngine {
     const rec = op.onTick(t.sym, t.digit, this.operatorCtx(t.sym, sel0 && sel0.sym === t.sym ? sel0.key : null, seq, now));
     if (rec) this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
     if (rec) this.afterCycle();
+    if (cfg.exec === 'auto') this.abandonStaleCycle();
     let opened = false;
     if (cfg.exec === 'auto') opened = this.autoPick(t, triggered, seq, now, nowMs);
     if (opened) this.touchPaper();
@@ -724,6 +733,21 @@ export class PatternLabEngine {
       metaFor: (key) => this.buildControlMeta(t.sym, key),
     });
     if (rec || this.control.records.length !== before) this.touchPaper();
+  }
+
+  /**
+   * Automático no meio do gale: se o padrão travado saiu do livro ou do status que o modo aceita
+   * (REAL: APROVADO; papel: APROVADO, EM PROVA ou EM QUEDA), ele nunca mais dispararia e o ciclo
+   * ficaria preso. Encerra o ciclo (no real, zera também o gale do clássico).
+   */
+  private abandonStaleCycle(): void {
+    const op = this.operator;
+    const sel = op.selection;
+    if (!sel || op.galeLevel === 0 || op.hasPending()) return;
+    const st = this.book.get(patternId(sel.sym, sel.key, sel.pattern))?.status;
+    const ok = op.mode === 'REAL' ? st === 'aprovado' : st === 'aprovado' || st === 'em_prova' || st === 'em_queda';
+    if (ok) return;
+    this.endCycle();
   }
 
   /** Automático: escolhe entre os padrões que dispararam agora (D48); no gale só reentra o alvo travado. */
@@ -799,12 +823,66 @@ export class PatternLabEngine {
     this.touchPaper();
   }
 
+  /** Pode operar real sem confirmação extra: APROVADO com margem validada > 0 (spec 5.4 e item 12). */
+  private realSafe(id: string): boolean {
+    const p = this.book.get(id);
+    if (!p || p.status !== 'aprovado') return false;
+    const m = this.validatedMetrics(p).margin;
+    return m !== null && m > 0;
+  }
+
+  private unvalidatedText(sym: string, key: string, pattern: string): string {
+    const exp = this.windowStats(sym, key, pattern)?.expectationPer1 ?? null;
+    const est = exp === null ? 'indisponível' : `${formatCents(exp)} por $1`;
+    return `Padrão sem validação fora da amostra. Expectativa estimada: ${est}. Confirmar?`;
+  }
+
+  /** Manual REAL: o padrão travado ainda pode operar (aprovado com margem > 0, ou confirmado pelo usuário). */
+  private manualRealBlock(): string | null {
+    const op = this.operator;
+    const sel = op.selection;
+    if (this.cfg.exec !== 'manual' || op.mode !== 'REAL' || !sel || op.galeLevel > 0) return null;
+    const id = patternId(sel.sym, sel.key, sel.pattern);
+    if (this.realSafe(id) || this.realAck === id) return null;
+    return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
+  }
+
+  /**
+   * Encerra o ciclo de gale (sem entrada aberta). No real também zera o gale do engine clássico, para
+   * o próximo ciclo começar no stake base dos dois lados.
+   */
+  endCycle(): { ok: true } | { ok: false; reason: string } {
+    const op = this.operator;
+    if (op.hasPending()) return { ok: false, reason: 'Entrada aberta: espere a liquidação.' };
+    const wasReal = op.mode === 'REAL';
+    const hadCycle = op.galeLevel > 0;
+    op.endCycle();
+    if (wasReal && hadCycle) this.bridge?.resetGale();
+    this.afterCycle();
+    this.touchPaper();
+    return { ok: true };
+  }
+
   /** Troca PAPEL × REAL. REAL exige a ponte disponível; no meio de um ciclo só vale quando ele termina. */
-  requestMode(mode: LabMode): { ok: true; applied: boolean } | { ok: false; reason: string } {
+  requestMode(mode: LabMode, opts: { confirmUnvalidated?: boolean } = {}): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean } {
+    const op = this.operator;
     if (mode === 'REAL') {
       if (!this.bridge) return { ok: false, reason: 'Ponte com o engine real indisponível.' };
       const why = this.bridge.available();
       if (why) return { ok: false, reason: why };
+      // item 12: padrão manual travado sem validação exige a confirmação específica
+      const sel = op.selection;
+      if (this.cfg.exec === 'manual' && sel && op.mode !== 'REAL') {
+        const id = patternId(sel.sym, sel.key, sel.pattern);
+        if (!this.realSafe(id) && this.realAck !== id) {
+          if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
+          this.realAck = id;
+        }
+      }
+    } else if (op.mode === 'REAL' && op.galeLevel > 0 && !op.hasPending()) {
+      // voltar ao papel no meio do gale real (sem entrada aberta): encerra o ciclo já
+      op.endCycle();
+      this.bridge?.resetGale();
     }
     if (mode === this.operator.mode) {
       this.pendingMode = null;
@@ -876,7 +954,7 @@ export class PatternLabEngine {
       status = this.autoCandidates().some(c => eligibleForAuto(c, op.mode)) ? 'Aguardando disparo' : 'Aguardando padrão validado';
     }
     return {
-      mode: op.mode, pendingMode: this.pendingMode, exec: this.cfg.exec, status,
+      mode: op.mode, pendingMode: this.pendingMode, exec: this.cfg.exec, status, galeLevel: op.galeLevel,
       gateReason: op.mode === 'REAL' ? op.gateReason : null,
       pauses: this.pause.list(nowMs),
       realReady: this.bridge !== null && this.bridge.available() === null,

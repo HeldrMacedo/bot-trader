@@ -26,11 +26,15 @@ const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs
 export default function ExecPanel({ config, updateConfig, exec, actions }: Props) {
   const [confirmReal, setConfirmReal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Texto do item 12 quando o padrão manual travado não é APROVADO com margem > 0. */
+  const [unvalidated, setUnvalidated] = useState<string | null>(null);
   const keys = activeContractKeys(config);
 
-  const applyMode = (mode: 'PAPEL' | 'REAL') => {
-    const r = actions.requestMode(mode);
+  const applyMode = (mode: 'PAPEL' | 'REAL', confirmUnvalidated = false) => {
+    const r = confirmUnvalidated ? actions.requestMode(mode, { confirmUnvalidated: true }) : actions.requestMode(mode);
     setConfirmReal(false);
+    if ('needsConfirm' in r && r.needsConfirm) { setUnvalidated(r.reason); setNotice(null); return; }
+    setUnvalidated(null);
     setNotice('reason' in r ? r.reason : null);
   };
 
@@ -72,6 +76,27 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
             <button type="button" onClick={() => applyMode('REAL')} className="px-2 py-1 rounded border border-red-500/60 text-red-200">Confirmar</button>
             <button type="button" onClick={() => setConfirmReal(false)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
           </span>
+        </div>
+      )}
+      {unvalidated && (
+        <div data-testid="confirm-unvalidated" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-yellow-200 bg-yellow-500/10 border border-yellow-500/40 rounded px-3 py-2">
+          <span>{unvalidated}</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => applyMode('REAL', true)} className="px-2 py-1 rounded border border-yellow-500/60 text-yellow-200">Confirmar mesmo assim</button>
+            <button type="button" onClick={() => setUnvalidated(null)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
+          </span>
+        </div>
+      )}
+      {exec.galeLevel > 0 && (
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#c3ccdb]">
+          <span>{`Ciclo em andamento: gale ${exec.galeLevel}.`}</span>
+          <button
+            type="button"
+            onClick={() => { const r = actions.endCycle(); setNotice('reason' in r ? r.reason : null); }}
+            className="px-2 py-0.5 rounded border border-[#2e3a52] text-[#c3ccdb] hover:border-red-500/60"
+          >
+            Encerrar ciclo
+          </button>
         </div>
       )}
       {exec.mode === 'REAL' && (
