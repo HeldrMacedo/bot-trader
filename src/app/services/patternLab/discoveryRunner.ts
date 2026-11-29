@@ -91,9 +91,18 @@ export async function runDiscovery(input: DiscoveryInput, opts: RunOptions = {})
   }
 }
 
-/** Libera o worker (ao desligar o laboratório): rejeita a rodada pendente e libera o `busy`. */
+/** Worker existe no ambiente mas falhou: as rodadas automáticas estão sendo puladas. */
+export function isDiscoveryWorkerBroken(): boolean {
+  return workerBroken && typeof Worker !== 'undefined';
+}
+
+/**
+ * Libera o worker (ao desligar o laboratório): rejeita a rodada pendente e libera o `busy`.
+ * Zera a marca de quebrado: desligar e ligar o laboratório tenta um worker novo.
+ */
 export function disposeDiscoveryWorker(): void {
   disposed++;
+  workerBroken = false;
   cancelPending?.();
   worker?.terminate();
   worker = null;

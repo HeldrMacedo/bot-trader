@@ -7,7 +7,7 @@ import { VolatilityPause } from './pause';
 import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
-import { runDiscovery } from './discoveryRunner';
+import { isDiscoveryWorkerBroken, runDiscovery } from './discoveryRunner';
 import { PatternBook, patternId, type LabPattern, type ValidationStats } from './lifecycle';
 import { parseImport, serializePatterns } from './persistence';
 import { ShadowValidator } from './validation';
@@ -154,6 +154,8 @@ export interface GeneratedView {
   discardedNoPayout: number;
   /** Dígitos acumulados por volatilidade. */
   digits: Record<string, number>;
+  /** Worker da descoberta falhou: rodadas automáticas puladas (GERAR AGORA segue, na thread principal). */
+  workerBroken: boolean;
 }
 
 export interface LabView {
@@ -687,7 +689,7 @@ export class PatternLabEngine {
     const digits: Record<string, number> = {};
     for (const m of MARKETS) digits[m.sym] = this.history[m.sym]?.length ?? 0;
     return {
-      discoveryOn: cfg.discoveryOn, running: this.discovering !== null, round: this.round, patterns, counts,
+      discoveryOn: cfg.discoveryOn, running: this.discovering !== null, workerBroken: isDiscoveryWorkerBroken(), round: this.round, patterns, counts,
       rejectionsTotal: this.book.totalRejections(), discardedNoPayout: discarded, digits,
     };
   }
@@ -754,6 +756,9 @@ export class PatternLabEngine {
       metaFor: (key) => this.buildControlMeta(t.sym, key),
     });
     if (rec || this.control.records.length !== before) this.touchPaper();
+    // A entrada manual abre dentro de op.onTick sem passar por touchPaper: a trava do clássico tem
+    // de ligar já na primeira ordem REAL (syncHold só chama a ponte quando o motivo muda).
+    else this.syncHold();
   }
 
   /**

@@ -98,6 +98,11 @@ export default function GeneratedTab({ view, config, updateConfig, actions }: Pr
             : 'Nenhuma rodada de descoberta ainda.'}
           {g.running && <span className="ml-2 text-[#8593aa]">rodando…</span>}
         </p>
+        {g.workerBroken && (
+          <p data-testid="gen-worker-broken" role="alert" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">
+            Descoberta automática pausada: o worker falhou e a rodada travaria a tela. GERAR AGORA ainda funciona. Desligue e ligue o laboratório para tentar de novo.
+          </p>
+        )}
         <p className="text-[11px] text-[#8593aa]">
           O BH só decide quem entra na prova. Quem decide se um padrão vai para o dinheiro real é o SPRT, em ticks que chegaram depois da criação.
           Com um gerador justo, quase nada deve ser aprovado.

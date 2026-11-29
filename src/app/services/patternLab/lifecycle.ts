@@ -179,17 +179,23 @@ export class PatternBook {
     return true;
   }
 
-  /** LIMPAR por volatilidade e/ou contrato (apaga também os fixados e as rejeições). */
+  /**
+   * LIMPAR por volatilidade e/ou contrato. Fixados ficam (o cadeado vale também aqui). Com `key`
+   * os ticks são mantidos, então REPROVADO e as rejeições ficam até o fim da quarentena: senão a
+   * próxima rodada redescobriria o padrão do mesmo histórico (D8).
+   */
   clear(filter: { sym?: string; key?: string } = {}): number {
+    const keepQuarantine = !!filter.key;
     let n = 0;
     for (const [id, p] of [...this.map]) {
       if ((filter.sym && p.sym !== filter.sym) || (filter.key && p.key !== filter.key)) continue;
-      if (p.pinned) continue; // o cadeado vale também para o LIMPAR
+      if (p.pinned) continue;
+      if (keepQuarantine && p.status === 'reprovado') continue;
       this.map.delete(id);
       n++;
     }
     this.structVersion++;
-    for (const id of [...this.rejected.keys()]) {
+    for (const id of keepQuarantine ? [] : [...this.rejected.keys()]) {
       const [sym, key] = id.split('|');
       if ((filter.sym && sym !== filter.sym) || (filter.key && key !== filter.key)) continue;
       this.rejected.delete(id);
@@ -289,8 +295,9 @@ export class PatternBook {
 
   private activeCount(): number {
     let n = 0;
-    // só os gerados contam: manual e importado nunca são barrados nem descartados (D32)
-    for (const p of this.map.values()) if (p.origin === 'gerado' && activeStatus(p.status)) n++;
+    // só os gerados pela descoberta contam: manual e importado (inclusive gerado exportado e
+    // reimportado, que chega sem `discovery`) nunca são barrados nem descartados (D32)
+    for (const p of this.map.values()) if (p.origin === 'gerado' && p.discovery && activeStatus(p.status)) n++;
     return n;
   }
 

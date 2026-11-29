@@ -430,4 +430,26 @@ describe('LIMPAR respeita o cadeado e manuais não ocupam vaga (#28)', () => {
     for (const p of ['LLLL', 'WLLL', 'LWLL', 'LLWL']) b.addManual('R_100', 'over:1', p, ctx(), cfg);
     expect(b.ingest(res(cand('WWLL', 0.01), cand('LWWL', 0.02), cand('LLWW', 0.03)), ctx(), cfg).added).toBe(3);
   });
+
+  it('gerados exportados e reimportados (origin gerado, sem discovery) também não contam', () => {
+    const b = new PatternBook();
+    for (const p of ['LLLL', 'WLLL', 'LWLL', 'LLWL']) b.addManual('R_100', 'over:1', p, ctx(), cfg, { origin: 'gerado' });
+    expect(b.ingest(res(cand('WWLL', 0.01), cand('LWWL', 0.02), cand('LLWW', 0.03)), ctx(), cfg).added).toBe(3);
+  });
+
+  it('LIMPAR por contrato mantém o REPROVADO em quarentena (os ticks ficam, a descoberta o reencontraria)', () => {
+    const { b, id } = bookWith();
+    for (let i = 0; i < 60 && b.get(id)!.status !== 'reprovado'; i++) b.recordEntry(id, loss(), ENT, cfg);
+    expect(b.get(id)!.status).toBe('reprovado');
+    b.clear({ key: 'over:1' });
+    expect(b.get(id)?.status).toBe('reprovado');
+    expect(b.ingest(res(cand('LLLL')), ctx(2000, ENT.seq + 5), cfg).added).toBe(0);
+  });
+
+  it('LIMPAR geral (ticks apagados) leva o REPROVADO junto', () => {
+    const { b, id } = bookWith();
+    for (let i = 0; i < 60 && b.get(id)!.status !== 'reprovado'; i++) b.recordEntry(id, loss(), ENT, cfg);
+    b.clear({});
+    expect(b.get(id)).toBeUndefined();
+  });
 });

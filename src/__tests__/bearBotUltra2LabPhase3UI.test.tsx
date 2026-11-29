@@ -101,6 +101,18 @@ describe('aba Gerados', () => {
     expect(within(bar).getByText('+2,77')).toBeTruthy();
   });
 
+  it('avisa quando o worker da descoberta quebrou (rodadas automáticas puladas)', async () => {
+    const e = await engineWithCandidate();
+    setup(e, (v) => ({ ...v, generated: { ...v.generated, workerBroken: true } }));
+    expect(screen.getByTestId('gen-worker-broken').textContent).toMatch(/descoberta automática pausada/i);
+  });
+
+  it('sem falha do worker não mostra o aviso', async () => {
+    const e = await engineWithCandidate();
+    setup(e);
+    expect(screen.queryByTestId('gen-worker-broken')).toBeNull();
+  });
+
   it('GERAR AGORA chama a ação', async () => {
     const e = await engineWithCandidate();
     const { actions } = setup(e);

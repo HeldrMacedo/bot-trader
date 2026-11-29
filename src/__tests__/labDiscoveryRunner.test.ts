@@ -81,6 +81,26 @@ describe('discoveryRunner com Worker', () => {
   });
 });
 
+describe('worker quebrado é visível e o laboratório desligado/ligado tenta de novo', () => {
+  it('isDiscoveryWorkerBroken liga após a falha', async () => {
+    FakeWorker.mode = 'error';
+    const r = await load();
+    expect(r.isDiscoveryWorkerBroken()).toBe(false);
+    await r.runDiscovery(input());
+    expect(r.isDiscoveryWorkerBroken()).toBe(true);
+  });
+
+  it('dispose zera a marca: a próxima rodada automática volta a usar o worker', async () => {
+    FakeWorker.mode = 'error';
+    const r = await load();
+    await r.runDiscovery(input());
+    r.disposeDiscoveryWorker();
+    expect(r.isDiscoveryWorkerBroken()).toBe(false);
+    FakeWorker.mode = 'ok';
+    expect(await r.runDiscovery(input(), { auto: true })).toEqual({ N: 7, candidates: [] });
+  });
+});
+
 describe('discoveryRunner sem Worker (testes/SSR)', () => {
   it('rodada automática roda síncrona (não há worker a esperar)', async () => {
     vi.unstubAllGlobals();

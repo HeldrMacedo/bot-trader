@@ -414,6 +414,17 @@ describe('trava do clássico', () => {
     expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
   });
 
+  it('manual: liga já na primeira entrada REAL (antes da liquidação)', () => {
+    const e = make({ exec: 'manual' });
+    const b = bridge();
+    e.setRealBridge(b);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    expect(b.fired.length).toBe(1);
+    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real do laboratório/i));
+  });
+
   it('em PAPEL nunca trava o clássico', () => {
     const e = make();
     const b = bridge();
