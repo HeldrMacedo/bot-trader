@@ -144,6 +144,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     approveMaxBusts: num(p.approveMaxBusts, D.approveMaxBusts, 0, 100, true),
     rollingWindow: num(p.rollingWindow, D.rollingWindow, 30, 5000, true),
     fallingToSuspend: num(p.fallingToSuspend, D.fallingToSuspend, 1, 20, true),
+    reevalEvery: num(p.reevalEvery, D.reevalEvery, 5, 500, true),
     suspendMinEntries: num(p.suspendMinEntries, D.suspendMinEntries, 5, 1000, true),
     suspendDropPts: num(p.suspendDropPts, D.suspendDropPts, 1, 50),
     paperBalanceStart: num(p.paperBalanceStart, D.paperBalanceStart, 1, 1_000_000),

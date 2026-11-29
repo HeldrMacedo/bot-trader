@@ -53,6 +53,8 @@ export interface LabConfig {
   approveMaxBusts: number;
   rollingWindow: number;
   fallingToSuspend: number;
+  /** Reavaliação da janela móvel a cada N entradas fora da amostra (D34). */
+  reevalEvery: number;
   suspendMinEntries: number;
   suspendDropPts: number;
   paperBalanceStart: number;
@@ -107,6 +109,7 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   approveMaxBusts: 0,
   rollingWindow: 300,
   fallingToSuspend: 3,
+  reevalEvery: 30,
   suspendMinEntries: 30,
   suspendDropPts: 15,
   paperBalanceStart: 100,

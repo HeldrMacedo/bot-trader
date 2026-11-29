@@ -1,0 +1,347 @@
+import type { DiscoveryResult } from './discovery';
+import { sprtBounds, sprtStep, wilsonLowerBound } from './stats';
+import type { LabConfig, LabStatus, PatternOrigin, PatternStats } from './types';
+
+/**
+ * Ciclo de vida dos padrões gerados e validados (spec 5.1–5.5). Máquina de status, SPRT,
+ * quarentena (D8), limite de ativos (D16), reavaliação móvel e suspensão (D9). Puro:
+ * sem React, WebSocket, relógio nem `window` (tudo chega por argumentos).
+ */
+
+export type BookCfg = Pick<LabConfig,
+  'historyMax' | 'maxActivePatterns' | 'sprtDelta' | 'sprtAlpha' | 'sprtBeta' | 'sprtMinEntries' | 'sprtMaxEntries'
+  | 'approveMaxBusts' | 'rollingWindow' | 'fallingToSuspend' | 'reevalEvery' | 'suspendMinEntries' | 'suspendDropPts'>;
+
+export const TRANSITIONS: Record<LabStatus, LabStatus[]> = {
+  candidato: ['em_prova'],
+  em_prova: ['aprovado', 'reprovado'],
+  aprovado: ['em_queda', 'suspenso'],
+  em_queda: ['aprovado', 'suspenso'],
+  suspenso: ['em_prova'],
+  /** Só o fixado sai de REPROVADO (volta a CANDIDATO); o resto é descartado após a quarentena. */
+  reprovado: ['candidato'],
+};
+
+export function canTransition(from: LabStatus, to: LabStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+export const patternId = (sym: string, key: string, pattern: string): string => `${sym}|${key}|${pattern}`;
+
+export interface ValidationStats {
+  entries: number;
+  wins: number;
+  losses: number;
+  llr: number;
+  /** Estouros de gale da sombra. */
+  busts: number;
+  /** Lucro da sombra em $ por $1 de stake base (com gale). */
+  unitPnl: number;
+  /** Disparos descartados por falta de payout (D17): não entram no LLR. */
+  discarded: number;
+}
+
+export interface LabPattern {
+  id: string;
+  sym: string;
+  key: string;
+  pattern: string;
+  origin: Extract<PatternOrigin, 'gerado' | 'manual'>;
+  status: LabStatus;
+  pinned: boolean;
+  /** Epoch (s) do ponto de corte: só ticks com `epoch > cutEpoch` validam. */
+  cutEpoch: number;
+  createdAt: number;
+  createdSeq: number;
+  /** Estatísticas de descoberta, congeladas. Nunca se misturam com `validation`. */
+  discovery: { pValue: number; N: number; stats: PatternStats } | null;
+  validation: ValidationStats;
+  /** Últimos `rollingWindow` resultados fora da amostra. */
+  rolling: boolean[];
+  approval: { at: number; entries: number; accuracy: number } | null;
+  postApproval: { entries: number; wins: number };
+  fallingStreak: number;
+  sinceReeval: number;
+  rejectedAtSeq: number | null;
+  /** Último p0 (empate) e margem validada vistos, para o painel. */
+  lastP0: number | null;
+  log: { t: number; text: string }[];
+}
+
+export interface EntryInput { win: boolean; p0: number; profit: number; bust: boolean }
+export interface EntryCtx { seq: number; now: number; epoch: number }
+export interface IngestCtx { epochOf(sym: string): number; seqOf(sym: string): number; now: number }
+
+const LOG_MAX = 20;
+const activeStatus = (s: LabStatus) => s === 'candidato' || s === 'em_prova';
+
+const emptyValidation = (): ValidationStats => ({ entries: 0, wins: 0, losses: 0, llr: 0, busts: 0, unitPnl: 0, discarded: 0 });
+
+export class PatternBook {
+  private map = new Map<string, LabPattern>();
+  private rejected = new Map<string, number>();
+
+  get(id: string): LabPattern | undefined { return this.map.get(id); }
+
+  list(): LabPattern[] {
+    return [...this.map.values()].sort((a, b) => a.sym.localeCompare(b.sym) || a.key.localeCompare(b.key) || a.pattern.localeCompare(b.pattern));
+  }
+
+  /** Padrões que a validação sombra deve acompanhar neste sym (SUSPENSO e REPROVADO ficam de fora). */
+  validating(sym: string): LabPattern[] {
+    const out: LabPattern[] = [];
+    for (const p of this.map.values()) {
+      if (p.sym === sym && p.status !== 'suspenso' && p.status !== 'reprovado') out.push(p);
+    }
+    return out;
+  }
+
+  rejectionCount(id: string): number { return this.rejected.get(id) ?? 0; }
+
+  totalRejections(): number {
+    let n = 0;
+    for (const v of this.rejected.values()) n += v;
+    return n;
+  }
+
+  // ── entrada de padrões ──
+
+  /** Aplica o resultado da descoberta: dedupe, quarentena (D8) e limite de ativos (D16). */
+  ingest(result: DiscoveryResult, ctx: IngestCtx, cfg: BookCfg): { added: number; dropped: number } {
+    let added = 0, dropped = 0;
+    for (const c of result.candidates) {
+      const id = patternId(c.sym, c.key, c.pattern);
+      if (this.map.has(id)) continue;
+      if (this.activeCount() >= cfg.maxActivePatterns) {
+        if (!this.makeRoom(c.pValue)) continue;
+        dropped++;
+      }
+      this.map.set(id, this.fresh(id, c.sym, c.key, c.pattern, 'gerado', ctx, { pValue: c.pValue, N: result.N, stats: c.stats }));
+      added++;
+    }
+    return { added, dropped };
+  }
+
+  /** Padrão manual com "validar" marcado: candidato sem estatística de descoberta, nunca descartado pelo limite. */
+  addManual(sym: string, key: string, pattern: string, ctx: IngestCtx, _cfg: BookCfg): boolean {
+    const id = patternId(sym, key, pattern);
+    if (this.map.has(id)) return false;
+    this.map.set(id, this.fresh(id, sym, key, pattern, 'manual', ctx, null));
+    return true;
+  }
+
+  pin(id: string, on: boolean): void {
+    const p = this.map.get(id);
+    if (p) p.pinned = on;
+  }
+
+  /** Remove respeitando o cadeado. */
+  remove(id: string): boolean {
+    const p = this.map.get(id);
+    if (!p || p.pinned) return false;
+    this.map.delete(id);
+    return true;
+  }
+
+  /** LIMPAR por volatilidade e/ou contrato (apaga também os fixados e as rejeições). */
+  clear(filter: { sym?: string; key?: string } = {}): number {
+    let n = 0;
+    for (const [id, p] of [...this.map]) {
+      if ((filter.sym && p.sym !== filter.sym) || (filter.key && p.key !== filter.key)) continue;
+      this.map.delete(id);
+      n++;
+    }
+    for (const id of [...this.rejected.keys()]) {
+      const [sym, key] = id.split('|');
+      if ((filter.sym && sym !== filter.sym) || (filter.key && key !== filter.key)) continue;
+      this.rejected.delete(id);
+    }
+    return n;
+  }
+
+  /** Solta REPROVADOS cuja quarentena acabou (`historyMax` ticks novos desde a reprovação). */
+  release(seqOf: (sym: string) => number, historyMax: number): void {
+    for (const [id, p] of [...this.map]) {
+      if (p.status !== 'reprovado' || p.rejectedAtSeq === null) continue;
+      if (seqOf(p.sym) - p.rejectedAtSeq >= historyMax) this.map.delete(id);
+    }
+  }
+
+  // ── validação ──
+
+  discard(id: string): void {
+    const p = this.map.get(id);
+    if (p) p.validation.discarded++;
+  }
+
+  /** Uma entrada de validação fora da amostra (Bernoulli, D7). Devolve o novo status. */
+  recordEntry(id: string, e: EntryInput, ctx: EntryCtx, cfg: BookCfg): LabStatus | null {
+    const p = this.map.get(id);
+    if (!p || p.status === 'suspenso' || p.status === 'reprovado') return p?.status ?? null;
+    const v = p.validation;
+    v.entries++;
+    if (e.win) v.wins++; else v.losses++;
+    v.llr = sprtStep(v.llr, e.win, e.p0, cfg.sprtDelta);
+    if (e.bust) v.busts++;
+    v.unitPnl = +(v.unitPnl + e.profit).toFixed(4);
+    p.lastP0 = e.p0;
+    p.rolling.push(e.win);
+    if (p.rolling.length > cfg.rollingWindow) p.rolling.splice(0, p.rolling.length - cfg.rollingWindow);
+
+    if (p.status === 'candidato') this.move(p, 'em_prova', ctx, 'primeira entrada de validação');
+    if (p.status === 'em_prova') this.decide(p, ctx, cfg);
+    else this.reevaluate(p, e, ctx, cfg);
+    return p.status;
+  }
+
+  /** Reativar um SUSPENSO: volta a EM PROVA com LLR 0 e novo corte (nunca direto a APROVADO). */
+  reactivate(id: string, ctx: EntryCtx, _cfg: BookCfg): boolean {
+    const p = this.map.get(id);
+    if (!p || p.status !== 'suspenso') return false;
+    this.resetValidation(p, ctx);
+    this.move(p, 'em_prova', ctx, 'reativado pelo usuário: nova prova, LLR 0');
+    return true;
+  }
+
+  // ── persistência ──
+
+  snapshot(): { patterns: LabPattern[]; rejected: [string, number][] } {
+    return { patterns: this.list(), rejected: [...this.rejected] };
+  }
+
+  /** Nunca lança: entradas inválidas são ignoradas. */
+  restore(snap: unknown): void {
+    const s = snap as { patterns?: unknown; rejected?: unknown } | null | undefined;
+    if (!s || typeof s !== 'object') return;
+    if (Array.isArray(s.patterns)) {
+      this.map.clear();
+      for (const raw of s.patterns) {
+        if (!isPattern(raw)) continue;
+        this.map.set(raw.id, raw);
+      }
+    }
+    if (Array.isArray(s.rejected)) {
+      this.rejected.clear();
+      for (const r of s.rejected) {
+        if (Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'number' && Number.isFinite(r[1])) this.rejected.set(r[0], r[1]);
+      }
+    }
+  }
+
+  // ── interno ──
+
+  private activeCount(): number {
+    let n = 0;
+    for (const p of this.map.values()) if (activeStatus(p.status)) n++;
+    return n;
+  }
+
+  /** Abre vaga removendo o CANDIDATO gerado, não fixado, de maior p-valor — só se ele for pior que o novo. */
+  private makeRoom(incomingP: number): boolean {
+    let worst: LabPattern | null = null;
+    for (const p of this.map.values()) {
+      if (p.status !== 'candidato' || p.pinned || p.origin !== 'gerado' || !p.discovery) continue;
+      if (!worst || p.discovery.pValue > worst.discovery!.pValue) worst = p;
+    }
+    if (!worst || worst.discovery!.pValue <= incomingP) return false;
+    this.map.delete(worst.id);
+    return true;
+  }
+
+  private fresh(id: string, sym: string, key: string, pattern: string, origin: LabPattern['origin'], ctx: IngestCtx, discovery: LabPattern['discovery']): LabPattern {
+    return {
+      id, sym, key, pattern, origin, status: 'candidato', pinned: false,
+      cutEpoch: ctx.epochOf(sym), createdAt: ctx.now, createdSeq: ctx.seqOf(sym),
+      discovery, validation: emptyValidation(), rolling: [], approval: null,
+      postApproval: { entries: 0, wins: 0 }, fallingStreak: 0, sinceReeval: 0,
+      rejectedAtSeq: null, lastP0: null,
+      log: [{ t: ctx.now, text: origin === 'gerado' ? 'descoberto: candidato' : 'adicionado à validação (manual)' }],
+    };
+  }
+
+  private move(p: LabPattern, to: LabStatus, ctx: { now: number }, text: string): void {
+    if (!canTransition(p.status, to)) return;
+    p.status = to;
+    p.log.push({ t: ctx.now, text: `${to.replace('_', ' ')}: ${text}` });
+    if (p.log.length > LOG_MAX) p.log.splice(0, p.log.length - LOG_MAX);
+  }
+
+  private resetValidation(p: LabPattern, ctx: EntryCtx): void {
+    p.validation = emptyValidation();
+    p.rolling = [];
+    p.approval = null;
+    p.postApproval = { entries: 0, wins: 0 };
+    p.fallingStreak = 0;
+    p.sinceReeval = 0;
+    p.cutEpoch = ctx.epoch;
+    p.createdSeq = ctx.seq;
+    p.rejectedAtSeq = null;
+  }
+
+  /** Decisão do SPRT para EM PROVA (spec 5.3). */
+  private decide(p: LabPattern, ctx: EntryCtx, cfg: BookCfg): void {
+    const v = p.validation;
+    const { A, B } = sprtBounds(cfg.sprtAlpha, cfg.sprtBeta);
+    if (v.llr >= A && v.entries >= cfg.sprtMinEntries && v.busts <= cfg.approveMaxBusts) {
+      p.approval = { at: ctx.now, entries: v.entries, accuracy: v.wins / v.entries };
+      p.postApproval = { entries: 0, wins: 0 };
+      p.fallingStreak = 0;
+      p.sinceReeval = 0;
+      this.move(p, 'aprovado', ctx, `LLR ${v.llr.toFixed(2)} ≥ ${A.toFixed(2)} em ${v.entries} entradas`);
+    } else if (v.llr <= B) {
+      this.reject(p, ctx, `LLR ${v.llr.toFixed(2)} ≤ ${B.toFixed(2)}`);
+    } else if (v.entries >= cfg.sprtMaxEntries) {
+      this.reject(p, ctx, `teto de ${cfg.sprtMaxEntries} entradas sem decidir`);
+    }
+  }
+
+  private reject(p: LabPattern, ctx: EntryCtx, why: string): void {
+    this.move(p, 'reprovado', ctx, why);
+    p.rejectedAtSeq = ctx.seq;
+    this.rejected.set(p.id, (this.rejected.get(p.id) ?? 0) + 1);
+    if (p.pinned) {
+      // fixado nunca some: novo ponto de corte e LLR 0 (pendência 4 com o cliente)
+      this.resetValidation(p, ctx);
+      this.move(p, 'candidato', ctx, 'fixado: nova prova com novo ponto de corte');
+    }
+  }
+
+  /** APROVADO / EM QUEDA: regra D9(b) a cada entrada e janela móvel D9(a) a cada `reevalEvery`. */
+  private reevaluate(p: LabPattern, e: EntryInput, ctx: EntryCtx, cfg: BookCfg): void {
+    p.postApproval.entries++;
+    if (e.win) p.postApproval.wins++;
+    const base = p.approval?.accuracy ?? null;
+    if (base !== null && p.postApproval.entries >= cfg.suspendMinEntries) {
+      const acc = p.postApproval.wins / p.postApproval.entries;
+      if ((base - acc) * 100 >= cfg.suspendDropPts) {
+        this.move(p, 'suspenso', ctx, `assertividade ${(acc * 100).toFixed(1)}% caiu ${((base - acc) * 100).toFixed(1)} pts da aprovação (${(base * 100).toFixed(1)}%)`);
+        return;
+      }
+    }
+    p.sinceReeval++;
+    if (p.sinceReeval < cfg.reevalEvery || p.rolling.length < Math.min(cfg.rollingWindow, cfg.sprtMinEntries)) return;
+    p.sinceReeval = 0;
+    const wins = p.rolling.reduce((a, w) => a + (w ? 1 : 0), 0);
+    const wilson = wilsonLowerBound(wins, p.rolling.length);
+    if (wilson < e.p0) {
+      p.fallingStreak++;
+      if (p.fallingStreak >= cfg.fallingToSuspend) {
+        this.move(p, 'suspenso', ctx, `${p.fallingStreak} reavaliações seguidas com Wilson ${(wilson * 100).toFixed(1)}% abaixo do empate ${(e.p0 * 100).toFixed(1)}%`);
+      } else if (p.status === 'aprovado') {
+        this.move(p, 'em_queda', ctx, `Wilson ${(wilson * 100).toFixed(1)}% abaixo do empate ${(e.p0 * 100).toFixed(1)}%`);
+      }
+    } else {
+      p.fallingStreak = 0;
+      if (p.status === 'em_queda') this.move(p, 'aprovado', ctx, `Wilson ${(wilson * 100).toFixed(1)}% voltou acima do empate`);
+    }
+  }
+}
+
+function isPattern(r: unknown): r is LabPattern {
+  const x = r as Partial<LabPattern> | null;
+  return !!x && typeof x === 'object' && typeof x.id === 'string' && typeof x.sym === 'string'
+    && typeof x.key === 'string' && typeof x.pattern === 'string'
+    && typeof x.status === 'string' && x.status in TRANSITIONS
+    && typeof x.cutEpoch === 'number' && !!x.validation && typeof x.validation === 'object'
+    && Array.isArray(x.rolling) && Array.isArray(x.log);
+}
