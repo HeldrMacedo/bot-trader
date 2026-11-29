@@ -282,15 +282,32 @@ describe('lock solto por timeout (#33)', () => {
   }
   afterEach(() => vi.useRealTimers());
 
-  it('com contrato ainda aberto: aborta marcando "tardio" e fecha o gate por 60 s', async () => {
+  it('com contrato ainda aberto: aborta marcando "tardio" e fecha o gate enquanto ele puder liquidar', async () => {
     const t = await timeoutCase(true);
     expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
     expect(t.actions.realAborted).toHaveBeenCalledWith({ late: true });
     expect(t.bridge().gate()).toMatch(/contrato anterior/i);
-    vi.setSystemTime(new Date('2026-11-28T15:00:20Z'));
+    vi.setSystemTime(new Date('2026-11-28T15:05:00Z'));        // bem depois de 60 s: o contrato segue aberto
     expect(t.bridge().gate()).toMatch(/contrato anterior/i);
-    vi.setSystemTime(new Date('2026-11-28T15:01:05Z'));
+    t.setLate(false);                                          // liquidou ou passou o prazo de 10 min
     expect(t.bridge().gate()).toBeNull();
+  });
+
+  it('C1: TradeLog tardio nunca é tomado como o resultado da entrada em andamento', async () => {
+    const t = await timeoutCase(true);
+    t.setLate(false);
+    t.set({ tradeLock: true });
+    expect(t.bridge().fire(REQ)).toBe(true);                  // nova entrada
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender();
+    t.set({ trades: [trade({ resultado: 'LOSS', lucro: '-1.00', saiu: 0, late: true }), ...t.bot.state.trades] });
+    t.rerender();
+    expect(t.actions.recordRealResult).not.toHaveBeenCalled();
+    expect(t.actions.recordLateRealResult).toHaveBeenCalledTimes(1);
+    t.set({ trades: [trade({ resultado: 'WIN' }), ...t.bot.state.trades], tradeLock: false });
+    t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordRealResult.mock.calls[0][0]).toMatchObject({ win: true });
   });
 
   it('erro de compra (sem contrato aberto) não espera nada', async () => {
@@ -301,7 +318,8 @@ describe('lock solto por timeout (#33)', () => {
 
   it('o resultado tardio chega como TradeLog e vira recordLateRealResult; a espera acaba', async () => {
     const t = await timeoutCase(true);
-    t.set({ trades: [trade({ mercado: 'R_100', alvo: 1, resultado: 'LOSS', lucro: '-1.00', saiu: 0 })] });
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 1, resultado: 'LOSS', lucro: '-1.00', saiu: 0, late: true })] });
+    t.setLate(false);
     t.rerender();
     expect(t.actions.recordLateRealResult).toHaveBeenCalledTimes(1);
     expect(t.actions.recordLateRealResult).toHaveBeenCalledWith({ win: false, profit: -1, stake: 1, payout: null, entryDigit: 0, exitDigit: 0 });
@@ -313,10 +331,10 @@ describe('lock solto por timeout (#33)', () => {
 
   it('trade de outro sym ou contrato não é tomado como o tardio', async () => {
     const t = await timeoutCase(true);
-    t.set({ trades: [trade({ mercado: 'R_50', alvo: 1 })] });
+    t.set({ trades: [trade({ mercado: 'R_50', alvo: 1, late: true })] });
     t.rerender();
     expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
-    t.set({ trades: [trade({ mercado: 'R_100', alvo: 4 }), ...t.bot.state.trades] });
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 4, late: true }), ...t.bot.state.trades] });
     t.rerender();
     expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
   });

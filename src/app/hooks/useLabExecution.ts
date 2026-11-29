@@ -23,9 +23,6 @@ export interface BridgeBot {
   setExternalHold(reason: string | null): void;
 }
 
-/** Quanto esperar depois de um timeout do clássico antes de pedir outra ordem real. */
-const LATE_SETTLE_HOLD_MS = 60_000;
-
 type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult'>;
 
 interface Args {
@@ -56,8 +53,6 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
   /** Entrada abortada por timeout cujo contrato ainda pode liquidar: o TradeLog tardio vem desse sym/barreira. */
   const lateWait = useRef<{ head: TradeLog | undefined; sym: string; barrier: number } | null>(null);
   const prevLock = useRef(false);
-  /** Depois de um timeout o contrato pode ainda estar aberto na Deriv: não pedimos outro até passar. */
-  const holdUntil = useRef(0);
 
   useEffect(() => {
     if (!labOn) return;
@@ -81,7 +76,9 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         if (st.pnl <= -Math.abs(cfg.stopLoss)) return 'Stop Loss do real atingido.';
         if (st.pnl >= Math.abs(cfg.stopWin)) return 'Stop Win do real atingido.';
         if (st.tradeLock || pending.current) return 'Operação em andamento no bot.';
-        if (Date.now() < holdUntil.current) return 'Aguardando o contrato anterior liquidar na Deriv (timeout de segurança do bot).';
+        // Contrato que passou do timeout pode liquidar a qualquer momento (até 10 min): outra ordem agora
+        // teria o resultado dele misturado e o gale do clássico andaria duas vezes (#33).
+        if (b.hasLateContract()) return 'Aguardando o contrato anterior liquidar na Deriv (timeout de segurança do bot).';
         return null;
       },
       fire: (req: RealEntryRequest) => {
@@ -94,7 +91,6 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
         } else if (live0.galeLevel !== req.galeLevel) {
           return false;
         }
-        lateWait.current = null;
         pending.current = { head: live0.trades[0], sym: req.sym, barrier: req.barrier };
         void b.executeExternal({ sym: req.sym, kind: req.kind, barrier: req.barrier }).then(() => {
           // prepareTrade recusou (stop, taxa) ou a compra falhou: sem lock e sem trade novo
@@ -126,16 +122,18 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
 
     // Resultado tardio: o contrato passou do timeout e liquidou depois (#33)
     const lw = lateWait.current;
-    if (lw && !p && t && t !== lw.head && !t.paper && t.mercado === lw.sym && Number(t.alvo) === lw.barrier) {
+    if (lw && t && t.late && t !== lw.head && !t.paper && t.mercado === lw.sym && Number(t.alvo) === lw.barrier) {
       lateWait.current = null;
-      holdUntil.current = 0;
+      lw.head = t;
       actionsRef.current.recordLateRealResult(toResult(t));
+      if (p) p.head = t;
       return;
     }
 
     if (!p) return;
     if (t && t !== p.head) {
-      if (t.paper) return;
+      // trade tardio (de um timeout anterior) nunca é o resultado da entrada em andamento
+      if (t.paper || t.late) return;
       pending.current = null;
       lateWait.current = null;
       actionsRef.current.recordRealResult(toResult(t));
@@ -143,10 +141,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
       // lock liberado sem trade novo: timeout de segurança (contrato pode estar aberto) ou erro de compra
       pending.current = null;
       const late = botRef.current.hasLateContract();
-      if (late) {
-        holdUntil.current = Date.now() + LATE_SETTLE_HOLD_MS;
-        lateWait.current = { head: t, sym: p.sym, barrier: p.barrier };
-      }
+      if (late) lateWait.current = { head: t, sym: p.sym, barrier: p.barrier };
       actionsRef.current.realAborted({ late });
     }
   }, [state.trades, state.tradeLock]);

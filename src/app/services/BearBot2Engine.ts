@@ -1727,9 +1727,10 @@ export class BearBotEngine {
    * Contrato que liquidou DEPOIS do timeout de segurança (o lock já tinha sido solto sem contar
    * nada): entra no PnL, no log e no gale, sem tocar no lock nem na operação em andamento.
    */
-  settleLateContract(r: { profit: number; isLoss: boolean; kind: string; exitDig: number | null; audit: any; stake: number; order: { sym: string; barrier: number } | null }) {
+  settleLateContract(r: { profit: number; isLoss: boolean; kind: string; exitDig: number | string | null; audit: any; stake: number; order: { sym: string; barrier: number } | null }) {
     this.addLog('⏳ Contrato liquidou depois do timeout · resultado contabilizado agora', 'info');
-    this.finishTrade(r.profit, r.isLoss, r.kind.toUpperCase(), r.exitDig, r.audit, undefined, { stake: r.stake, order: r.order });
+    const alvo = r.kind === 'combo' ? this.comboAlvo() : undefined;
+    this.finishTrade(r.profit, r.isLoss, r.kind.toUpperCase(), r.exitDig, r.audit, alvo, { stake: r.stake, order: r.order });
   }
 
   private comboAlvo(): string {
@@ -1746,7 +1747,8 @@ export class BearBotEngine {
     this.state.pnl = +(this.state.pnl + profit).toFixed(2);
     const stakeUsed = late ? late.stake : (this.tradeStake ?? this.state.curStake);
     if (!late) this.tradeStake = null;
-    const isPaper = this.config.paperMode;
+    // contrato tardio é sempre real (o Paper pode ter sido ligado durante a espera)
+    const isPaper = late ? false : this.config.paperMode;
 
     const newTrade: TradeLog = {
       t: new Date().toISOString(), mercado: order?.sym ?? this.config.activeSym, modo: label, alvo,
@@ -1755,6 +1757,7 @@ export class BearBotEngine {
       resultado: isLoss ? 'LOSS' : 'WIN', lucro: profit.toFixed(2),
       acumulado: this.state.pnl.toFixed(2), paper: isPaper,
       score: late ? undefined : (this.tradeEntryScore ?? undefined),
+      ...(late ? { late: true } : {}),
     };
     if (!late) this.tradeEntryScore = null;
     this.state.trades = [newTrade, ...this.state.trades].slice(0, 2000);

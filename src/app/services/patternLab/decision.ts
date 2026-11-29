@@ -102,7 +102,12 @@ export class PaperOperator {
 
   private pending: Pending | null = null;
   /** Última entrada REAL abortada por timeout (o contrato pode liquidar depois). */
-  private aborted: { p: Pending; sel: OperatorSelection } | null = null;
+  /**
+   * `follow`: o resultado tardio ainda pode seguir o ciclo. Encerrar ciclo, trocar de modo ou ZERAR
+   * desligam (o resultado vai só ao registro do real): senão ele ressuscitaria um ciclo encerrado
+   * e o gale do laboratório se separaria do gale do clássico (D52).
+   */
+  private aborted: { p: Pending; sel: OperatorSelection; follow: boolean } | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
   private results: boolean[] = [];
   /** Ticks depois do tick de liquidação da última entrada. */
@@ -118,6 +123,7 @@ export class PaperOperator {
   /** Troca PAPEL × REAL só fora de ciclo (nunca no meio de um gale ou com entrada aberta). */
   setMode(mode: LabMode): boolean {
     if (this.isLocked()) return false;
+    if (mode !== this.mode) this.unfollowAborted();
     this.mode = mode;
     this.gateReason = null;
     this.stopReason = null; // o stop do papel não vale no REAL (que usa os stops do clássico) e vice-versa
@@ -186,6 +192,7 @@ export class PaperOperator {
    */
   endCycle(): boolean {
     if (this.pending) return false;
+    this.unfollowAborted();
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -250,6 +257,7 @@ export class PaperOperator {
 
   /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção. */
   resetCycle(): void {
+    this.unfollowAborted();
     this.pending = null;
     this.galeLevel = 0;
     this.curStake = 0;
@@ -329,7 +337,7 @@ export class PaperOperator {
     if (!this.pending?.external) return;
     // timeout: o contrato pode liquidar depois (`restoreAborted`); erro de compra não deixa nada a esperar
     this.aborted = null;
-    if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection };
+    if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection, follow: true };
     this.pending = null;
     this.sinceEntry = 0;
   }
@@ -340,7 +348,7 @@ export class PaperOperator {
    */
   restoreAborted(): boolean {
     const a = this.aborted;
-    if (!a || this.pending) return false;
+    if (!a || !a.follow || this.pending || this.mode !== 'REAL' || this.galeLevel !== a.p.galeLevel) return false;
     if (this.selection && (this.selection.sym !== a.sel.sym || this.selection.key !== a.sel.key || this.selection.pattern !== a.sel.pattern)) return false;
     this.aborted = null;
     if (!this.selection) this.selection = a.sel;
@@ -358,6 +366,10 @@ export class PaperOperator {
       galeLevel: a.p.galeLevel, baseStake: res.baseStake ?? res.stake, stake: res.stake, payout: res.payout,
       entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: a.p.meta,
     });
+  }
+
+  private unfollowAborted(): void {
+    if (this.aborted) this.aborted.follow = false;
   }
 
   // ── interno ──

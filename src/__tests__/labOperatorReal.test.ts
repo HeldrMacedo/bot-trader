@@ -260,6 +260,43 @@ describe('PaperOperator — resultado real tardio (#33)', () => {
     expect(op.isLocked()).toBe(false);
   });
 
+  it('I1: depois de Encerrar ciclo o resultado tardio não ressuscita o ciclo (só registro)', () => {
+    const { op, feed, ctx, real } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.settleExternal(done(false), ctx());       // gale 1
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);                      // timeout no gale 1
+    expect(op.endCycle()).toBe(true);
+    expect(op.restoreAborted()).toBe(false);
+    expect(op.logLate(done(false), ctx())).not.toBeNull();
+    expect(op.galeLevel).toBe(0);
+    expect(real.records[0]).toMatchObject({ result: 'LOSS', galeLevel: 1 });
+  });
+
+  it('I1: voltar ao PAPEL na espera manda o resultado tardio só ao registro do real', () => {
+    const { op, feed, ctx } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    expect(op.setMode('PAPEL')).toBe(true);
+    expect(op.restoreAborted()).toBe(false);
+    expect(op.logLate(done(false), ctx())).not.toBeNull();
+    expect(op.galeLevel).toBe(0);
+  });
+
+  it('I1: ZERAR PAPEL também descarta o ciclo do abortado', () => {
+    const { op, feed } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(true);
+    op.resetCycle();
+    expect(op.restoreAborted()).toBe(false);
+  });
+
   it('sem entrada abortada, restoreAborted devolve false', () => {
     const { op } = setup();
     expect(op.restoreAborted()).toBe(false);

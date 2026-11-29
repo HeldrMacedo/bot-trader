@@ -45,7 +45,9 @@ export function useBearBot() {
    * Contratos que passaram do timeout de segurança: o lock foi solto sem contar nada, mas o contrato
    * pode ainda estar aberto na Deriv. Quando o POC terminal chega, o resultado é contabilizado (#33).
    */
-  const lateContractsRef = useRef<Map<number, { kind: string; order: ExternalOrder | null; stake: number; expires: number }>>(new Map());
+  const lateContractsRef = useRef<Map<number, { kind: string; order: ExternalOrder | null; stake: number; expires: number; group?: number }>>(new Map());
+  /** Combo que passou do timeout: as pernas tardias somam num só trade (um passo de gale). */
+  const lateCombosRef = useRef<Map<number, { legs: number; profit: number; stake: number; exits: number[] }>>(new Map());
   const proposalsRef = useRef<Record<string, ProposalEntry>>({});
   const playWinSoundRef = useRef<() => void>(() => { });
   const playLossSoundRef = useRef<() => void>(() => { });
@@ -62,9 +64,17 @@ export function useBearBot() {
       const engine = engineRef.current;
       if (engine.getState().tradeLock) {
         const now = Date.now();
-        for (const [id, kind] of openContractsRef.current) {
+        const legs = [...openContractsRef.current];
+        const combo = pendingKindRef.current === 'combo' && legs.length > 1;
+        const group = combo ? legs[0][0] : undefined;
+        if (group !== undefined) lateCombosRef.current.set(group, { legs: legs.length, profit: 0, stake: 0, exits: [] });
+        for (const [id, kind] of legs) {
           const info = contractInfoRef.current.get(id);
-          lateContractsRef.current.set(id, { kind, order: info?.order ?? null, stake: info?.stake ?? engine.getState().curStake, expires: now + LATE_CONTRACT_TTL_MS });
+          contractInfoRef.current.delete(id);
+          lateContractsRef.current.set(id, {
+            kind: combo ? 'combo' : kind, order: info?.order ?? null, stake: info?.stake ?? engine.getState().curStake,
+            expires: now + LATE_CONTRACT_TTL_MS, group,
+          });
         }
         openContractsRef.current.clear();
         pendingKindRef.current = null;
@@ -291,17 +301,27 @@ export function useBearBot() {
     // would otherwise show up as phantom trades and drive the gale.
     if (contractId != null && !openContractsRef.current.has(contractId) && lateContractsRef.current.has(contractId)) {
       const late = lateContractsRef.current.get(contractId)!;
+      lateContractsRef.current.delete(contractId);
+      if (late.expires <= Date.now()) { if (late.group !== undefined) lateCombosRef.current.delete(late.group); return; } // prazo de 10 min vale aqui também
       if (settledIdsRef.current.has(contractId)) return;
       settledIdsRef.current.add(contractId);
-      lateContractsRef.current.delete(contractId);
       const profit = Number(contract.profit);
       persistBotOperation(contract, accountInfoRef.current);
       const exit = contract.exit_spot !== undefined ? Number(String(contract.exit_spot).slice(-1)) : null;
-      engineRef.current.settleLateContract({
-        profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null,
-        stake: Number.isFinite(Number(contract.buy_price)) && Number(contract.buy_price) > 0 ? Number(contract.buy_price) : late.stake,
-        order: late.order,
-      });
+      const stake = Number.isFinite(Number(contract.buy_price)) && Number(contract.buy_price) > 0 ? Number(contract.buy_price) : late.stake;
+      if (late.group !== undefined) {
+        const g = lateCombosRef.current.get(late.group);
+        if (!g) return;
+        g.legs--; g.profit += profit; g.stake += stake; if (exit !== null) g.exits.push(exit);
+        if (g.legs > 0) return;
+        lateCombosRef.current.delete(late.group);
+        const net = +g.profit.toFixed(2);
+        const exits = [...new Set(g.exits)];
+        // como no combo normal: WIN só com ganho líquido
+        engineRef.current.settleLateContract({ profit: net, isLoss: net <= 0, kind: 'combo', exitDig: exits.length > 1 ? exits.join('/') : (exits[0] ?? null), audit: null, stake: +g.stake.toFixed(2), order: null });
+        return;
+      }
+      engineRef.current.settleLateContract({ profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null, stake, order: late.order });
       return;
     }
     if (contractId == null || !openContractsRef.current.has(contractId)) return;
@@ -569,7 +589,10 @@ export function useBearBot() {
 
   const hasLateContract = useCallback((): boolean => {
     const now = Date.now();
-    for (const [id, c] of lateContractsRef.current) if (c.expires <= now) lateContractsRef.current.delete(id);
+    for (const [id, c] of lateContractsRef.current) if (c.expires <= now) {
+      lateContractsRef.current.delete(id);
+      if (c.group !== undefined) lateCombosRef.current.delete(c.group);
+    }
     return lateContractsRef.current.size > 0;
   }, []);
 

@@ -160,6 +160,41 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
     expect(result.current.state.trades).toHaveLength(0);
   });
 
+  it('TradeLog tardio sai marcado (late) e como real mesmo se o Paper foi ligado na espera', async () => {
+    const { result } = await openThenTimeout();
+    act(() => { result.current.updateConfig({ paperMode: true }); });
+    act(() => emit(poc()));
+    expect(result.current.state.trades[0]).toMatchObject({ late: true, paper: false });
+  });
+
+  it('o prazo de 10 min vale no próprio POC (sem ninguém chamar hasLateContract)', async () => {
+    await openThenTimeout();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000 + 1000); });
+    persistMock.mockClear();
+    act(() => emit(poc()));
+    expect(persistMock).not.toHaveBeenCalled();
+  });
+
+  it('combo tardio: as duas pernas viram UM trade com o líquido e um só passo de gale', async () => {
+    vi.useFakeTimers();
+    let id = 950;
+    mockSend.mockImplementation(async (req: any) => (req.buy ? { buy: { contract_id: id++ } } : {}));
+    const { result } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, mode: 'combo', stake: 1, comboOver: 5, comboUnder: 4 }); });
+    await act(async () => { await result.current.executeTrade('combo'); });
+    expect(result.current.state.tradeLock).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+    expect(result.current.state.tradeLock).toBe(false);
+    act(() => emit(poc({ contract_id: 950, status: 'won', profit: '0.90', buy_price: '1.00' })));
+    expect(result.current.state.trades).toHaveLength(0);         // espera a outra perna
+    act(() => emit(poc({ contract_id: 951, status: 'lost', profit: '-1.00', buy_price: '1.00' })));
+    const st = result.current.state;
+    expect(st.trades).toHaveLength(1);
+    expect(st.trades[0]).toMatchObject({ modo: 'COMBO', resultado: 'LOSS', lucro: '-0.10', stake: '2.00', late: true });
+    expect(st.galeLevel).toBe(1);
+    expect(persistMock).toHaveBeenCalledTimes(2);                 // cada contrato vai ao banco uma vez
+  });
+
   it('erro de compra (sem contrato aberto) não deixa contrato tardio', async () => {
     mockSend.mockImplementation(async (req: any) => { if (req.buy) throw new Error('boom'); return {}; });
     const { result } = renderHook(() => useBearBot());

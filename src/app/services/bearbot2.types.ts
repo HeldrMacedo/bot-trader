@@ -77,6 +77,8 @@ export interface TradeLog {
   lucro: string;
   acumulado: string;
   paper?: boolean;
+  /** Contrato que liquidou depois do timeout de segurança de 30 s (#33): não é o trade em andamento. */
+  late?: boolean;
   /** Score de Oportunidade do mercado no momento da entrada. */
   score?: number;
 }
