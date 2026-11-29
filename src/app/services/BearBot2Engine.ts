@@ -1502,11 +1502,27 @@ export class BearBotEngine {
         currency: 'USD',
         duration: 1,
         duration_unit: 't',
-        underlying_symbol: this.config.activeSym,
+        underlying_symbol: this.externalOrder?.sym ?? this.config.activeSym,
         barrier: String(barrier),
       },
     };
   }
+
+  /**
+   * Ordem externa (laboratório W/L, #30/#31): compra de um contrato REAL de outro sym/contrato sem
+   * mexer em `activeSym`/`mode`/`digit` da tela do clássico. Passa pelas mesmas travas do
+   * `prepareTrade` (lock, taxa, stops) e usa o stake do gale do clássico. Nunca usa proposal do
+   * clássico (a dele é do `activeSym`). A ordem vale até a liquidação ou o aborto.
+   */
+  fireExternal(order: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }): TradePrep | null {
+    if (this.config.paperMode) return null;
+    this.externalOrder = { sym: order.sym, kind: order.kind, barrier: order.barrier };
+    const prep = this.prepareTrade(order.kind);
+    if (!prep) this.externalOrder = null;
+    return prep;
+  }
+
+  private externalOrder: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number } | null = null;
 
   prepareTrade(kind: string, proposals?: Map<string, string> | Record<string, string>): TradePrep | null {
     if (this.state.tradeLock) return null;
@@ -1517,7 +1533,7 @@ export class BearBotEngine {
     // Paper and real both lock until settle/abort
     this.state.tradeLock = true;
     this.tradeEntryScore = this.pendingEntryScore
-      ?? this.computeMarketIntelligence(this.config.activeSym).opportunityScore;
+      ?? this.computeMarketIntelligence(this.externalOrder?.sym ?? this.config.activeSym).opportunityScore;
     this.pendingEntryScore = null;
     this.tradeStake = +this.state.curStake.toFixed(2);
 
@@ -1531,14 +1547,14 @@ export class BearBotEngine {
 
     if (kind === 'combo') return this.prepareCombo(proposals);
 
-    if (kind === 'differ' && this.config.differDynamicDigit) {
+    if (kind === 'differ' && this.config.differDynamicDigit && !this.externalOrder) {
       this.config.digit = this.resolveDynamicBarrier();
     }
 
     const ct = kind === 'over' ? 'DIGITOVER' : kind === 'under' ? 'DIGITUNDER' : 'DIGITDIFF';
-    const barrier = this.config.digit;
+    const barrier = this.externalOrder?.barrier ?? this.config.digit;
     const proposalKey = `${ct}|${barrier}`;
-    const proposalId = proposals instanceof Map ? proposals.get(proposalKey) : proposals?.[proposalKey];
+    const proposalId = this.externalOrder ? undefined : proposals instanceof Map ? proposals.get(proposalKey) : proposals?.[proposalKey];
     const usedProposal = Boolean(proposalId);
     const payload = proposalId
       ? this.buildQuickBuyPayload(proposalId)
@@ -1577,6 +1593,7 @@ export class BearBotEngine {
    * Used on API errors, safety timeout, and cancelled prepares.
    */
   abortPendingTrade(reason?: string) {
+    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.tradeEntryScore = null;
@@ -1712,14 +1729,16 @@ export class BearBotEngine {
     return `<${Math.min(u, o)} >${Math.max(u, o)}`;
   }
 
-  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.config.digit) {
+  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.externalOrder?.barrier ?? this.config.digit) {
+    const order = this.externalOrder;
+    this.externalOrder = null;
     this.state.pnl = +(this.state.pnl + profit).toFixed(2);
     const stakeUsed = this.tradeStake ?? this.state.curStake;
     this.tradeStake = null;
     const isPaper = this.config.paperMode;
 
     const newTrade: TradeLog = {
-      t: new Date().toISOString(), mercado: this.config.activeSym, modo: label, alvo,
+      t: new Date().toISOString(), mercado: order?.sym ?? this.config.activeSym, modo: label, alvo,
       audit: audit || { tick_previous: '—', tick_start: '—', tick_end: '—' },
       saiu: exitDig !== null ? exitDig : '—', stake: stakeUsed.toFixed(2),
       resultado: isLoss ? 'LOSS' : 'WIN', lucro: profit.toFixed(2),
@@ -1814,6 +1833,7 @@ export class BearBotEngine {
     this.config.autoOn = false; this.state.galeLevel = 0; this.state.curStake = this.config.stake;
     this.state.lossAcum = 0; this.state.parcelsLeft = 0;
     this.state.tradeLock = false; this.clearRecovery();
+    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.clearDigitLock();
@@ -1839,6 +1859,7 @@ export class BearBotEngine {
     this.state.tradesThisHour = [];
     this.state.lastTradeTime = 0;
     this.clearRecovery();
+    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.clearDigitLock();

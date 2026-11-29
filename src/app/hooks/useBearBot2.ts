@@ -8,6 +8,9 @@ import {
 
 const SAFETY_TIMEOUT_MS = 30_000;
 
+/** Ordem real pedida de fora (laboratório W/L), sem mexer na config da tela do clássico. */
+export interface ExternalOrder { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }
+
 // extractLastDigit vive em bearbot2.types (puro); reexportado aqui para quem já importava do hook
 export { extractLastDigit };
 
@@ -144,10 +147,10 @@ export function useBearBot() {
   }, [getProp]);
 
   // ── Trade Execution ──
-  const executeTrade = useCallback(async (kind: string) => {
+  const executeTrade = useCallback(async (kind: string, order?: ExternalOrder) => {
     const engine = engineRef.current;
-    const proposalMap = buildProposalMap();
-    const prep = engine.prepareTrade(kind, proposalMap);
+    // Ordem externa (laboratório W/L): contrato próprio, sem proposals do clássico e sem mexer na tela
+    const prep = order ? engine.fireExternal(order) : engine.prepareTrade(kind, buildProposalMap());
     if (!prep) return;
 
     pendingKindRef.current = prep.kind;
@@ -237,7 +240,7 @@ export function useBearBot() {
 
         const sym = prep.kind === 'differ' ? '≠' : prep.kind === 'over' ? '>' : '<';
         const isFast = prep.usedProposal;
-        engine.addLog(`▶ ${prep.kind.toUpperCase()} ${sym}${cfg.digit} · $${stakeVal} · ${cfg.activeSym}${isFast ? ' ⚡' : ''}`, 'info');
+        engine.addLog(`▶ ${prep.kind.toUpperCase()} ${sym}${order?.barrier ?? cfg.digit} · $${stakeVal} · ${order?.sym ?? cfg.activeSym}${isFast ? ' ⚡' : ''}`, 'info');
 
         if (prep.usedProposal) {
           invalidateConsumedProposals();
@@ -262,7 +265,7 @@ export function useBearBot() {
     }
   }, [armSafetyTimeout, clearSafetyTimeouts, buildProposalMap, invalidateConsumedProposals, refreshProposals]);
 
-  executeTradeRef.current = executeTrade;
+  executeTradeRef.current = (kind: string) => executeTrade(kind);
 
   const handleContractSettlement = useCallback((contract: any) => {
     if (!isTerminalContract(contract)) return;
@@ -586,6 +589,7 @@ export function useBearBot() {
     config,
     updateConfig,
     executeTrade,
+    executeExternal: (order: ExternalOrder) => executeTrade(order.kind, order),
     startBot,
     stopBot,
     abortOp,

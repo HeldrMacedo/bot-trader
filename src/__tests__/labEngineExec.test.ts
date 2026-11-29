@@ -475,3 +475,65 @@ describe('resumos do REAL separados do papel (#36)', () => {
     expect(p.balance).toBe(100);
   });
 });
+
+describe('pausa por N losses no meio do gale (#35)', () => {
+  const cfgLoss = { pauseOn: true, pauseTrigger: 'losses' as const, pauseLosses: 1, pauseMinutes: 5, maxGales: 2 };
+
+  it('configurado por losses: pausa no meio do gale e o gale NÃO reentra enquanto pausado', () => {
+    const e = make(cfgLoss);
+    feed(e, [...LLLL, L]);                           // entrada perde: gale 1 + pausa
+    expect(view(e).paper.galeLevel).toBe(1);
+    expect(view(e).exec.pauses.map(p => p.sym)).toEqual([SYM]);
+    feed(e, [W, ...LLLL]);                           // padrão reforma, mas a volatilidade está pausada
+    expect(view(e).paper.phase).toBe('waiting');
+    expect(view(e).exec.status).toMatch(/pausa/i);
+  });
+
+  it('depois de Liberar o gale retoma no mesmo nível e no mesmo alvo', () => {
+    const e = make(cfgLoss);
+    feed(e, [...LLLL, L]);
+    e.releasePause(SYM);
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+    feed(e, [7]);
+    expect(view(e).paper.records[0]).toMatchObject({ galeLevel: 1, stake: 2.1, result: 'WIN' });
+  });
+
+  it('a pausa expira com o relógio e o gale retoma', () => {
+    const e = make(cfgLoss);
+    feed(e, [...LLLL, L]);
+    clock += 6 * 60_000;
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+  });
+
+  it('gatilho por estouro não pausa no meio do gale (comportamento anterior)', () => {
+    const e = make({ ...cfgLoss, pauseTrigger: 'bust' });
+    feed(e, [...LLLL, L]);
+    expect(view(e).exec.pauses).toHaveLength(0);
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+  });
+
+  it('REAL: o gale pausado mantém a trava do clássico e não pede ordem', () => {
+    const e = make(cfgLoss);
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    const n = b.fired.length;
+    feed(e, [W, ...LLLL]);
+    expect(b.fired.length).toBe(n);
+    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
+  });
+
+  it('manual: a pausa só avisa e o gale reentra', () => {
+    const e = make({ ...cfgLoss, exec: 'manual' });
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, [...LLLL, L]);
+    expect(view(e).exec.pauses).toHaveLength(1);
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+  });
+});

@@ -40,7 +40,7 @@ export default function BearBotUltra() {
   const {
     state, config, updateConfig, executeTrade, startBot, stopBot, abortOp,
     resetStats, manualFire, exportCSV, isConnected, accountInfo, switchAccount,
-    getDynamicDifferDigit, resetGale, getLiveState, getLiveConfig, setExternalHold
+    getDynamicDifferDigit, resetGale, getLiveState, getLiveConfig, setExternalHold, executeExternal
   } = useBearBot();
   const activeAccount = accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
   const isAuthenticated = !!activeAccount;
@@ -50,7 +50,7 @@ export default function BearBotUltra() {
   useLabExecution({
     labOn: lab.config.labOn,
     hasAccount: isAuthenticated,
-    bot: { state, config, updateConfig, executeTrade, resetGale, getLiveState, getLiveConfig, setExternalHold },
+    bot: { state, config, executeExternal, resetGale, getLiveState, getLiveConfig, setExternalHold },
     actions: lab.actions,
   });
   const [tab, setTab] = useState<'classic' | 'lab'>('classic');

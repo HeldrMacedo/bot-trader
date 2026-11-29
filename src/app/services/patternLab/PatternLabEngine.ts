@@ -783,6 +783,8 @@ export class PatternLabEngine {
     const sel = op.selection;
     if (op.galeLevel > 0 && sel) {
       if (sel.sym !== t.sym || !triggered.includes(patternId(sel.sym, sel.key, sel.pattern))) return false;
+      // pausa por losses no meio do gale (#35, escolha do usuário): o ciclo espera a pausa acabar
+      if (this.pause.isPaused(sel.sym, nowMs)) return false;
       return op.adopt(sel, t.digit, this.operatorCtx(t.sym, sel.key, seq, now)).ok;
     }
     const cfg = this.cfg;
@@ -977,6 +979,8 @@ export class PatternLabEngine {
       status = op.stopReason;
     } else if (op.phase() === 'pending' && sel) {
       status = `Operando ${sel.sym} · ${sel.pattern}`;
+    } else if (op.galeLevel > 0 && sel && this.pause.isPaused(sel.sym, nowMs)) {
+      status = `Gale ${op.galeLevel} em pausa: ${sel.sym} volta em ${Math.ceil(this.pause.remainingMs(sel.sym, nowMs) / 1000)} s`;
     } else if (op.galeLevel > 0 && sel) {
       status = `Gale ${op.galeLevel}: aguardando ${sel.pattern} em ${sel.sym}`;
     } else {

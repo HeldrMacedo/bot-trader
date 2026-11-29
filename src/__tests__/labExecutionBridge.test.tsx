@@ -16,18 +16,17 @@ const trade = (over: Partial<TradeLog> = {}): TradeLog => ({
 function mk() {
   let state = { pnl: 0, tradeLock: false, galeLevel: 0, trades: [] as TradeLog[] } as unknown as BotState;
   let config = { paperMode: false, autoOn: false, stopLoss: 20, stopWin: 20, activeSym: 'R_50', mode: 'under', digit: 3, galeMode: 'mult' } as unknown as BotConfig;
-  const updateConfig = vi.fn((u: Partial<BotConfig>) => { config = { ...config, ...u } as BotConfig; });
-  const executeTrade = vi.fn(async (_k: string) => { /* a compra real segue em background */ });
+  const executeExternal = vi.fn(async (_o: unknown) => { /* a compra real segue em background */ });
   const resetGale = vi.fn();
   let staleConfig: BotConfig | null = null; // props do React um render atrasado
   const setExternalHold = vi.fn();
   const bot: BridgeBot = {
     get state() { return state; }, get config() { return staleConfig ?? config; },
-    updateConfig, executeTrade, resetGale, getLiveState: () => state,
+    executeExternal, resetGale, getLiveState: () => state,
     getLiveConfig: () => config, setExternalHold,
   };
   const actions = { setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn() };
-  return { bot, actions, updateConfig, executeTrade, resetGale, setExternalHold,
+  return { bot, actions, executeExternal, resetGale, setExternalHold,
     freezeProps: () => { staleConfig = { ...config }; },
     set: (s: Partial<BotState>) => { state = { ...state, ...s } as BotState; },
     setCfg: (c: Partial<BotConfig>) => { config = { ...config, ...c } as BotConfig; } };
@@ -89,18 +88,17 @@ describe('available / gate', () => {
 });
 
 describe('fire', () => {
-  it('aplica sym/contrato/barreira, desliga o dígito dinâmico e chama executeTrade', () => {
+  it('pede a ordem pelo contrato próprio, sem mexer na config da tela', () => {
     const t = setup();
     expect(t.bridge().fire(REQ)).toBe(true);
-    expect(t.updateConfig).toHaveBeenCalledWith({ activeSym: 'R_100', mode: 'over', digit: 1, differDynamicDigit: false });
-    expect(t.executeTrade).toHaveBeenCalledWith('over');
+    expect(t.executeExternal).toHaveBeenCalledWith({ sym: 'R_100', kind: 'over', barrier: 1 });
   });
 
   it('não dispara uma segunda entrada enquanto a primeira não liquidou', () => {
     const t = setup();
     expect(t.bridge().fire(REQ)).toBe(true);
     expect(t.bridge().fire(REQ)).toBe(false);
-    expect(t.executeTrade).toHaveBeenCalledTimes(1);
+    expect(t.executeExternal).toHaveBeenCalledTimes(1);
   });
 
   it('recusa e avisa quando prepareTrade não travou (stop, taxa, erro de compra)', async () => {
@@ -206,7 +204,7 @@ describe('revisão da Fase 4 — dinheiro real', () => {
     const t = setup();
     const order: string[] = [];
     t.resetGale.mockImplementation(() => { order.push('reset'); });
-    t.executeTrade.mockImplementation(async () => { order.push('buy'); });
+    t.executeExternal.mockImplementation(async () => { order.push('buy'); });
     t.set({ galeLevel: 2 });
     expect(t.bridge().fire(REQ)).toBe(true);
     expect(order).toEqual(['reset', 'buy']);
@@ -216,7 +214,7 @@ describe('revisão da Fase 4 — dinheiro real', () => {
     const t = setup();
     t.set({ galeLevel: 0 });
     expect(t.bridge().fire({ ...REQ, galeLevel: 1 })).toBe(false);
-    expect(t.executeTrade).not.toHaveBeenCalled();
+    expect(t.executeExternal).not.toHaveBeenCalled();
     t.set({ galeLevel: 1 });
     expect(t.bridge().fire({ ...REQ, galeLevel: 1 })).toBe(true);
     expect(t.resetGale).not.toHaveBeenCalled();

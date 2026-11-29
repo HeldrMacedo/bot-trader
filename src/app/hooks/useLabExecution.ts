@@ -10,8 +10,8 @@ import type { LabActions } from './useBearPatternLab';
 export interface BridgeBot {
   readonly state: BotState;
   readonly config: BotConfig;
-  updateConfig(updates: Partial<BotConfig>): void;
-  executeTrade(kind: string): Promise<void>;
+  /** Ordem real de contrato próprio (`BearBot2Engine.fireExternal`): não altera a config da tela. */
+  executeExternal(order: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }): Promise<void>;
   resetGale(): void;
   /** Estado FRESCO do engine (o `state` do React só atualiza no próximo render). */
   getLiveState(): BotState;
@@ -91,8 +91,7 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
           return false;
         }
         pending.current = { head: live0.trades[0] };
-        b.updateConfig({ activeSym: req.sym, mode: req.kind, digit: req.barrier, differDynamicDigit: false });
-        void b.executeTrade(req.kind).then(() => {
+        void b.executeExternal({ sym: req.sym, kind: req.kind, barrier: req.barrier }).then(() => {
           // prepareTrade recusou (stop, taxa) ou a compra falhou: sem lock e sem trade novo
           const live = botRef.current.getLiveState();
           if (pending.current && !live.tradeLock && live.trades[0] === pending.current.head) {
