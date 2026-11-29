@@ -5,10 +5,11 @@ import { DerivService } from '../services/DerivService';
 import { clampLabConfig } from '../services/patternLab/contracts';
 import { LabRuntime, type LabRuntimeDeps, type LabRuntimeStatus } from '../services/patternLab/labRuntime';
 import { loadLabConfig, saveLabConfig } from '../services/patternLab/persistence';
-import type { LabView } from '../services/patternLab/PatternLabEngine';
+import type { ExternalResult } from '../services/patternLab/decision';
+import type { LabView, RealBridge } from '../services/patternLab/PatternLabEngine';
 import type { RngHealth } from '../services/patternLab/rngHealth';
 import { openTickStore } from '../services/patternLab/tickStore';
-import { DEFAULT_LAB_CONFIG, type LabConfig } from '../services/patternLab/types';
+import { DEFAULT_LAB_CONFIG, type LabConfig, type LabMode } from '../services/patternLab/types';
 import { extractLastDigit } from './useBearBot2';
 
 /** Intervalo mínimo entre atualizações da tela (os ticks chegam bem mais rápido que isso). */
@@ -46,7 +47,7 @@ function createDeps(): LabRuntimeDeps {
  */
 /** Ações do papel operacional (a UI nunca fala com o engine direto). */
 export interface LabActions {
-  selectManual(sel: { sym: string; key: string; pattern: string }): { ok: true } | { ok: false; reason: string };
+  selectManual(sel: { sym: string; key: string; pattern: string }, opts?: { confirmUnvalidated?: boolean }): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean };
   clearManual(): { ok: true } | { ok: false; reason: string };
   resetPaper(): void;
   exportCsv(): string;
@@ -57,6 +58,12 @@ export interface LabActions {
   exportPatterns(): string;
   importPatterns(json: string): { imported: number; skipped: number };
   clearData(filter: { sym?: string; key?: string }): Promise<void>;
+  // ── execução (Fase 4) ──
+  setRealBridge(bridge: RealBridge | null): void;
+  recordRealResult(res: Omit<ExternalResult, 'now'>): void;
+  realAborted(): void;
+  requestMode(mode: LabMode): { ok: true; applied: boolean } | { ok: false; reason: string };
+  releasePause(sym: string): void;
 }
 
 export function useBearPatternLab(opts: { hasAccount: boolean }) {
@@ -67,6 +74,8 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
   const configRef = useRef(config);
   const runtimeRef = useRef<LabRuntime | null>(null);
   const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A ponte pode chegar antes de o engine existir: guarda e aplica quando ele nascer. */
+  const bridgeRef = useRef<RealBridge | null>(null);
 
   // A config só é lida no cliente, depois da hidratação (evita divergência servidor × cliente).
   useEffect(() => {
@@ -116,6 +125,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     // ("Coletando N/301") enquanto as volatilidades ainda carregam.
     const attach = () => {
       if (dead || offEngine || !rt.engine) return;
+      rt.engine.setRealBridge(bridgeRef.current);
       offEngine = rt.engine.subscribe(refresh);
       setView(rt.engine.getView());
     };
@@ -150,7 +160,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
 
   const NOT_READY = { ok: false, reason: 'O laboratório ainda está carregando.' } as const;
   const actions: LabActions = {
-    selectManual: (sel) => runtimeRef.current?.engine?.selectManual(sel) ?? NOT_READY,
+    selectManual: (sel, o) => runtimeRef.current?.engine?.selectManual(sel, o) ?? NOT_READY,
     clearManual: () => runtimeRef.current?.engine?.clearManual() ?? NOT_READY,
     resetPaper: () => { runtimeRef.current?.engine?.resetPaper(); },
     exportCsv: () => runtimeRef.current?.engine?.exportTradesCSV() ?? '',
@@ -161,6 +171,11 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     exportPatterns: () => runtimeRef.current?.engine?.exportPatterns() ?? '',
     importPatterns: (json) => runtimeRef.current?.engine?.importPatterns(json) ?? { imported: 0, skipped: 0 },
     clearData: async (filter) => { await runtimeRef.current?.engine?.clearData(filter); },
+    setRealBridge: (b) => { bridgeRef.current = b; runtimeRef.current?.engine?.setRealBridge(b); },
+    recordRealResult: (res) => { runtimeRef.current?.engine?.recordRealResult(res); },
+    realAborted: () => { runtimeRef.current?.engine?.realAborted(); },
+    requestMode: (mode) => runtimeRef.current?.engine?.requestMode(mode) ?? NOT_READY,
+    releasePause: (sym) => { runtimeRef.current?.engine?.releasePause(sym); },
   };
 
   return { config, updateConfig, view, status, getRngHealth, actions };

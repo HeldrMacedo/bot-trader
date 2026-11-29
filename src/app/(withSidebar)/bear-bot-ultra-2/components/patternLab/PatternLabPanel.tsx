@@ -11,6 +11,7 @@ import type { LabConfig } from '../../../../services/patternLab/types';
 import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
 import ControlTab from './ControlTab';
+import ExecPanel from './ExecPanel';
 import CostTab from './CostTab';
 import GeneratedTab from './GeneratedTab';
 import LogTab from './LogTab';
@@ -45,6 +46,11 @@ const NO_ACTIONS: LabActions = {
   exportPatterns: () => '',
   importPatterns: () => ({ imported: 0, skipped: 0 }),
   clearData: async () => {},
+  setRealBridge: () => {},
+  recordRealResult: () => {},
+  realAborted: () => {},
+  requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  releasePause: () => {},
 };
 
 export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS }: Props) {
@@ -91,13 +97,14 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   return (
     <div className="w-full p-4 flex flex-col gap-4">
-      <LabHeader config={config} updateConfig={updateConfig} status={status} paperMode={paperMode} hasAccount={hasAccount} />
+      <LabHeader config={config} updateConfig={updateConfig} status={status} paperMode={paperMode} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} />
       {view && <BestStrip view={view} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
+          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
           {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
         </aside>
 
@@ -152,7 +159,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           ) : tab === 'ranking' ? (
             <div className="flex flex-col gap-4">
               {MARKETS.map(m => (
-                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} />
+                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} mode={view.exec.mode} />
               ))}
             </div>
           ) : tab === 'generated' ? (

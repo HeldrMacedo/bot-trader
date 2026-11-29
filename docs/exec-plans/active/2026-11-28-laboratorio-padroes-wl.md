@@ -582,37 +582,39 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 
 ---
 
-## Fase 4 — Real
+## Fase 4 — Real ✅ implementada (gate: sessão real em conta demo pendente)
 
-### Tarefa 4.1: Seleção do automático (pura)
+### Tarefa 4.1: Seleção do automático (pura) ✅
 - **`autoSelect.ts`:** `eligibleForAuto(p, mode)` (REAL: APROVADO com margem validada > 0, regra fixa; PAPEL: APROVADO ou EM PROVA); `applyFilters` (vantagem mínima, máximo de estouros, loss máximo, só contrato X, só os N de menor custo); `selectEntry(triggered, opts)` com `topOpportunityCandidate` e score = margem validada (D13), desempate < 1 pt por menor custo com `preferLowestCost`; Top 1/Top 3.
 - **Aceite:** REAL nunca escolhe EM PROVA nem margem null; payout null nunca; empate decidido por custo; filtros um a um.
 
-### Tarefa 4.2: Pausa por volatilidade (pura, D49)
+### Tarefa 4.2: Pausa por volatilidade (pura, D49) ✅
 - **`pause.ts`:** `VolatilityPause` (`onResult`, `isPaused`, `remainingMs`, `release`, `list`).
 - **Aceite:** com relógio injetado, pausa só o sym; expira; Liberar; gatilho por estouro e por N losses seguidos.
 
-### Tarefa 4.3: Operador com modo REAL e adoção (D46–D48)
+### Tarefa 4.3: Operador com modo REAL e adoção (D46–D48) ✅
 - **`decision.ts`:** `PaperOperator.adopt` (abre já, com disparo verificado), modo externo (`fireReal`/`settleExternal`), `maxGales` do lab, cadeado de ciclo com modo.
 - **Aceite:** gale reentra só quando o padrão se forma de novo; estouro em `maxGales`; mudança de ranking no meio do gale é ignorada; troca de modo no ciclo só no fim.
 
-### Tarefa 4.4: Engine do laboratório + `BearBot2Engine.resetGale`
+### Tarefa 4.4: Engine do laboratório + `BearBot2Engine.resetGale` ✅
 - **`PatternLabEngine`:** `setExecContext`, `requestMode` (com `pendingMode`), `onRealEntry`, `recordRealResult`, `realAborted`, status do automático (`Aguardando padrão validado`), pausa, log REAL.
 - **`BearBot2Engine.resetGale()`** (D47).
 - **Aceite:** com `labOn=false` nada muda; REAL sem conta, com paper do clássico ou com `autoOn` recusa.
 
-### Tarefa 4.5: Ponte, diálogos e UI
+### Tarefa 4.5: Ponte, diálogos e UI ✅
 - **`useLabExecution`** (ponte página): aplica entrada, observa `TradeLog` real, detecta recusa (stop, taxa, erro de compra) e devolve ao laboratório.
 - **UI:** `ExecPanel` (Auto/Manual, filtros, pausa, modo), diálogos `Você vai operar com dinheiro real. Confirmar?` e `Padrão sem validação fora da amostra. Expectativa estimada: −X¢ por $1. Confirmar?`, status e contador da pausa.
 - **Aceite:** testes jsdom dos dois diálogos; troca pedida no meio do gale só vale depois do ciclo.
 
-### Tarefa 4.6: Docs e fechamento
+### Tarefa 4.6: Docs e fechamento ✅
 - README do Ultra 2, `ARCHITECTURE.md`, `QUALITY_SCORE.md`, tech-debt. Mover o plano para `completed/` só depois do gate manual.
 
 **Gate da Fase 4:**
-- suíte verde;
-- sessão real em conta demo (`VRTC`) de pelo menos 1 h com o automático em REAL, mostrando `Aguardando padrão validado`, salvo se algo tiver sido aprovado;
-- stop win/loss conferidos.
+- ✅ suíte verde (só a falha antiga #12);
+- ⏳ sessão real em conta demo (`VRTC`) de pelo menos 1 h com o automático em REAL, mostrando `Aguardando padrão validado`, salvo se algo tiver sido aprovado;
+- ⏳ stop win/loss conferidos.
+
+O plano só vai para `completed/` depois do gate manual.
 
 ---
 
@@ -659,3 +661,4 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 | 2026-11-28 | Code review da Fase 2 (subagente revisor, 313/313 testes do laboratório verdes). Corrigido com TDD: (1) controle comparado com os mesmos pares operados (`ControlGroup.totalsFor`, `PaperView.controlAll` à parte, D40); (2) controle gravado junto com o papel (`ControlGroup.snapshot/restore`), D31 reescrito; (3) ranking ganhou as colunas Custo/$1 e Resultado papel, e o resumo do topo mostra "Menor custo agora"; (4) log de padrão fora do ranking da janela não sai mais como `manual` com métricas vazias: origem vem dos padrões manuais cadastrados e as métricas são calculadas direto na janela; (5) `PaperLedger.restore` valida todo campo usado pelo view e pelo CSV. Menores corrigidos: ZERAR PAPEL não zera mais a frequência do controle (D30); entrada do controle leva a posição no ranking de custo; CSV põe `\r` entre aspas; selo sempre MODO PAPEL (D40); D29 reescrito para o saldo inicial. Restantes no tech-debt #17–#21. |
 | 2026-11-28 | Fase 3 implementada com TDD (tarefas 3.1–3.5). Desvios do plano: (1) livro de padrões `PatternBook` + `ShadowValidator` separados em `lifecycle.ts` e `validation.ts`; (2) D32–D39 (limite só remove candidato sem prova; janela móvel por entradas da sombra; `reevalEvery` novo; corte = último tick que a descoberta viu; validar manual = uma prova por volatilidade × contrato; semântica do LIMPAR; gravação do estado com intervalo mínimo); (3) a seção "Validados" ficou na aba Gerados e na faixa Melhores padrões. Achados no caminho: o contador da descoberta parava com o livro vazio (corrigido); `flush` reentrante em rajada de ticks regravava o mesmo lote (agora o lote sai da fila antes do primeiro await); `PaperLedger.add` copiava 2000 registros por entrada (agora in-place). Pendente: sessão de 2 h em papel, conferência visual e as 5 confirmações do cliente. |
 | 2026-11-28 | Code review da Fase 3 (subagente revisor; 430/430 testes do laboratório verdes, descoberta síncrona 58 ms com 5 000 dígitos × 7 × 3 contratos). Corrigido com TDD: (1) quarentena contava ticks da sessão e não terminava após recarregar: agora por epoch (D43); (2) `lab_state_v1` corrompido derrubava o `onTick` a cada tick ou deixava o LLR em NaN: `PatternBook.restore` normaliza cada campo e `runLab` não deixa falha do laboratório parar a gravação de ticks; (3) rodada de descoberta em andamento repunha padrões depois do LIMPAR: contador `dataGen` descarta a rodada; (4) padrões de contrato desativado viravam zumbis (D44); (5) taxa do controle voltou a seguir o papel operado (D41); (6) estouro acima do limite reprova na hora (D42). Menores corrigidos: fixado em quarentena não é apagado; FDR com vírgula. Pendências 6 e 7 com o cliente. Restantes no tech-debt #22–#29. |
+| 2026-11-28 | Fase 4 implementada com TDD (tarefas 4.1–4.6; decisões D45–D50). Desvios do plano: (1) a execução real passa pela ponte `useLabExecution` e pelo `executeTrade` do clássico, então stake, gale (multiplicador do clássico), stop win/loss e taxa são os do clássico, e o `fireLabEntry` do plano original virou `RealBridge.fire`; (2) novo `BearBot2Engine.resetGale()` para o estouro de gale do laboratório; (3) o operador (`PaperOperator`) ganhou modo REAL, `adopt` e `settleExternal`; (4) o modo do laboratório é efêmero e independente do Paper do clássico; (5) numeração: a Fase 4 usa D45–D50 porque o review da Fase 3 ocupou D40–D44. Achado no caminho: o CSV do laboratório não incluía as entradas REAL (corrigido). Pendente: sessão real em conta demo de 1 h, sessão de 2 h da Fase 3, conferência visual e as confirmações do cliente. |

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useBearBot } from '../../hooks/useBearBot2';
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
+import { useLabExecution } from '../../hooks/useLabExecution';
 import { buildLoserSet } from '../../services/bearbot2.types';
 import { toast } from 'react-toastify';
 import MarketGrid from './components/MarketGrid';
@@ -39,12 +40,19 @@ export default function BearBotUltra() {
   const {
     state, config, updateConfig, executeTrade, startBot, stopBot, abortOp,
     resetStats, manualFire, exportCSV, isConnected, accountInfo, switchAccount,
-    getDynamicDifferDigit
+    getDynamicDifferDigit, resetGale, getLiveState
   } = useBearBot();
   const activeAccount = accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
   const isAuthenticated = !!activeAccount;
   // Laboratório de Padrões W/L: desligado por padrão, e desligado não faz nada.
   const lab = useBearPatternLab({ hasAccount: isAuthenticated });
+  // Ponte do laboratório com o engine clássico para entradas REAIS (stake, gale e stops seguem do clássico).
+  useLabExecution({
+    labOn: lab.config.labOn,
+    hasAccount: isAuthenticated,
+    bot: { state, config, updateConfig, executeTrade, resetGale, getLiveState },
+    actions: lab.actions,
+  });
   const [tab, setTab] = useState<'classic' | 'lab'>('classic');
   const tradesThisHourCount = state.tradesThisHour.filter((t) => t > Date.now() - 3_600_000).length;
   const cooldownLeftMs = state.lastTradeTime > 0

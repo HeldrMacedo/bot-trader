@@ -22,6 +22,8 @@ function download(csv: string): void {
 
 /** Log de operações do laboratório (papel) + resumo por padrão + CSV do item 18. */
 export default function LogTab({ paper, actions }: { paper: PaperView; actions: LabActions }) {
+  // papel e real num só log, mais novo primeiro (os ids repetem entre as duas listas: a chave leva o modo)
+  const records = [...paper.records, ...(paper.realRecords ?? [])].sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -64,8 +66,8 @@ export default function LogTab({ paper, actions }: { paper: PaperView; actions: 
         </div>
       )}
 
-      {paper.records.length === 0 ? (
-        <p data-testid="log-empty" className="text-xs text-[#8593aa]">Nenhuma entrada de papel ainda.</p>
+      {records.length === 0 ? (
+        <p data-testid="log-empty" className="text-xs text-[#8593aa]">Nenhuma entrada ainda.</p>
       ) : (
         <div className="overflow-x-auto bg-[#131925] border border-[#222c3f] rounded-xl">
           <table data-testid="log-table" className="w-full text-[11px] border-collapse">
@@ -80,8 +82,8 @@ export default function LogTab({ paper, actions }: { paper: PaperView; actions: 
               </tr>
             </thead>
             <tbody>
-              {paper.records.map(r => (
-                <tr key={r.id} data-testid="log-row" className="border-b border-[#1a2232] text-[#c3ccdb]">
+              {records.map(r => (
+                <tr key={`${r.mode}-${r.id}`} data-testid="log-row" className="border-b border-[#1a2232] text-[#c3ccdb]">
                   <td className="px-2 py-1.5 font-mono">{new Date(r.t).toLocaleTimeString('pt-BR')}</td>
                   <td className="px-2 py-1.5"><span className="rounded border border-[#2e3a52] text-[9px] px-1 text-[#8593aa]">[{r.mode}]</span></td>
                   <td className="px-2 py-1.5 font-bold">{r.sym}</td>

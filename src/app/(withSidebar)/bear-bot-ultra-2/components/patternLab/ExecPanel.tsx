@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from 'react';
+import type { LabActions } from '../../../../hooks/useBearPatternLab';
+import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
+import type { ExecView } from '../../../../services/patternLab/PatternLabEngine';
+import type { LabConfig } from '../../../../services/patternLab/types';
+import HelpTip from '../HelpTip';
+import NumField from './NumField';
+
+interface Props {
+  config: LabConfig;
+  updateConfig: (partial: Partial<LabConfig>) => void;
+  exec: ExecView;
+  actions: LabActions;
+}
+
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs text-[#eef2f8]';
+
+/** Modo (papel × real), execução (auto × manual), status, filtros do automático e pausa por volatilidade. */
+export default function ExecPanel({ config, updateConfig, exec, actions }: Props) {
+  const [confirmReal, setConfirmReal] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const keys = activeContractKeys(config);
+
+  const applyMode = (mode: 'PAPEL' | 'REAL') => {
+    const r = actions.requestMode(mode);
+    setConfirmReal(false);
+    setNotice('reason' in r ? r.reason : null);
+  };
+
+  return (
+    <div data-testid="exec-panel" className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#eef2f8]">Execução</h3>
+        <HelpTip
+          label="Execução"
+          hint="Automático escolhe sozinho entre os padrões que dispararam: no REAL só entra APROVADO com margem validada positiva (regra fixa); no papel também aceita EM PROVA. Manual opera o padrão que você travou. O modo REAL nasce desligado a cada carga e só vale no fim do ciclo de gale."
+          idPrefix="lab-exec"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          data-testid="mode-badge"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold tracking-wider ${exec.mode === 'REAL'
+            ? 'bg-red-500/10 text-red-200 border-red-500/50' : 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'}`}
+        >
+          <span aria-hidden="true">●</span>
+          {`Modo atual: ${exec.mode}`}
+        </span>
+        {exec.mode === 'PAPEL' ? (
+          <button type="button" onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70">
+            Operar no real
+          </button>
+        ) : (
+          <button type="button" onClick={() => applyMode('PAPEL')} className="text-[11px] px-2.5 py-1 rounded-md border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60">
+            Voltar ao papel
+          </button>
+        )}
+      </div>
+
+      {confirmReal && (
+        <div data-testid="confirm-real" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
+          <span>Você vai operar com dinheiro real. Confirmar?</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => applyMode('REAL')} className="px-2 py-1 rounded border border-red-500/60 text-red-200">Confirmar</button>
+            <button type="button" onClick={() => setConfirmReal(false)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
+          </span>
+        </div>
+      )}
+      {exec.mode === 'REAL' && (
+        <p className="text-[10px] text-[#8593aa]">No real, stake, gale, stop win e stop loss são os do bot clássico (painel da aba Clássico). O stake da aba Papel vale só para o papel.</p>
+      )}
+      {exec.pendingMode && (
+        <p data-testid="exec-pending" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">
+          {`Troca para ${exec.pendingMode} pedida: vale no fim do ciclo de gale.`}
+        </p>
+      )}
+      {notice && (
+        <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">
+          <span aria-hidden="true">▲ </span><span>{notice}</span>
+        </p>
+      )}
+
+      <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+        <span>Execução</span>
+        <select aria-label="Execução" value={config.exec} onChange={(e) => updateConfig({ exec: e.target.value as LabConfig['exec'] })} className={SELECT}>
+          <option value="manual">Manual</option>
+          <option value="auto">Automático</option>
+        </select>
+      </label>
+
+      <p data-testid="exec-status" className="text-[11px] font-mono text-[#c3ccdb]">{exec.status}</p>
+      {exec.gateReason && <p data-testid="exec-gate" className="text-[11px] text-yellow-300">{exec.gateReason}</p>}
+
+      {config.exec === 'auto' && (
+        <div className="flex flex-col gap-2 border-t border-[#222c3f] pt-2">
+          <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+            <span>Top por volatilidade</span>
+            <select aria-label="Top por volatilidade" value={config.autoTop} onChange={(e) => updateConfig({ autoTop: Number(e.target.value) as LabConfig['autoTop'] })} className={SELECT}>
+              <option value={1}>Top 1</option>
+              <option value={3}>Top 3</option>
+            </select>
+          </label>
+          <NumField label="Vantagem mínima (pts)" value={config.autoMinAdvantagePts} step={0.5} onCommit={(n) => updateConfig({ autoMinAdvantagePts: n })} />
+          <NumField label="Máx. estouros" value={config.autoMaxBusts} step={1} onCommit={(n) => updateConfig({ autoMaxBusts: n })} />
+          <NumField label="Máx. loss seguido" value={config.autoMaxLossStreak} step={1} onCommit={(n) => updateConfig({ autoMaxLossStreak: n })} />
+          <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+            <span>Só contrato</span>
+            <select aria-label="Só contrato" value={config.autoOnlyContract ?? 'all'} onChange={(e) => updateConfig({ autoOnlyContract: e.target.value === 'all' ? null : e.target.value })} className={SELECT}>
+              <option value="all">Todos</option>
+              {keys.map(k => <option key={k} value={k}>{contractLabel(k)}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-[11px] text-[#c3ccdb]">
+            <input type="checkbox" aria-label="Priorizar menor custo" checked={config.preferLowestCost} onChange={(e) => updateConfig({ preferLowestCost: e.target.checked })} />
+            Priorizar menor custo
+          </label>
+          <NumField label="Só os N de menor custo (0 = todos)" value={config.onlyLowestCostN ?? 0} step={1} onCommit={(n) => updateConfig({ onlyLowestCostN: n > 0 ? Math.round(n) : null })} />
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2 border-t border-[#222c3f] pt-2">
+        <label className="flex items-center gap-2 text-[11px] text-[#c3ccdb]">
+          <input type="checkbox" aria-label="Pausar volatilidade" checked={config.pauseOn} onChange={(e) => updateConfig({ pauseOn: e.target.checked })} />
+          Pausar volatilidade depois de
+          <HelpTip label="Pausa" hint="Depois de um estouro (ou de N losses seguidos) a volatilidade sai da seleção automática, em todos os contratos, pelo tempo escolhido. No manual só avisa." idPrefix="lab-pause" />
+        </label>
+        {config.pauseOn && (
+          <>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+              <span>Gatilho</span>
+              <select aria-label="Gatilho da pausa" value={config.pauseTrigger} onChange={(e) => updateConfig({ pauseTrigger: e.target.value as LabConfig['pauseTrigger'] })} className={SELECT}>
+                <option value="bust">Estouro do gale</option>
+                <option value="losses">Losses seguidos</option>
+              </select>
+            </label>
+            {config.pauseTrigger === 'losses' && <NumField label="Losses seguidos" value={config.pauseLosses} step={1} onCommit={(n) => updateConfig({ pauseLosses: n })} />}
+            <NumField label="Duração (min)" value={config.pauseMinutes} step={1} onCommit={(n) => updateConfig({ pauseMinutes: n })} />
+          </>
+        )}
+        {exec.pauses.map(p => (
+          <div key={p.sym} data-testid={`pause-${p.sym}`} className="flex items-center justify-between gap-2 text-[11px] bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1 text-yellow-200">
+            <span>{`${p.sym} pausada · volta em ${mmss(p.remainingMs)}`}</span>
+            <button type="button" onClick={() => actions.releasePause(p.sym)} className="px-2 py-0.5 rounded border border-yellow-500/50">Liberar</button>
+          </div>
+        ))}
+        {config.exec === 'manual' && exec.pauses.length > 0 && (
+          <p className="text-[10px] text-[#8593aa]">No manual a pausa só avisa: a entrada não é bloqueada.</p>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -412,7 +412,7 @@ export class PatternLabEngine {
 
   /** CSV do log do laboratório (padrões operados e controle), mais novo primeiro. */
   exportTradesCSV(): string {
-    const all = [...this.ledger.records, ...this.control.records].sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
+    const all = [...this.ledger.records, ...this.operator.realRecords, ...this.control.records].sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
     return exportLabTradesCSV(all);
   }
 

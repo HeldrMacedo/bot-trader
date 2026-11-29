@@ -6,6 +6,7 @@ Atualizado em 2026-11-21. Nota 0–5 (0 = sem garantia, 5 = coberto, documentado
 |---------|--------|------|------|------------------|
 | Bear Bot Differ | ~25 arquivos (engine, math, gate, UI, persistência); piso 90%/arquivo em engine, hook e `OperationTab` | README, manual | 4 | Cobertura medida só em 3 arquivos |
 | Bear Bot Ultra 2 | ~25 arquivos `bearBot2*` + UI; `vitest.score.config.ts` para o score | README extenso, docs ao lado do código | 3 | `BearBot2Engine` (1824 linhas) toca `window`; sem piso de cobertura geral |
+| Laboratório de Padrões W/L (`services/patternLab`) | ~30 arquivos `lab*` + `bearBotUltra2Lab*` (estatística contra valores de referência, núcleo puro, engine, hook, UI jsdom) | README do Ultra 2, exec-plan com decisões D1–D50 | 4 | Execução real só validada com mocks: falta sessão em conta demo; sem cobertura medida |
 | Bear Bot Ultra v1 | `bearBotUltra*.test.tsx` | README | 2 | Componente único, lógica misturada à UI |
 | BotTrader | `copyTrading*.test.ts`, `copyTradingService.test.ts` | `BOTTRADER.md`, `copy-trader-doc.md` | 3 | Estado em memória; sem teste de reconexão do WS |
 | Operações/Histórico | `operation*`, `history*`, `manualFinishedTrade` | nenhum doc dedicado | 3 | Falta doc de contrato de `Operation` |

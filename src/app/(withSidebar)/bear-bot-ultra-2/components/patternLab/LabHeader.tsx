@@ -12,9 +12,11 @@ interface Props {
   status: LabRuntimeStatus;
   paperMode: boolean;
   hasAccount: boolean;
+  /** Modo do laboratório (próprio, efêmero): independente do paper do clássico. */
+  mode?: 'PAPEL' | 'REAL';
 }
 
-export default function LabHeader({ config, updateConfig, status, paperMode, hasAccount }: Props) {
+export default function LabHeader({ config, updateConfig, status, paperMode, hasAccount, mode = 'PAPEL' }: Props) {
   const [draft, setDraft] = useState(String(config.windowSize));
   const editing = useRef(false);
   // Só sincroniza com a config quando o usuário não está digitando (não atropela o rascunho).
@@ -33,13 +35,13 @@ export default function LabHeader({ config, updateConfig, status, paperMode, has
   return (
     <div className="bg-[#131925] border border-[#222c3f] rounded-xl px-4 py-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        {/* O laboratório só opera papel até a Fase 4, qualquer que seja o modo do clássico. */}
         <span
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider bg-indigo-500/10 text-indigo-200 border-indigo-500/50"
-          title={paperMode ? undefined : 'O clássico está em modo real; o laboratório continua só em papel.'}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider ${mode === 'REAL'
+            ? 'bg-red-500/10 text-red-200 border-red-500/50' : 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'}`}
+          title={mode === 'REAL' ? 'Entradas com dinheiro real, pelo engine do bot clássico.' : paperMode ? undefined : 'O laboratório opera em papel mesmo com o clássico em modo real.'}
         >
           <span aria-hidden="true">●</span>
-          <span className="text-indigo-200">MODO PAPEL</span>
+          <span>{mode === 'REAL' ? 'MODO REAL' : 'MODO PAPEL'}</span>
         </span>
 
         <label className="flex items-center gap-2 text-xs text-[#c3ccdb]">
@@ -59,7 +61,7 @@ export default function LabHeader({ config, updateConfig, status, paperMode, has
           <HelpTip label="Janela" hint={LAB_HINTS.janela} idPrefix="lab-win" />
         </label>
 
-        <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#2e3a52] text-[#8593aa]">só leitura · não opera</span>
+        <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#2e3a52] text-[#8593aa]">{mode === 'REAL' ? 'dinheiro real' : 'papel · sem risco'}</span>
 
         <button
           type="button"

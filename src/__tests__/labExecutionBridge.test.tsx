@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { renderHook, act, cleanup } from '@testing-library/react';
+import { useLabExecution, type BridgeBot } from '../app/hooks/useLabExecution';
+import type { RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import type { BotConfig, BotState, TradeLog } from '../app/services/bearbot2.types';
+
+afterEach(cleanup);
+
+const trade = (over: Partial<TradeLog> = {}): TradeLog => ({
+  t: '2026-11-28T15:00:00.000Z', mercado: 'R_100', modo: 'OVER', alvo: 1,
+  audit: { tick_previous: '3', tick_start: '0', tick_end: '7' }, saiu: 7, stake: '1.00', resultado: 'WIN',
+  lucro: '0.20', acumulado: '0.20', paper: false, ...over,
+});
+
+function mk() {
+  let state = { pnl: 0, tradeLock: false, trades: [] as TradeLog[] } as unknown as BotState;
+  let config = { paperMode: false, autoOn: false, stopLoss: 20, stopWin: 20, activeSym: 'R_50', mode: 'under', digit: 3 } as unknown as BotConfig;
+  const updateConfig = vi.fn((u: Partial<BotConfig>) => { config = { ...config, ...u } as BotConfig; });
+  const executeTrade = vi.fn(async (_k: string) => { /* a compra real segue em background */ });
+  const resetGale = vi.fn();
+  const bot: BridgeBot = {
+    get state() { return state; }, get config() { return config; },
+    updateConfig, executeTrade, resetGale, getLiveState: () => state,
+  };
+  const actions = { setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn() };
+  return { bot, actions, updateConfig, executeTrade, resetGale,
+    set: (s: Partial<BotState>) => { state = { ...state, ...s } as BotState; },
+    setCfg: (c: Partial<BotConfig>) => { config = { ...config, ...c } as BotConfig; } };
+}
+
+function setup(over: { hasAccount?: boolean; labOn?: boolean } = {}) {
+  const m = mk();
+  const hook = renderHook((p: { tick: number }) => useLabExecution({
+    labOn: over.labOn ?? true, hasAccount: over.hasAccount ?? true, bot: m.bot, actions: m.actions, _t: p.tick,
+  } as never), { initialProps: { tick: 0 } });
+  const bridge = () => m.actions.setRealBridge.mock.calls.filter(c => c[0]).at(-1)![0] as RealBridge;
+  let n = 0;
+  const rerender = () => hook.rerender({ tick: ++n });
+  return { ...m, hook, bridge, rerender };
+}
+const REQ = { sym: 'R_100', key: 'over:1', pattern: 'LLLL', galeLevel: 0, kind: 'over' as const, barrier: 1, payout: 0.2 };
+
+describe('useLabExecution — registro da ponte', () => {
+  it('registra a ponte com labOn e a remove ao desligar ou desmontar', () => {
+    const t = setup();
+    expect(t.actions.setRealBridge).toHaveBeenCalledWith(expect.objectContaining({ fire: expect.any(Function) }));
+    t.hook.unmount();
+    expect(t.actions.setRealBridge).toHaveBeenLastCalledWith(null);
+  });
+
+  it('labOn desligado não registra nada', () => {
+    const t = setup({ labOn: false });
+    expect(t.actions.setRealBridge.mock.calls.every(c => c[0] === null)).toBe(true);
+  });
+});
+
+describe('available / gate', () => {
+  it('available: sem conta, paper do clássico, robô clássico ligado', () => {
+    const t = setup({ hasAccount: false });
+    expect(t.bridge().available()).toMatch(/conta/i);
+    const u = setup();
+    expect(u.bridge().available()).toBeNull();
+    u.setCfg({ paperMode: true });
+    expect(u.bridge().available()).toMatch(/Paper/i);
+    u.setCfg({ paperMode: false, autoOn: true });
+    expect(u.bridge().available()).toMatch(/robô clássico/i);
+  });
+
+  it('gate: stop loss, stop win, operação em andamento, robô clássico, paper e sem conta', () => {
+    const t = setup();
+    expect(t.bridge().gate()).toBeNull();
+    t.set({ pnl: -20 });
+    expect(t.bridge().gate()).toBe('Stop Loss do real atingido.');
+    t.set({ pnl: 20 });
+    expect(t.bridge().gate()).toBe('Stop Win do real atingido.');
+    t.set({ pnl: 0, tradeLock: true });
+    expect(t.bridge().gate()).toMatch(/em andamento/i);
+    t.set({ tradeLock: false });
+    t.setCfg({ autoOn: true });
+    expect(t.bridge().gate()).toMatch(/robô clássico/i);
+    t.setCfg({ autoOn: false, paperMode: true });
+    expect(t.bridge().gate()).toMatch(/Paper/i);
+  });
+});
+
+describe('fire', () => {
+  it('aplica sym/contrato/barreira, desliga o dígito dinâmico e chama executeTrade', () => {
+    const t = setup();
+    expect(t.bridge().fire(REQ)).toBe(true);
+    expect(t.updateConfig).toHaveBeenCalledWith({ activeSym: 'R_100', mode: 'over', digit: 1, differDynamicDigit: false });
+    expect(t.executeTrade).toHaveBeenCalledWith('over');
+  });
+
+  it('não dispara uma segunda entrada enquanto a primeira não liquidou', () => {
+    const t = setup();
+    expect(t.bridge().fire(REQ)).toBe(true);
+    expect(t.bridge().fire(REQ)).toBe(false);
+    expect(t.executeTrade).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa e avisa quando prepareTrade não travou (stop, taxa, erro de compra)', async () => {
+    const t = setup();
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+    expect(t.bridge().fire(REQ)).toBe(true); // libera para a próxima
+  });
+
+  it('com a compra aberta (lock ligado) espera a liquidação', async () => {
+    const t = setup();
+    t.set({ tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(t.actions.realAborted).not.toHaveBeenCalled();
+  });
+});
+
+describe('liquidação', () => {
+  async function fired() {
+    const t = setup();
+    t.set({ tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender(); // a tela já viu o lock ligado
+    return t;
+  }
+
+  it('um TradeLog real novo vira recordRealResult com stake, lucro e dígitos', async () => {
+    const t = await fired();
+    t.set({ tradeLock: false, trades: [trade()] });
+    t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: 0, exitDigit: 7 });
+  });
+
+  it('derrota: profit negativo e payout null', async () => {
+    const t = await fired();
+    t.set({ tradeLock: false, trades: [trade({ resultado: 'LOSS', lucro: '-1.00', saiu: 0, audit: { tick_previous: '3', tick_start: '—', tick_end: '0' } })] });
+    t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledWith({ win: false, profit: -1, stake: 1, payout: null, entryDigit: null, exitDigit: 0 });
+  });
+
+  it('trade de papel ou do bot clássico sem pedido pendente é ignorado', async () => {
+    const t = setup();
+    t.set({ trades: [trade()] });
+    t.rerender();
+    expect(t.actions.recordRealResult).not.toHaveBeenCalled();
+    const u = await fired();
+    u.set({ trades: [trade({ paper: true })] });
+    u.rerender();
+    expect(u.actions.recordRealResult).not.toHaveBeenCalled();
+  });
+
+  it('lock solto sem trade novo (timeout de segurança) vira realAborted', async () => {
+    const t = await fired();
+    t.set({ tradeLock: false });
+    t.rerender();
+    expect(t.actions.realAborted).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordRealResult).not.toHaveBeenCalled();
+  });
+
+  it('uma liquidação só é entregue uma vez', async () => {
+    const t = await fired();
+    t.set({ tradeLock: false, trades: [trade()] });
+    t.rerender(); t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('resetGale', () => {
+  it('a ponte repassa o reset ao engine clássico', () => {
+    const t = setup();
+    t.bridge().resetGale();
+    expect(t.resetGale).toHaveBeenCalledTimes(1);
+  });
+});

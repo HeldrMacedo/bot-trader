@@ -599,6 +599,8 @@ export function useBearBot() {
     abortOp,
     resetStats,
     manualFire,
+    resetGale: () => engineRef.current.resetGale(),
+    getLiveState: () => engineRef.current.getState(),
     exportCSV,
     isConnected,
     accountInfo,

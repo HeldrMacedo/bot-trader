@@ -21,6 +21,7 @@ interface Props {
   config: LabConfig;
   paper: PaperView;
   actions: LabActions;
+  mode?: 'PAPEL' | 'REAL';
   /** null = todos os contratos. */
   contractFilter: string | null;
 }
@@ -49,15 +50,20 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Ação', hint: null },
 ];
 
-export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter }: Props) {
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL' }: Props) {
   const [error, setError] = useState<string | null>(null);
   const rows = buildSymRanking(view, {
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
   }).exploratory;
   const sel = paper.selection;
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
-  const operate = (key: string, pattern: string) => {
-    const r = actions.selectManual({ sym, key, pattern });
+  const real = mode === 'REAL';
+  /** Padrão não validado no REAL: espera a confirmação do usuário (Fase 4). */
+  const [confirm, setConfirm] = useState<{ key: string; pattern: string; reason: string } | null>(null);
+  const operate = (key: string, pattern: string, confirmUnvalidated = false) => {
+    const r = actions.selectManual({ sym, key, pattern }, confirmUnvalidated ? { confirmUnvalidated: true } : undefined);
+    if (!r.ok && 'needsConfirm' in r && r.needsConfirm) { setConfirm({ key, pattern, reason: r.reason }); setError(null); return; }
+    setConfirm(null);
     setError('reason' in r ? r.reason : null);
   };
   // Só olha as linhas exibidas: entre dezenas de padrões da janela quase sempre algum "forma".
@@ -140,6 +146,15 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
             <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
           </div>
 
+          {confirm && (
+            <div data-testid="confirm-unvalidated" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
+              <span>{confirm.reason}</span>
+              <span className="flex gap-2">
+                <button type="button" onClick={() => operate(confirm.key, confirm.pattern, true)} className="px-2 py-1 rounded border border-red-500/60 text-red-200">Confirmar</button>
+                <button type="button" onClick={() => setConfirm(null)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
+              </span>
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">
               <span aria-hidden="true">▲ </span><span>{error}</span>
@@ -209,11 +224,11 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                           <button
                             type="button"
                             data-testid="row-operate"
-                            aria-label={`Operar em papel ${contractLabel(r.key)} ${r.pattern}`}
+                            aria-label={`${real ? 'Operar em real' : 'Operar em papel'} ${contractLabel(r.key)} ${r.pattern}`}
                             onClick={() => operate(r.key, r.pattern)}
                             className="text-[10px] px-2 py-0.5 rounded border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60 hover:text-[#eef2f8]"
                           >
-                            Operar em papel
+                            {real ? 'Operar em real' : 'Operar em papel'}
                           </button>
                         )}
                       </td>
