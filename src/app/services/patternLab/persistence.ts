@@ -2,6 +2,9 @@ import { clampLabConfig } from './contracts';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from './types';
 
 export const LAB_CONFIG_KEY = 'bb2_lab_config';
+/** Revisão do formato salvo; 1 = padrão de `approveMaxBusts` passou de 0 para 2 (D42 revisto). */
+const CONFIG_REV = 1;
+const CONFIG_REV_FIELD = '_rev';
 
 type ReadStorage = Pick<Storage, 'getItem'> | null;
 type WriteStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -17,6 +20,8 @@ export function loadLabConfig(storage: ReadStorage = defaultStorage()): LabConfi
     if (!raw) return { ...DEFAULT_LAB_CONFIG };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...DEFAULT_LAB_CONFIG };
+    // D42 revisto: config de antes da revisão guardou o 0 antigo sem o usuário poder escolher (não havia tela)
+    if ((parsed[CONFIG_REV_FIELD] ?? 0) < CONFIG_REV && parsed.approveMaxBusts === 0) delete parsed.approveMaxBusts;
     return clampLabConfig(parsed);
   } catch {
     return { ...DEFAULT_LAB_CONFIG };
@@ -27,7 +32,7 @@ export function loadLabConfig(storage: ReadStorage = defaultStorage()): LabConfi
 export function saveLabConfig(cfg: LabConfig, storage: WriteStorage = defaultStorage()): boolean {
   try {
     if (!storage) return false;
-    storage.setItem(LAB_CONFIG_KEY, JSON.stringify(cfg));
+    storage.setItem(LAB_CONFIG_KEY, JSON.stringify({ ...cfg, [CONFIG_REV_FIELD]: CONFIG_REV }));
     return true;
   } catch (e) {
     console.warn('Laboratório: não foi possível salvar a configuração', e);

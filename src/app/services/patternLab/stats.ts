@@ -90,6 +90,51 @@ function gammaQCf(a: number, x: number): number {
   return Math.exp(-x + a * Math.log(x) - lnGamma(a)) * h;
 }
 
+// ── Binomial exata (beta incompleta) ──
+
+/** Fração contínua da beta incompleta (Numerical Recipes `betacf`, Lentz modificado). */
+function betaCf(a: number, b: number, x: number): number {
+  const tiny = 1e-300;
+  const qab = a + b, qap = a + 1, qam = a - 1;
+  let c = 1, d = 1 - (qab * x) / qap;
+  if (Math.abs(d) < tiny) d = tiny;
+  d = 1 / d;
+  let h = d;
+  for (let m = 1; m <= 1000; m++) {
+    const m2 = 2 * m;
+    let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+    c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d; h *= d * c;
+    aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+    c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < 1e-15) break;
+  }
+  return h;
+}
+
+/** Beta incompleta regularizada I_x(a, b). */
+function betaInc(a: number, b: number, x: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const front = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? (front * betaCf(a, b, x)) / a : 1 - (front * betaCf(b, a, 1 - x)) / b;
+}
+
+/**
+ * P(X ≥ k) para X ~ Binomial(n, p): p-valor unilateral EXATO da descoberta (D15 revisto).
+ * A aproximação normal inflava falsos candidatos em contratos de taxa baixa (Over 8, Under 2).
+ */
+export function binomialSf(k: number, n: number, p: number): number {
+  if (n <= 0 || !(p > 0 && p < 1) || k <= 0) return 1;
+  if (k > n) return 0;
+  return Math.min(1, Math.max(0, betaInc(k, n - k + 1, p)));
+}
+
 /** P(X ≥ x) para X ~ χ²(df). */
 export function chiSquareSf(x: number, df: number): number {
   if (x <= 0) return 1;

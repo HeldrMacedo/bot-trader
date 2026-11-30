@@ -76,7 +76,7 @@ describe('LabSettings — parâmetros configuráveis da spec (#39)', () => {
     const { updateConfig } = setup({ approveMaxBusts: 3, sprtAlpha: 0.01, stake: 5 });
     fireEvent.click(screen.getByRole('button', { name: 'Restaurar padrões' }));
     const arg = updateConfig.mock.calls.at(-1)![0];
-    expect(arg).toMatchObject({ approveMaxBusts: 0, sprtAlpha: 0.05, minLen: 4, historyMax: 5000 });
+    expect(arg).toMatchObject({ approveMaxBusts: 2, sprtAlpha: 0.05, minLen: 4, historyMax: 5000 });
     expect(arg).not.toHaveProperty('stake');
   });
 });

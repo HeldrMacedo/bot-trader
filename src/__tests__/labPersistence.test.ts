@@ -54,3 +54,20 @@ describe('saveLabConfig', () => {
     warn.mockRestore();
   });
 });
+
+describe('estouros para reprovar (D42 revisto, 2026-11-30)', () => {
+  it('o padrão passa a ser 2', () => {
+    expect(DEFAULT_LAB_CONFIG.approveMaxBusts).toBe(2);
+  });
+  it('config salva antes da revisão com o 0 antigo migra para 2 (não havia tela para escolher)', () => {
+    expect(loadLabConfig(mem(JSON.stringify({ labOn: true, approveMaxBusts: 0 }))).approveMaxBusts).toBe(2);
+  });
+  it('config antiga com outro valor fica como está', () => {
+    expect(loadLabConfig(mem(JSON.stringify({ labOn: true, approveMaxBusts: 4 }))).approveMaxBusts).toBe(4);
+  });
+  it('depois da revisão, 0 escolhido na tela é respeitado ao recarregar', () => {
+    const s = mem();
+    saveLabConfig({ ...DEFAULT_LAB_CONFIG, approveMaxBusts: 0 }, s);
+    expect(loadLabConfig(s).approveMaxBusts).toBe(0);
+  });
+});

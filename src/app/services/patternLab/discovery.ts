@@ -1,11 +1,11 @@
 import { theoreticalP } from './contracts';
 import { scanPatterns, toTape } from './patternMath';
-import { benjaminiHochberg, oneSidedPValue } from './stats';
+import { benjaminiHochberg, binomialSf } from './stats';
 import type { PatternStats } from './types';
 
 /**
  * Descoberta de padrões (spec 5.1 e 6): varre o histórico longo de cada volatilidade × contrato,
- * calcula o p-valor unilateral de cada padrão contra o p0 TEÓRICO (D15) e filtra com
+ * calcula o p-valor unilateral BINOMIAL EXATO de cada padrão contra o p0 TEÓRICO (D15) e filtra com
  * Benjamini-Hochberg. Função pura, sem relógio nem acesso ao engine: roda igual no Worker
  * e no fallback síncrono (D20).
  */
@@ -53,7 +53,7 @@ export function discover(input: DiscoveryInput): DiscoveryResult {
       for (const [pattern, st] of scanned) {
         if (st.occurrences < input.bhMinOcc) continue;
         const { outcomes: _o, entryIdx: _e, ...stats } = st;
-        tests.push({ sym, key, pattern, pValue: oneSidedPValue(st.rawAccuracy, p0, st.occurrences), stats });
+        tests.push({ sym, key, pattern, pValue: binomialSf(st.wins, st.occurrences, p0), stats });
       }
     }
   }

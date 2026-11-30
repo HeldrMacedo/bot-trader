@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalCdf, normalSf, wilsonLowerBound, oneSidedPValue, chiSquareSf,
-  benjaminiHochberg, sprtBounds, sprtStep, requiredEntries, lag1Autocorr, mulberry32,
+  benjaminiHochberg, sprtBounds, sprtStep, requiredEntries, lag1Autocorr, mulberry32, binomialSf,
 } from '../app/services/patternLab/stats';
 
 describe('normal', () => {
@@ -112,5 +112,38 @@ describe('mulberry32', () => {
     expect(va).toBe(vb);
     expect(va).not.toBe(vc);
     for (let i = 0; i < 1000; i++) { const v = a(); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1); }
+  });
+});
+
+describe('binomialSf (p-valor exato da descoberta, D15 revisto)', () => {
+  /** P(X ≥ k) somando os termos em escala log (referência independente). */
+  function bruteSf(k: number, n: number, p: number): number {
+    let lnC = 0, s = 0;
+    for (let i = 0; i <= n; i++) {
+      if (i > 0) lnC += Math.log((n - i + 1) / i);
+      if (i >= k) s += Math.exp(lnC + i * Math.log(p) + (n - i) * Math.log(1 - p));
+    }
+    return s;
+  }
+
+  it('valores fechados', () => {
+    expect(binomialSf(10, 10, 0.5)).toBeCloseTo(1 / 1024, 12);
+    expect(binomialSf(8, 10, 0.5)).toBeCloseTo(56 / 1024, 12);
+    expect(binomialSf(3, 5, 0.1)).toBeCloseTo(0.00856, 10);
+  });
+
+  it('bate com a soma direta em n grande e p baixo/alto', () => {
+    for (const [k, n, p] of [[12, 60, 0.1], [45, 300, 0.1], [830, 1000, 0.8], [40, 40, 0.9], [9, 30, 0.2]]) {
+      const ref = bruteSf(k, n, p);
+      expect(Math.abs(binomialSf(k, n, p) - ref)).toBeLessThan(Math.max(1e-12, ref * 1e-8));
+    }
+  });
+
+  it('bordas: k ≤ 0 é 1, k > n é 0, n ou p inválidos são 1', () => {
+    expect(binomialSf(0, 10, 0.3)).toBe(1);
+    expect(binomialSf(11, 10, 0.3)).toBe(0);
+    expect(binomialSf(1, 0, 0.3)).toBe(1);
+    expect(binomialSf(1, 10, 0)).toBe(1);
+    expect(binomialSf(1, 10, 1)).toBe(1);
   });
 });

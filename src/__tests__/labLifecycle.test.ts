@@ -120,8 +120,9 @@ describe('validação SPRT', () => {
   });
 
   it('estouro acima do limite reprova na hora (a aprovação ficou impossível)', () => {
-    const { b, id } = bookWith();
-    b.recordEntry(id, loss(0.8333, true), ENT, cfg);
+    const strict = { ...cfg, approveMaxBusts: 0 };
+    const { b, id } = bookWith('LLLL', strict);
+    b.recordEntry(id, loss(0.8333, true), ENT, strict);
     const p = b.get(id)!;
     expect(p.status).toBe('reprovado');
     expect(p.validation.busts).toBe(1);

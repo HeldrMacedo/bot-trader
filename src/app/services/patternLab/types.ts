@@ -106,7 +106,7 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   sprtBeta: 0.2,
   sprtMinEntries: 100,
   sprtMaxEntries: 1000,
-  approveMaxBusts: 0,
+  approveMaxBusts: 2,
   rollingWindow: 300,
   fallingToSuspend: 3,
   reevalEvery: 30,

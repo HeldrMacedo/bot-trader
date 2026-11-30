@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { discover, type DiscoveryInput } from '../app/services/patternLab/discovery';
 import { runDiscovery } from '../app/services/patternLab/discoveryRunner';
-import { mulberry32 } from '../app/services/patternLab/stats';
+import { binomialSf, mulberry32 } from '../app/services/patternLab/stats';
 
 const fairDigits = (n: number, seed: number) => { const r = mulberry32(seed); return Array.from({ length: n }, () => Math.floor(r() * 10)); };
 
@@ -37,6 +37,22 @@ describe('discover', () => {
       total += discover(input({ histories })).candidates.length;
     }
     expect(total).toBeLessThanOrEqual(2);
+  });
+
+  it('RNG justo em contrato de taxa baixa (Over 8, Under 2): p-valor binomial exato não infla candidatos (D15)', () => {
+    // com a aproximação normal, Over 8 dava candidatos em ~10 de 60 rodadas
+    let rounds = 0;
+    for (let s = 1; s <= 30; s++) {
+      const r = discover(input({ histories: { R_100: fairDigits(5000, 700 + s) }, keys: ['over:8', 'under:2'] }));
+      if (r.candidates.length) rounds++;
+    }
+    expect(rounds).toBeLessThanOrEqual(2);
+  });
+
+  it('p-valor da descoberta é o binomial exato com o p0 teórico', () => {
+    const r = discover(input({ histories: { R_100: planted(5000, 3) }, keys: ['over:1'] }));
+    const hit = r.candidates.find(c => c.pattern === 'WWWW')!;
+    expect(hit.pValue).toBeCloseTo(binomialSf(hit.stats.wins, hit.stats.occurrences, 0.8), 12);
   });
 
   it('viés plantado: o padrão WWWW em Over 1 é encontrado', () => {
