@@ -50,3 +50,7 @@ next-env.d.ts
 graphify-out/
 .graphify_*
 .kilo
+
+# SQLite local do Prisma (o banco do projeto é MySQL)
+prisma/*.db
+prisma/*.db-journal
