@@ -54,6 +54,13 @@ describe('harness de documentação', () => {
     expect(read('CLAUDE.md').split('\n').length).toBeLessThanOrEqual(120);
   });
 
+  it('README de bot é curto (<= 300 linhas); detalhe vai para arquivo por tópico', () => {
+    const long = liveDocs()
+      .filter((f) => /^docs\/doc_bear_bot_[^/]+\/README\.md$/.test(f))
+      .filter((f) => read(f).split('\n').length > 300);
+    expect(long).toEqual([]);
+  });
+
   it.each(REQUIRED_DOCS)('existe %s', (doc) => {
     expect(exists(doc), `${doc} ausente`).toBe(true);
   });

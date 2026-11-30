@@ -29,10 +29,14 @@ Regra: todo doc vivo em `docs/` precisa estar listado aqui (validado por `src/__
 | [doc_bear_bot_ultra/README.md](doc_bear_bot_ultra/README.md) | Bear Bot Ultra v1 |
 | [doc_bear_bot_ultra/multi-mercado-execucao-manual.md](doc_bear_bot_ultra/multi-mercado-execucao-manual.md) | Multi-mercado com execução manual |
 | [doc_bear_bot_ultra_2/README.md](doc_bear_bot_ultra_2/README.md) | Bear Bot Ultra 2 (referência técnica) |
+| [doc_bear_bot_ultra_2/SCORE_E_SELECAO_DE_DIGITO.md](doc_bear_bot_ultra_2/SCORE_E_SELECAO_DE_DIGITO.md) | Ultra 2: Score de Oportunidade, radar e dígito automático |
+| [doc_bear_bot_ultra_2/RISCO_E_EXECUCAO.md](doc_bear_bot_ultra_2/RISCO_E_EXECUCAO.md) | Ultra 2: Loss Virtual, capital, PropKeeper e travas |
 | [doc_bear_bot_ultra_2/LABORATORIO_PADROES.md](doc_bear_bot_ultra_2/LABORATORIO_PADROES.md) | Spec do Laboratório de Padrões W/L (em andamento) |
 | [doc_bear_bot_ultra_2/NOVA_TASK.md](doc_bear_bot_ultra_2/NOVA_TASK.md) | Spec antiga do Ranking de Padrões W/L (substituída) |
 | [doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md](doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md) | Proposta de funcionalidades com IA (não implementada) |
 | [doc_bear_bot_differ/README.md](doc_bear_bot_differ/README.md) | Bear Bot Differ (referência técnica) |
+| [doc_bear_bot_differ/MATEMATICA.md](doc_bear_bot_differ/MATEMATICA.md) | Differ: funções estatísticas de `BearDifferMath.ts` |
+| [doc_bear_bot_differ/MOTOR_E_LOGICAS.md](doc_bear_bot_differ/MOTOR_E_LOGICAS.md) | Differ: Motor 2.0, 17 lógicas e caminhos de entrada |
 | [doc_bear_bot_differ/MANUAL_DO_USUARIO.md](doc_bear_bot_differ/MANUAL_DO_USUARIO.md) | Manual do usuário do Differ |
 
 Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oportunidade.md`, `cronograma_de_ativacao_por_ticks.md`, `grafico_sincronia.md`, `review_report.md`) e `bottrader/` (`copy-trader-doc.md`, `MELHORIAS.md`).
