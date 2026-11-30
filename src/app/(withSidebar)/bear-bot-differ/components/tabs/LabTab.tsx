@@ -164,7 +164,7 @@ export default function LabTab({ engine, state }: LabTabProps) {
               Matriz de transição (10x10)
             </h3>
             <p className="text-[11px] text-[#8593aa]">
-              Cada célula é o desvio padronizado da transição "dígito da linha → dígito da coluna" contra o
+              Cada célula é o desvio padronizado da transição &quot;dígito da linha → dígito da coluna&quot; contra o
               esperado. Em gerador honesto, tudo fica entre −3 e +3 sem padrão.
             </p>
           </div>

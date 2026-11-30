@@ -723,7 +723,6 @@ export default function BearBotUltra() {
         if (!stateRef.current.multiOn) {
             vlReset();
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeSym]);
 
     // Qui-quadrado

@@ -15,7 +15,7 @@ npm run build          # build de produção (webpack, sem Turbopack)
 npm test               # vitest run (toda a suíte)
 npm run test:watch     # vitest em watch
 npm run test:coverage  # cobertura (piso por arquivo, ver vitest.config.ts)
-npm run lint           # ESLint — ver dívida técnica: script aponta para módulo removido
+npm run lint           # ESLint em src/ (0 erros; avisos de exhaustive-deps pendentes)
 ```
 
 ## Módulos (`src/app/(withSidebar)/`)

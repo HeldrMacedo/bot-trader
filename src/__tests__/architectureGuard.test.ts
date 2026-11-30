@@ -90,6 +90,12 @@ describe('estrutura do código', () => {
     expect(offenders.map(([f]) => f)).toEqual([]);
   });
 
+  it('npm run lint varre src/ inteiro', () => {
+    const lint: string = JSON.parse(read('package.json')).scripts.lint;
+    // Lint apontado para pasta que não existe passa em silêncio sem olhar nada.
+    expect(lint).toMatch(/^eslint src(\s|$)/);
+  });
+
   it('nenhum arquivo cita rota de módulo extinto, nem em comentário', () => {
     const dead = /\/(bot-analitico|bot-strategy|trade-mind-pro|advanced-bot)\b/;
     const offenders = sourceFiles().filter((f) => dead.test(read(f)));
