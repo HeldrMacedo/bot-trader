@@ -100,6 +100,28 @@ describe('useBearBot.executeExternal (#30/#31)', () => {
     const buy = mockSend.mock.calls.map(c => c[0]).find((r: any) => r.buy);
     expect(buy.parameters).toMatchObject({ contract_type: 'DIGITUNDER', underlying_symbol: 'R_100', barrier: '7' });
   });
+
+  it('#38: devolve o contract_id comprado e o TradeLog da liquidação o carrega', async () => {
+    mockSend.mockImplementation(async (req: any) => (req.buy ? { buy: { contract_id: 779 } } : {}));
+    const { result } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, activeSym: 'R_100', stake: 1 }); });
+    let id: unknown;
+    await act(async () => { id = await result.current.executeExternal({ sym: 'R_50', kind: 'over', barrier: 3 }); });
+    expect(id).toBe(779);
+    act(() => (registeredListeners['deriv.proposal_open_contract'] ?? []).forEach(cb => cb({
+      proposal_open_contract: { contract_id: 779, status: 'won', is_sold: 1, profit: '0.20', exit_spot: '100.07' },
+    })));
+    expect(result.current.state.trades[0]).toMatchObject({ mercado: 'R_50', contractId: 779 });
+  });
+
+  it('#38: compra sem contract_id devolve null', async () => {
+    mockSend.mockImplementation(async () => ({}));
+    const { result } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, activeSym: 'R_100', stake: 1 }); });
+    let id: unknown = 'x';
+    await act(async () => { id = await result.current.executeExternal({ sym: 'R_50', kind: 'over', barrier: 3 }); });
+    expect(id).toBeNull();
+  });
 });
 
 describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
@@ -130,6 +152,7 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
     expect(st.pnl).toBeCloseTo(0.2, 6);
     expect(persistMock).toHaveBeenCalledTimes(1);
     expect(result.current.hasLateContract()).toBe(false);
+    expect(st.trades[0].contractId).toBe(901);
   });
 
   it('com a trava do laboratório, abortar e ligar o Paper não largam o contrato aberto (I2)', async () => {

@@ -163,6 +163,22 @@ describe('liquidação', () => {
     expect(t.actions.recordRealResult).not.toHaveBeenCalled();
   });
 
+  it('#38: com o contract_id da compra, TradeLog de outro contrato não é tomado como o resultado', async () => {
+    const t = setup();
+    t.executeExternal.mockResolvedValueOnce(555 as never);
+    t.set({ tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender();
+    t.set({ trades: [trade({ contractId: 999, resultado: 'LOSS', lucro: '-1.00' })] });
+    t.rerender();
+    expect(t.actions.recordRealResult).not.toHaveBeenCalled();
+    t.set({ tradeLock: false, trades: [trade({ contractId: 555 }), ...t.bot.state.trades] });
+    t.rerender();
+    expect(t.actions.recordRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordRealResult.mock.calls[0][0]).toMatchObject({ win: true });
+  });
+
   it('uma liquidação só é entregue uma vez', async () => {
     const t = await fired();
     t.set({ tradeLock: false, trades: [trade()] });
@@ -337,6 +353,27 @@ describe('lock solto por timeout (#33)', () => {
     t.set({ trades: [trade({ mercado: 'R_100', alvo: 4, late: true }), ...t.bot.state.trades] });
     t.rerender();
     expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
+  });
+
+  it('#38: o tardio é casado pelo contract_id quando a compra o devolveu', async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    t.executeExternal.mockResolvedValueOnce(555 as never);
+    t.set({ tradeLock: true });
+    t.bridge().fire(REQ);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    t.rerender();
+    t.setLate(true);
+    t.set({ tradeLock: false });
+    t.rerender();
+    // mesmo sym e barreira, outro contrato: não é o nosso
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 1, late: true, contractId: 999 })] });
+    t.rerender();
+    expect(t.actions.recordLateRealResult).not.toHaveBeenCalled();
+    t.set({ trades: [trade({ mercado: 'R_100', alvo: 1, late: true, contractId: 555, resultado: 'LOSS', lucro: '-1.00' }), ...t.bot.state.trades] });
+    t.rerender();
+    expect(t.actions.recordLateRealResult).toHaveBeenCalledTimes(1);
+    expect(t.actions.recordLateRealResult.mock.calls[0][0]).toMatchObject({ win: false });
   });
 
   it('recusa do prepareTrade (nunca travou) não abre a espera', async () => {

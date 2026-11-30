@@ -24,6 +24,8 @@ export interface LedgerSnapshot {
   start: number; balance: number; nextId: number; records: LabTradeRecord[];
   totals?: LedgerTotals;
   patterns?: PatternSummary[];
+  /** `sym|key` → total cumulativo do par. */
+  contracts?: [string, DaySummary][];
 }
 
 /**
@@ -135,11 +137,12 @@ export class PaperLedger {
     c.pnl = +(c.pnl + r.profit).toFixed(2);
   }
 
+  /** Cópia: o ledger segue mudando in-place depois (#38). Os registros em si nunca mudam. */
   snapshot(): LedgerSnapshot {
     return {
-      start: this.start, balance: this.balance, nextId: this.nextId, records: this.records,
-      totals: this.tot, patterns: [...this.pat.values()], contracts: [...this.con.entries()],
-    } as LedgerSnapshot;
+      start: this.start, balance: this.balance, nextId: this.nextId, records: [...this.records],
+      totals: { ...this.tot }, patterns: this.byPattern(), contracts: [...this.con.entries()].map(([k, v]) => [k, { ...v }]),
+    };
   }
 
   /** Restaura de um snapshot gravado; entrada inválida é ignorada. Nunca lança. */
@@ -154,11 +157,11 @@ export class PaperLedger {
     this.balance = s.balance;
     this.records = records;
     this.nextId = records.reduce((m, r) => Math.max(m, r.id), 0) + 1;
-    this.restoreTotals(s as LedgerSnapshot & { contracts?: unknown }, records);
+    this.restoreTotals(s as LedgerSnapshot, records);
   }
 
   /** Totais gravados valem se forem íntegros; senão recalcula só do que há nos registros. */
-  private restoreTotals(s: LedgerSnapshot & { contracts?: unknown }, records: LabTradeRecord[]): void {
+  private restoreTotals(s: LedgerSnapshot, records: LabTradeRecord[]): void {
     this.tot = emptyTotals();
     this.pat.clear();
     this.con.clear();
@@ -169,7 +172,7 @@ export class PaperLedger {
     if (okTot && okPat && okCon) {
       this.tot = { ...t! };
       for (const p of s.patterns!) this.pat.set(`${p.sym}|${p.key}|${p.pattern}`, { ...p });
-      for (const [k, v] of s.contracts as [string, DaySummary][]) this.con.set(k, { ...v });
+      for (const [k, v] of s.contracts!) this.con.set(k, { ...v });
       return;
     }
     for (const r of [...records].reverse()) this.accumulate(r);

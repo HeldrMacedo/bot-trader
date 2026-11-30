@@ -81,6 +81,8 @@ export interface TradeLog {
   late?: boolean;
   /** Score de Oportunidade do mercado no momento da entrada. */
   score?: number;
+  /** contract_id da Deriv (só real de uma perna): casa o resultado com a compra que o originou (#38). */
+  contractId?: number;
 }
 
 export interface PatternState {

@@ -11,7 +11,8 @@ export interface BridgeBot {
   readonly state: BotState;
   readonly config: BotConfig;
   /** Ordem real de contrato próprio (`BearBot2Engine.fireExternal`): não altera a config da tela. */
-  executeExternal(order: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }): Promise<void>;
+  /** Resolve com o `contract_id` comprado (null/undefined quando não abriu contrato). */
+  executeExternal(order: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }): Promise<number | null | void>;
   resetGale(): void;
   /** Estado FRESCO do engine (o `state` do React só atualiza no próximo render). */
   getLiveState(): BotState;
@@ -49,11 +50,12 @@ export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: 
 
   /**
    * Pedido em andamento: o trade mais novo do engine quando pedimos. A liquidação é reconhecida pela
-   * IDENTIDADE do topo da lista, não pelo tamanho (a lista do clássico para de crescer em 2000).
+   * IDENTIDADE do topo da lista, não pelo tamanho (a lista do clássico para de crescer em 2000). Com o
+   * `contract_id` da compra em mãos, TradeLog de outro contrato nunca é tomado como o resultado (#38).
    */
-  const pending = useRef<{ head: TradeLog | undefined; sym: string; barrier: number } | null>(null);
-  /** Entrada abortada por timeout cujo contrato ainda pode liquidar: o TradeLog tardio vem desse sym/barreira. */
-  const lateWait = useRef<{ head: TradeLog | undefined; sym: string; barrier: number } | null>(null);
+  const pending = useRef<Wait | null>(null);
+  /** Entrada abortada por timeout cujo contrato ainda pode liquidar: o TradeLog tardio vem desse contrato (ou sym/barreira). */
+  const lateWait = useRef<Wait | null>(null);
   const prevLock = useRef(false);
 
   useEffect(() => {
@@ -94,7 +96,8 @@ export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: 
           return false;
         }
         pending.current = { head: live0.trades[0], sym: req.sym, barrier: req.barrier };
-        void b.executeExternal({ sym: req.sym, kind: req.kind, barrier: req.barrier }).then(() => {
+        void b.executeExternal({ sym: req.sym, kind: req.kind, barrier: req.barrier }).then((id) => {
+          if (pending.current && typeof id === 'number') pending.current.contractId = id;
           // prepareTrade recusou (stop, taxa) ou a compra falhou: sem lock e sem trade novo
           const live = botRef.current.getLiveState();
           if (pending.current && !live.tradeLock && live.trades[0] === pending.current.head) {
@@ -132,7 +135,7 @@ export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: 
 
     // Resultado tardio: o contrato passou do timeout e liquidou depois (#33)
     const lw = lateWait.current;
-    if (lw && t && t.late && t !== lw.head && !t.paper && t.mercado === lw.sym && Number(t.alvo) === lw.barrier) {
+    if (lw && t && t.late && t !== lw.head && !t.paper && sameContract(t, lw)) {
       lateWait.current = null;
       lw.head = t;
       actionsRef.current.recordLateRealResult(toResult(t));
@@ -144,6 +147,7 @@ export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: 
     if (t && t !== p.head) {
       // trade tardio (de um timeout anterior) nunca é o resultado da entrada em andamento
       if (t.paper || t.late) return;
+      if (p.contractId != null && t.contractId != null && t.contractId !== p.contractId) { p.head = t; return; }
       pending.current = null;
       lateWait.current = null;
       actionsRef.current.recordRealResult(toResult(t));
@@ -151,10 +155,18 @@ export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: 
       // lock liberado sem trade novo: timeout de segurança (contrato pode estar aberto) ou erro de compra
       pending.current = null;
       const late = botRef.current.hasLateContract();
-      if (late) lateWait.current = { head: t, sym: p.sym, barrier: p.barrier };
+      if (late) lateWait.current = { head: t, sym: p.sym, barrier: p.barrier, contractId: p.contractId };
       actionsRef.current.realAborted({ late });
     }
   }, [state.trades, state.tradeLock]);
+}
+
+interface Wait { head: TradeLog | undefined; sym: string; barrier: number; contractId?: number }
+
+/** Pelo contract_id quando os dois lados o têm; senão pelo sym/barreira. */
+function sameContract(t: TradeLog, w: Wait): boolean {
+  if (w.contractId != null && t.contractId != null) return t.contractId === w.contractId;
+  return t.mercado === w.sym && Number(t.alvo) === w.barrier;
 }
 
 function toResult(t: TradeLog) {

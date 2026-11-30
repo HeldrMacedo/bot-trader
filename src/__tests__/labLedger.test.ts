@@ -191,6 +191,17 @@ describe('PaperLedger — totais cumulativos (#19)', () => {
     expect(l.totals().unitPnl).toBeCloseTo(0.2 - 1, 10);
   });
 
+  it('#38: o snapshot é uma cópia, não muda com as entradas seguintes', () => {
+    const l = new PaperLedger(100);
+    l.add(rec());
+    const s = l.snapshot();
+    l.add(rec({ result: 'LOSS', profit: -1 }));
+    expect(s.records).toHaveLength(1);
+    expect(s.totals).toMatchObject({ entries: 1, wins: 1 });
+    expect(s.patterns![0]).toMatchObject({ entries: 1 });
+    expect(s.contracts).toEqual([['R_100|over:1', { entries: 1, wins: 1, losses: 0, pnl: 0.2 }]]);
+  });
+
   it('snapshot e restore mantêm os totais além dos registros', () => {
     const l = new PaperLedger(100);
     for (let i = 0; i < 2050; i++) l.add(rec());

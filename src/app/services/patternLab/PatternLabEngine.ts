@@ -383,7 +383,9 @@ export class PatternLabEngine {
   getView(): LabView {
     const syms = new Set<string>(MARKETS.map(m => m.sym));
     for (const s of Object.keys(this.history)) syms.add(s);
-    const sig = `${this.cfgVersion}|${this.paperVersion}|${this.labVersion}|${this.discovering ? 1 : 0}|` + [...syms].map(s => `${s}:${this.symVersion[s] ?? 0}`).join(',');
+    // o dia local entra na assinatura: as colunas "hoje" viram na meia-noite sem esperar tick (#38)
+    const day = new Date(this.deps.now()).toDateString();
+    const sig = `${day}|${this.cfgVersion}|${this.paperVersion}|${this.labVersion}|${this.discovering ? 1 : 0}|` + [...syms].map(s => `${s}:${this.symVersion[s] ?? 0}`).join(',');
     // `exec` (pausas que expiram, status) é recalculado a cada chamada; o resto vem do cache
     if (this.viewCache && this.viewCache.sig === sig) return { ...this.viewCache.view, exec: this.buildExecView() };
     const out: Record<string, SymView> = {};
@@ -443,6 +445,11 @@ export class PatternLabEngine {
       this.control.restore((snap as { control?: unknown }).control);
       this.operator.restoreReal((snap as { real?: unknown }).real);
       this.operator.restoreState((snap as { operator?: unknown }).operator);
+      // a config pode ter mudado desde a gravação (#38): mesmas travas do selectManual. O livro não é
+      // checado aqui: no automático o abandonStaleCycle solta o ciclo de padrão que saiu dele.
+      const sel = this.operator.selection;
+      if (sel && (!MARKETS.some(m => m.sym === sel.sym) || !activeContractKeys(this.cfg).includes(sel.key)
+        || validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen))) this.operator.dropRestored();
     }
     this.touchPaper();
   }

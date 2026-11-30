@@ -248,6 +248,16 @@ export class PaperOperator {
     this.stopReason = typeof s.stopReason === 'string' ? s.stopReason : null;
   }
 
+  /** Seleção restaurada que a config atual não aceita: some com o ciclo dela (sem entrada aberta). */
+  dropRestored(): void {
+    if (this.pending) return;
+    this.selection = null;
+    this.results = [];
+    this.galeLevel = 0;
+    this.curStake = 0;
+    this.cycle = null;
+  }
+
   /** Reabastece o buffer de resultados da seleção restaurada (só se estiver vazio). */
   prime(sym: string, recentDigits: number[]): void {
     const sel = this.selection;

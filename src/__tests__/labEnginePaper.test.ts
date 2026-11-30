@@ -318,6 +318,20 @@ describe('engine — revisão da Fase 2', () => {
   });
 });
 
+describe('engine — colunas "hoje" (#38)', () => {
+  it('viram na meia-noite local mesmo sem tick nem entrada novos', () => {
+    let now = new Date(2026, 10, 28, 23, 58).getTime();
+    const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => now, seed: 1 });
+    e.seed(SYM, random(400, 1).map((d, i) => ({ sym: SYM, epoch: 1 + i, digit: d })));
+    e.setPayout(SYM, KEY, 0.2);
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), 7]);
+    expect(e.getView().paper.today.entries).toBe(1);
+    now = new Date(2026, 10, 29, 0, 1).getTime();
+    expect(e.getView().paper.today.entries).toBe(0);
+  });
+});
+
 describe('engine — ciclo do papel sobrevive a recarregar (#18)', () => {
   it('seleção, gale e stake voltam; o padrão reforma e o gale reentra no nível certo', () => {
     const a = make({}, random(400, 1));
@@ -349,6 +363,25 @@ describe('engine — ciclo do papel sobrevive a recarregar (#18)', () => {
     expect(b.getView().paper.phase).toBe('waiting');
     feed(b, [W, W, W, L]);
     expect(b.getView().paper.phase).toBe('pending');
+  });
+
+  it('#38: seleção restaurada de contrato desativado ou tamanho fora da config é descartada com o ciclo', () => {
+    const a = make({}, random(400, 1));
+    a.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(a, [...toDigits('WWWL'), L]);
+    const snap = JSON.parse(JSON.stringify(a.snapshotPaper()));
+
+    const off = make({ contracts: DEFAULT_LAB_CONFIG.contracts.map(c => ({ ...c, enabled: false })), differAll: false }, random(400, 1));
+    off.restorePaper(snap);
+    expect(off.getView().paper).toMatchObject({ selection: null, galeLevel: 0, locked: false });
+
+    const longer = make({ minLen: 5 }, random(400, 1));
+    longer.restorePaper(snap);
+    expect(longer.getView().paper.selection).toBeNull();
+
+    const ok = make({}, random(400, 1));
+    ok.restorePaper(snap);
+    expect(ok.getView().paper.selection).not.toBeNull();
   });
 
   it('snapshot antigo sem operador carrega só o ledger', () => {

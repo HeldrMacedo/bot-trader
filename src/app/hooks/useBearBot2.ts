@@ -171,11 +171,11 @@ export function useBearBot() {
   }, [getProp]);
 
   // ── Trade Execution ──
-  const executeTrade = useCallback(async (kind: string, order?: ExternalOrder) => {
+  const executeTrade = useCallback(async (kind: string, order?: ExternalOrder): Promise<number | null> => {
     const engine = engineRef.current;
     // Ordem externa (laboratório W/L): contrato próprio, sem proposals do clássico e sem mexer na tela
     const prep = order ? engine.fireExternal(order) : engine.prepareTrade(kind, buildProposalMap());
-    if (!prep) return;
+    if (!prep) return null;
 
     pendingKindRef.current = prep.kind;
 
@@ -185,10 +185,10 @@ export function useBearBot() {
       if (!engine.startPaperTrade(kind)) {
         engine.abortPendingTrade('Paper: ticks insuficientes para simular');
         pendingKindRef.current = null;
-        return;
+        return null;
       }
       armSafetyTimeout('paper');
-      return;
+      return null;
     }
 
     const derivService = DerivService.getInstance();
@@ -209,7 +209,7 @@ export function useBearBot() {
         })
       ));
       responses.forEach((response, i) => {
-        if (response?.buy?.contract_id == null) return;
+        if (response?.buy?.contract_id == null) return null;
         const contractId = Number(response.buy.contract_id);
         const legKind = prep.legs![i].legKind;
         opened.push({ contractId, legKind });
@@ -224,7 +224,7 @@ export function useBearBot() {
         engine.abortPendingTrade('Combo: nenhuma perna aberta · abort sem gale');
         pendingKindRef.current = null;
         openContractsRef.current.clear();
-        return;
+        return null;
       }
 
       const comboOver = cfg.comboOver ?? 5;
@@ -247,7 +247,7 @@ export function useBearBot() {
       }
 
       armSafetyTimeout('combo');
-      return;
+      return null;
     }
 
     // ── Single-leg real buy ──
@@ -255,7 +255,7 @@ export function useBearBot() {
       if (!prep.payload) {
         engine.abortPendingTrade('Payload de compra ausente');
         pendingKindRef.current = null;
-        return;
+        return null;
       }
       const response = await derivService.send(prep.payload);
       if (response?.buy?.contract_id != null) {
@@ -277,20 +277,23 @@ export function useBearBot() {
           contract_id: contractId,
         }).catch(() => { });
         armSafetyTimeout('buy');
-      } else {
-        engine.abortPendingTrade('Buy sem contract_id · lock liberado');
-        pendingKindRef.current = null;
-        openContractsRef.current.clear();
+        return contractId;
       }
+      engine.abortPendingTrade('Buy sem contract_id · lock liberado');
+      pendingKindRef.current = null;
+      openContractsRef.current.clear();
+      contractInfoRef.current.clear();
     } catch (e: any) {
       engine.abortPendingTrade(`Erro na compra · ${e?.message || 'API'} · sem gale`);
       pendingKindRef.current = null;
       openContractsRef.current.clear();
+      contractInfoRef.current.clear();
       console.error('Trade error:', e);
     }
+    return null;
   }, [armSafetyTimeout, clearSafetyTimeouts, buildProposalMap, invalidateConsumedProposals, refreshProposals]);
 
-  executeTradeRef.current = (kind: string) => executeTrade(kind);
+  executeTradeRef.current = async (kind: string) => { await executeTrade(kind); };
 
   const handleContractSettlement = useCallback((contract: any) => {
     if (!isTerminalContract(contract)) return;
@@ -321,7 +324,7 @@ export function useBearBot() {
         engineRef.current.settleLateContract({ profit: net, isLoss: net <= 0, kind: 'combo', exitDig: exits.length > 1 ? exits.join('/') : (exits[0] ?? null), audit: null, stake: +g.stake.toFixed(2), order: null });
         return;
       }
-      engineRef.current.settleLateContract({ profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null, stake, order: late.order });
+      engineRef.current.settleLateContract({ profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null, stake, order: late.order, contractId });
       return;
     }
     if (contractId == null || !openContractsRef.current.has(contractId)) return;
@@ -369,7 +372,7 @@ export function useBearBot() {
 
     persistBotOperation(contract, accountInfoRef.current);
 
-    engineRef.current.settleContract(profit, isLoss, kind, exitDig, audit);
+    engineRef.current.settleContract(profit, isLoss, kind, exitDig, audit, contractId);
 
     // Clear pending when lock released (single or combo finished)
     if (!engineRef.current.getState().tradeLock) {
@@ -601,6 +604,7 @@ export function useBearBot() {
     if (!engineRef.current.abortOp()) return false;
     clearSafetyTimeouts();
     openContractsRef.current.clear();
+    contractInfoRef.current.clear();
     pendingKindRef.current = null;
     settledIdsRef.current.clear();
     setConfigState(engineRef.current.getConfig());
