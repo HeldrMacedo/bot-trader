@@ -132,6 +132,23 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
     expect(result.current.hasLateContract()).toBe(false);
   });
 
+  it('com a trava do laboratório, abortar e ligar o Paper não largam o contrato aberto (I2)', async () => {
+    mockSend.mockImplementation(async (req: any) => (req.buy ? { buy: { contract_id: 920 } } : {}));
+    const { result } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, activeSym: 'R_100', mode: 'under', digit: 7, stake: 1 }); });
+    await act(async () => { await result.current.executeExternal({ sym: 'R_50', kind: 'over', barrier: 3 }); });
+    act(() => { result.current.setExternalHold('Ciclo REAL do laboratório em andamento.'); });
+    let aborted: boolean | undefined;
+    act(() => { aborted = result.current.abortOp(); });
+    expect(aborted).toBe(false);
+    act(() => { result.current.updateConfig({ paperMode: true }); });
+    expect(result.current.config.paperMode).toBe(false);
+    expect(result.current.state.tradeLock).toBe(true);
+    act(() => emit(poc({ contract_id: 920 })));
+    expect(result.current.state.trades[0]).toMatchObject({ mercado: 'R_50', alvo: 3, resultado: 'WIN', paper: false });
+    expect(result.current.state.trades[0].late).toBeFalsy();
+  });
+
   it('derrota tardia sobe o gale do clássico', async () => {
     const { result } = await openThenTimeout();
     act(() => emit(poc({ status: 'lost', profit: '-1.00' })));

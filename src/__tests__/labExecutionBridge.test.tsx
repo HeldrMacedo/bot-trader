@@ -347,3 +347,33 @@ describe('lock solto por timeout (#33)', () => {
     expect(t.bridge().gate()).toBeNull();
   });
 });
+
+describe('troca de conta (I2)', () => {
+  function withAccount(acc: string | null) {
+    const m = mk();
+    const actions = { ...m.actions, requestMode: vi.fn() };
+    const hook = renderHook((p: { acc: string | null }) => useLabExecution({
+      labOn: true, hasAccount: p.acc !== null, accountId: p.acc, bot: m.bot, actions,
+    }), { initialProps: { acc } });
+    return { hook, actions };
+  }
+
+  it('conta mudou com o laboratório ligado: o laboratório volta para PAPEL (o REAL foi confirmado em outra conta)', () => {
+    const t = withAccount('VRTC1');
+    expect(t.actions.requestMode).not.toHaveBeenCalled();
+    t.hook.rerender({ acc: 'CR1' });
+    expect(t.actions.requestMode).toHaveBeenCalledWith('PAPEL');
+  });
+
+  it('conta caiu (id → null) também volta para PAPEL', () => {
+    const t = withAccount('CR1');
+    t.hook.rerender({ acc: null });
+    expect(t.actions.requestMode).toHaveBeenCalledWith('PAPEL');
+  });
+
+  it('primeira conta carregada (null → id) não mexe no modo', () => {
+    const t = withAccount(null);
+    t.hook.rerender({ acc: 'CR1' });
+    expect(t.actions.requestMode).not.toHaveBeenCalled();
+  });
+});

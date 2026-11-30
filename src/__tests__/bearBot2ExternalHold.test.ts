@@ -30,6 +30,34 @@ describe('BearBot2Engine — trava externa (ciclo REAL do laboratório)', () => 
     expect(e.getExternalHold()).toBe('x');
   });
 
+  it('com a trava, ligar o Paper é recusado e logado; o resto da config passa', () => {
+    const e = new BearBotEngine();
+    (e as any).state.galeLevel = 2;
+    e.setExternalHold('Ciclo REAL do laboratório em andamento.');
+    e.updateConfig({ paperMode: true, stake: 2 });
+    expect(e.getConfig().paperMode).toBe(false);
+    expect(e.getConfig().stake).toBe(2);
+    expect(e.getState().galeLevel).toBe(2);
+    expect(e.getState().logLines.some(l => /Ciclo REAL do laboratório/.test(l.msg))).toBe(true);
+    e.setExternalHold(null);
+    e.updateConfig({ paperMode: true });
+    expect(e.getConfig().paperMode).toBe(true);
+  });
+
+  it('com a trava, abortOp é recusado: não zera gale nem solta o lock da ordem do laboratório', () => {
+    const e = new BearBotEngine();
+    (e as any).state.galeLevel = 1;
+    (e as any).state.tradeLock = true;
+    e.setExternalHold('Ciclo REAL do laboratório em andamento.');
+    expect(e.abortOp()).toBe(false);
+    expect(e.getState().galeLevel).toBe(1);
+    expect(e.getState().tradeLock).toBe(true);
+    expect(e.getState().logLines.some(l => /Ciclo REAL do laboratório/.test(l.msg))).toBe(true);
+    e.setExternalHold(null);
+    expect(e.abortOp()).toBe(true);
+    expect(e.getState().galeLevel).toBe(0);
+  });
+
   it('a trava não impede o prepareTrade do próprio laboratório (a ordem real passa por ele)', () => {
     const e = new BearBotEngine();
     e.updateConfig({ paperMode: true, mode: 'over', digit: 1, activeSym: 'R_100' });

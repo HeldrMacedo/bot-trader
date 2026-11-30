@@ -443,7 +443,12 @@ export class PaperOperator {
     if (real) {
       const { kind, barrier } = toDerivContract(sel.key);
       const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout }) ?? false;
-      if (!ok) { this.sinceEntry = 0; return false; }
+      if (!ok) {
+        // a ponte só recusa com o gale do clássico fora do nível do ciclo: sem motivo o ciclo ficaria mudo
+        this.gateReason = 'O bot clássico recusou a ordem real (gale fora do nível do ciclo): use Encerrar ciclo.';
+        this.sinceEntry = 0;
+        return false;
+      }
     }
     this.pending = {
       external: real, stake, baseStake: cp.stake, galeLevel: this.galeLevel, payout: ctx.payout,

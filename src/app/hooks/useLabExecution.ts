@@ -23,11 +23,13 @@ export interface BridgeBot {
   setExternalHold(reason: string | null): void;
 }
 
-type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult'>;
+type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'requestMode'>;
 
 interface Args {
   labOn: boolean;
   hasAccount: boolean;
+  /** Identidade da conta Deriv ativa (o token ativo; null sem conta): o REAL foi confirmado para ela. */
+  accountId: string | null;
   bot: BridgeBot;
   actions: Actions;
 }
@@ -37,7 +39,7 @@ interface Args {
  * o que e quando; aqui o pedido vira `activeSym`/`mode`/`digit` + `executeTrade`, e o `TradeLog` real
  * volta como resultado. Stake, gale, stop win/loss e taxa continuam sendo do engine clássico.
  */
-export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void {
+export function useLabExecution({ labOn, hasAccount, accountId, bot, actions }: Args): void {
   const botRef = useRef(bot);
   const acc = useRef(hasAccount);
   const actionsRef = useRef(actions);
@@ -110,6 +112,14 @@ export function useLabExecution({ labOn, hasAccount, bot, actions }: Args): void
     actionsRef.current.setRealBridge(bridge);
     return () => { botRef.current.setExternalHold(null); actionsRef.current.setRealBridge(null); pending.current = null; };
   }, [labOn]);
+
+  // Conta trocou ou caiu: o REAL confirmado era de outra conta, então o laboratório volta ao papel (I2).
+  const prevAccount = useRef(accountId);
+  useEffect(() => {
+    const prev = prevAccount.current;
+    prevAccount.current = accountId;
+    if (labOn && prev !== null && prev !== accountId) actionsRef.current.requestMode('PAPEL');
+  }, [accountId, labOn]);
 
   // Liquidação: o engine clássico grava o TradeLog real e solta o lock.
   const { state } = bot;

@@ -252,6 +252,12 @@ export class BearBotEngine {
 
   // ── Config Updates ──
   updateConfig(updates: Partial<BotConfig>) {
+    if (this.externalHold && updates.paperMode !== undefined && updates.paperMode !== this.config.paperMode) {
+      // trocar Paper zera gale e lock: o resultado da ordem REAL do laboratório se perderia (I2)
+      this.addLog(`⛔ ${this.externalHold}`, 'warn');
+      const { paperMode: _held, ...rest } = updates;
+      updates = rest;
+    }
     const oldMulti = this.config.multiOn;
     const oldPaperMode = this.config.paperMode;
     const oldActiveSym = this.config.activeSym;
@@ -1821,9 +1827,9 @@ export class BearBotEngine {
 
   // ── Controles ──
   /**
-   * Trava externa (laboratório W/L com ciclo REAL aberto): impede ligar o robô e o disparo manual do
-   * clássico, que mexeriam em `activeSym`/`mode`/`digit` e no gale no meio do ciclo. Não bloqueia o
-   * `prepareTrade` (é por ele que a ordem do laboratório passa).
+   * Trava externa (laboratório W/L com ciclo REAL aberto): impede ligar o robô, o disparo manual, o
+   * abortar e a troca de Paper do clássico, que mexeriam em `activeSym`/`mode`/`digit`, no gale e no
+   * lock no meio do ciclo. Não bloqueia o `prepareTrade` (é por ele que a ordem do laboratório passa).
    */
   setExternalHold(reason: string | null) { this.externalHold = reason; }
   getExternalHold(): string | null { return this.externalHold; }
@@ -1845,7 +1851,8 @@ export class BearBotEngine {
 
   stopBot() { this.config.autoOn = false; this.addLog('🤖 Robô desligado', 'info'); this.notify(); }
 
-  abortOp() {
+  abortOp(): boolean {
+    if (this.externalHold) { this.addLog(`⛔ ${this.externalHold}`, 'warn'); this.notify(); return false; }
     this.config.autoOn = false; this.state.galeLevel = 0; this.state.curStake = this.config.stake;
     this.state.lossAcum = 0; this.state.parcelsLeft = 0;
     this.state.tradeLock = false; this.clearRecovery();
@@ -1855,6 +1862,7 @@ export class BearBotEngine {
     this.clearDigitLock();
     this.vlReset(); this.vlResetAllM();
     this.addLog('✋ Operação abortada', 'info'); this.notify();
+    return true;
   }
 
   /**

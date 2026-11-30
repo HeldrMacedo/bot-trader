@@ -50,6 +50,7 @@ export default function BearBotUltra() {
   useLabExecution({
     labOn: lab.config.labOn,
     hasAccount: isAuthenticated,
+    accountId: activeAccount?.token ?? null,
     bot: { state, config, executeExternal, resetGale, getLiveState, getLiveConfig, setExternalHold, hasLateContract },
     actions: lab.actions,
   });
@@ -205,7 +206,11 @@ export default function BearBotUltra() {
   const handleAccountToggle = async (isVirtual: boolean) => {
     const targetToken = accountInfo?.tokens?.find((t: any) => t.is_virtual === isVirtual)?.token;
     if (targetToken) {
-      abortOp();
+      // ciclo REAL do laboratório aberto: o engine recusa e loga o motivo; a conta não troca (I2)
+      if (!abortOp()) {
+        toast.error('Ciclo REAL do laboratório em andamento: espere terminar ou use Encerrar ciclo antes de trocar de conta.');
+        return;
+      }
       if (config.autoOn) {
         stopBot();
       }

@@ -126,6 +126,14 @@ describe('PaperOperator — modo REAL', () => {
     expect(op.isLocked()).toBe(false);
   });
 
+  it('pedido recusado pela ponte deixa o motivo em gateReason (o ciclo não fica mudo)', () => {
+    const { op, feed } = setup({ accept: false });
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    expect(op.gateReason).toMatch(/recusou/i);
+  });
+
   it('abortExternal (erro de compra) libera sem contar gale nem estouro', () => {
     const { op, feed } = setup();
     op.setMode('REAL');

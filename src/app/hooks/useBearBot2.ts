@@ -596,13 +596,15 @@ export function useBearBot() {
     return lateContractsRef.current.size > 0;
   }, []);
 
-  const abortOp = useCallback(() => {
+  /** Devolve false quando a trava do laboratório recusa: o contrato aberto segue sendo acompanhado. */
+  const abortOp = useCallback((): boolean => {
+    if (!engineRef.current.abortOp()) return false;
     clearSafetyTimeouts();
     openContractsRef.current.clear();
     pendingKindRef.current = null;
     settledIdsRef.current.clear();
-    engineRef.current.abortOp();
     setConfigState(engineRef.current.getConfig());
+    return true;
   }, [clearSafetyTimeouts]);
 
   const resetStats = useCallback(() => {
