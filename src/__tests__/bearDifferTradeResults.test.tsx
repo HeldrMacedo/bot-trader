@@ -69,14 +69,14 @@ describe('TradeResultsTable - últimas operações', () => {
     expect(screen.getByText('SIM')).toBeInTheDocument();
   });
 
-  it('keeps only the last ten operations on screen', () => {
+  it('lists every settled operation of the session (the table scrolls)', () => {
     for (let i = 0; i < 14; i++) {
       engine.settleContract(0.11, false, 'R_10', i % 10, 7, undefined, 'mk1');
     }
 
     renderTable();
-    // One header row plus ten data rows
-    expect(screen.getAllByRole('row')).toHaveLength(11);
+    // One header row plus fourteen data rows
+    expect(screen.getAllByRole('row')).toHaveLength(15);
   });
 
   it('lists the newest operation first', () => {

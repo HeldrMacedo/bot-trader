@@ -8,7 +8,6 @@ interface TradeResultsTableProps {
   engine: BearDifferEngine;
   state: EngineState;
   onExport: () => void;
-  limit?: number;
 }
 
 /**
@@ -19,7 +18,6 @@ export default function TradeResultsTable({
   engine,
   state,
   onExport,
-  limit = 10,
 }: TradeResultsTableProps) {
   const rows = state.trades;
   const empty = state.trades.length === 0;
