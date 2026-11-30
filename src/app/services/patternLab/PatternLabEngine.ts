@@ -1034,12 +1034,13 @@ export class PatternLabEngine {
 
   /** Métricas do item 18 no instante da entrada (a margem aqui é sempre ESTIMADA: fase sem validação). */
   private buildPatternMeta(sel: OperatorSelection): LabTradeMeta {
-    const view = this.symView(sel.sym);
+    const view = this.rankingView(sel.sym);
     const ranking = buildSymRanking(view, { topN: 1000, contractFilter: null, maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult }).exploratory;
     const idx = ranking.findIndex(r => r.key === sel.key && r.pattern === sel.pattern);
     const row = idx >= 0 ? ranking[idx] : null;
-    // Fora do ranking (abaixo de rankMinOcc ou além das 30 linhas): calcula direto na janela.
-    const stats = row?.stats ?? this.windowStats(sel.sym, sel.key, sel.pattern);
+    // As métricas são sempre da janela atual (com o tick que completou o padrão); só a posição
+    // e a origem vêm do ranking, que pode estar alguns ticks atrás (#21).
+    const stats = this.windowStats(sel.sym, sel.key, sel.pattern);
     const origins: PatternOrigin[] = row?.origins
       ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
     return {
@@ -1055,9 +1056,20 @@ export class PatternLabEngine {
       windowSize: this.cfg.windowSize,
       validationEntries: null,
       llr: null,
-      costPer1: row?.costPer1 ?? this.costFor(sel.sym, sel.key),
+      costPer1: this.costFor(sel.sym, sel.key),
       costRank: this.costRank(sel.sym, sel.key),
     };
+  }
+
+  /**
+   * SymView para a posição no ranking de uma entrada: reaproveita o último calculado (o que a
+   * tela mostrou) se a config e o livro não mudaram, mesmo com ticks novos. Reconstruir no tick da
+   * entrada custava ~2 ms dentro do `onTick` (#21).
+   */
+  private rankingView(sym: string): SymView {
+    const cached = this.symCache[sym];
+    if (cached && cached.cfgVersion === this.cfgVersion && cached.bookVersion === this.book.structure()) return cached.view;
+    return this.symView(sym);
   }
 
   /** Métricas da janela de um padrão específico (null se a janela ainda não tem dígitos suficientes). */

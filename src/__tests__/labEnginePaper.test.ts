@@ -3,6 +3,7 @@ import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
 import { mulberry32 } from '../app/services/patternLab/stats';
+import { buildSymRanking } from '../app/services/patternLab/ranking';
 
 const SYM = 'R_100', KEY = 'over:1';
 const W = 5, L = 0;
@@ -298,6 +299,27 @@ describe('engine — revisão da Fase 2', () => {
     expect(m.wilson).not.toBeNull();
     expect(m.margin).not.toBeNull();
     expect(m.expectationPer1).not.toBeNull();
+  });
+
+  it('tick com entrada não reconstrói o SymView: a posição vem do último ranking calculado (#21)', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, toDigits('WWW'));
+    // a tela acabou de calcular o ranking: é ele que o log leva como posição
+    const shown = buildSymRanking(e.getView().syms[SYM], { topN: 1000, contractFilter: null, maxGales: DEFAULT_LAB_CONFIG.maxGales, galeMult: DEFAULT_LAB_CONFIG.galeMult }).exploratory;
+    const idx = shown.findIndex(r => r.key === KEY && r.pattern === 'WWWL');
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const eng = e as unknown as { buildSymView: (s: string) => unknown };
+    const orig = eng.buildSymView.bind(e);
+    let builds = 0;
+    eng.buildSymView = (s: string) => { builds++; return orig(s); };
+    feed(e, toDigits('L'));
+    expect(builds).toBe(0);
+    feed(e, [7]);
+    const m = e.getView().paper.records[0].meta;
+    expect(m.rank).toBe(idx + 1);
+    expect(m.origins).toEqual(shown[idx].origins);
+    expect(m.wilson).not.toBeNull();
   });
 
   it('padrão manual cadastrado fora do ranking: origem manual', () => {
