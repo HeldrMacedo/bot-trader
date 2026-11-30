@@ -301,6 +301,7 @@ export class PatternLabEngine {
     // seleção restaurada de uma sessão anterior: o buffer de resultados volta com os últimos dígitos
     this.operator.prime(sym, sorted.slice(-8).map(t => t.digit));
     this.lastEpoch[sym] = sorted.length ? sorted[sorted.length - 1].epoch : -Infinity;
+    if (sorted.length && this.book.cutUncut(sym, sorted[sorted.length - 1].epoch)) this.touchLab(false);
     delete this.rngCache[sym];
     this.bump(sym);
     this.notify();

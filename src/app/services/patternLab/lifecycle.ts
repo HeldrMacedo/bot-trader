@@ -93,6 +93,20 @@ export class PatternBook {
 
   get(id: string): LabPattern | undefined { return this.map.get(id); }
 
+  /**
+   * Padrão do sym que entrou antes de haver histórico (importado ou manual na carga) ficou com corte 0:
+   * ganha como corte o último epoch da carga (#29). Só sem validação, para não mexer no que já foi medido.
+   */
+  cutUncut(sym: string, epoch: number): boolean {
+    let changed = false;
+    for (const p of this.map.values()) {
+      if (p.sym !== sym || p.cutEpoch !== 0 || p.validation.entries > 0) continue;
+      p.cutEpoch = epoch;
+      changed = true;
+    }
+    return changed;
+  }
+
   list(): LabPattern[] {
     return [...this.map.values()].sort((a, b) => a.sym.localeCompare(b.sym) || a.key.localeCompare(b.key) || a.pattern.localeCompare(b.pattern));
   }

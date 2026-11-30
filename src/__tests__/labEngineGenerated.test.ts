@@ -170,6 +170,17 @@ describe('engine — ações e persistência', () => {
     expect(p.cutEpoch).toBe(lastSeeded);
   });
 
+  it('#29: importado antes da carga do histórico ganha o corte quando o histórico chega', () => {
+    const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => Date.UTC(2026, 10, 28, 15), seed: 7 });
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: 'WWWW' }] }));
+    expect(pat(e)!.cutEpoch).toBe(0);
+    e.seed(SYM, random(600, 5).map((d, i) => ({ sym: SYM, epoch: 5000 + i, digit: d })));
+    expect(pat(e)!.cutEpoch).toBe(5599);
+    // com corte real, um seed seguinte (outra carga) não mexe
+    e.seed(SYM, random(700, 5).map((d, i) => ({ sym: SYM, epoch: 5000 + i, digit: d })));
+    expect(pat(e)!.cutEpoch).toBe(5599);
+  });
+
   it('JSON malformado nunca lança; linhas ruins são puladas e contadas', () => {
     const { e } = make(random(600, 5));
     for (const bad of ['', 'x', '{', 'null', '[]', '{"version":2}', '{"version":1,"patterns":3}']) {
