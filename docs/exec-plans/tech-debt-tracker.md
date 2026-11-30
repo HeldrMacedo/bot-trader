@@ -13,7 +13,6 @@ Levantada em 2026-11-21 durante a reestruturação da documentação.
 | 6 | P2 | `SharedRule` no schema sem uso no código (rota `/api/shared-rules` não existe; `sharedRules.test.ts` órfão foi removido); doc `COMMUNITY_RULES.md` removido | `prisma/schema.prisma` | Decidir: remover modelo (migração) ou reativar feature |
 | 7 | P2 | `bear-bot-ultra/` v1 em um único componente | `bearBotUltra.tsx` | Extrair engine/hook ou aposentar a v1 |
 | 8 | P2 | Rate limiter e estado do BotTrader em memória | `rateLimiter.js`, `copyTradingManager.ts` | Redis/DB se houver >1 instância |
-| 9 | P2 | Entradas comentadas de módulos extintos em `SideBar.tsx` (`/bot-analitico`, `/bot-strategy`) | `SideBar.tsx` ~linhas 116-122 | Apagar comentários |
 | 10 | P2 | `prisma/migrations` com nomes `init_postgres` apesar de provider MySQL; `prisma/dev.db` versionado | `prisma/` | Revisar migrações; tirar `dev.db` do git se não for fixture |
 | 11 | P2 | Docs `doc_bear_bot_*/README.md` extensos (300–620 linhas) | `wc -l` | Dividir por tópico, manter README curto com links |
 | 13 | P2 | Agente recorrente para caça de doc obsoleto e atualização de `QUALITY_SCORE.md` | — | `/loop` ou rotina agendada rodando `docsHarness` + revisão |

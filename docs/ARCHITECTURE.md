@@ -58,4 +58,4 @@ Prisma: `User`, `SharedRule` (sem uso no código, ver dívida), `Operation`, `Mo
 
 ## Removido (não existe mais no código)
 
-`bot-strategy`, `trade-mind-pro` (modo avançado, `AdvancedRulesEngine`, integração Gemini), `bot-analitico`, `advanced-bot`, `LegacyBridge` e `public/legacy/` (scripts JS legados), `Monitoring.ts` (probabilidade de 5 períodos), documento de regras da comunidade. A única referência ao legado no menu são entradas comentadas em `SideBar.tsx`.
+`bot-strategy`, `trade-mind-pro` (modo avançado, `AdvancedRulesEngine`, integração Gemini), `bot-analitico`, `advanced-bot`, `LegacyBridge` e `public/legacy/` (scripts JS legados), `Monitoring.ts` (probabilidade de 5 períodos), documento de regras da comunidade. `src/__tests__/architectureGuard.test.ts` falha se algum arquivo de `src/` voltar a citar a rota de um deles, mesmo em comentário.
