@@ -24,7 +24,72 @@ function sourceFiles(): string[] {
   return out;
 }
 
+/** Camada pura: engines, math, score, types e o laboratório (ARCHITECTURE.md, Camadas). */
+const PURE = /^src\/app\/services\/([^/]+(Engine|Math|\.score|\.types)\.ts|patternLab\/[^/]+\.ts)$/;
+/** Adaptadores do laboratório: únicos da camada pura que falam com armazenamento do navegador. */
+const STORAGE_ADAPTERS = ['src/app/services/patternLab/persistence.ts', 'src/app/services/patternLab/tickStore.ts'];
+
+const stripComments = (src: string) =>
+  src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+/** Violações de camada de um arquivo puro, com a correção sugerida. */
+function layerViolations(file: string, src: string): string[] {
+  const code = stripComments(src);
+  const out: string[] = [];
+  const imports = [...code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  for (const mod of imports) {
+    if (/^(react|react-dom|next)(\/|$)/.test(mod)) {
+      out.push(`${file}: importa ${mod}; lógica pura não conhece React/Next, mova para o hook`);
+    }
+    if (/DerivService|\/hooks\/|\(withSidebar\)/.test(mod)) {
+      out.push(`${file}: importa ${mod}; I/O entra por injeção (callbacks) a partir do hook`);
+    }
+  }
+  if (/\b(window|document)\b/.test(code)) out.push(`${file}: toca window/document; receba o valor por injeção`);
+  if (!STORAGE_ADAPTERS.includes(file) && /\b(localStorage|sessionStorage|indexedDB)\b/.test(code)) {
+    out.push(`${file}: toca armazenamento do navegador; injete um storage ou use um adaptador`);
+  }
+  return out;
+}
+
+/** Engine de cada bot e o que ela não pode importar. */
+const ENGINES: Record<string, RegExp> = {
+  'src/app/services/BearBot2Engine.ts': /BearDifferEngine|PatternLabEngine/,
+  'src/app/services/BearDifferEngine.ts': /BearBot2Engine|PatternLabEngine/,
+  'src/app/services/patternLab/PatternLabEngine.ts': /BearBot2Engine|BearDifferEngine/,
+};
+
+describe('detector de violação de camada', () => {
+  it('acusa import de React/Next, DerivService e hook', () => {
+    expect(layerViolations('x.ts', "import { useState } from 'react';")).toHaveLength(1);
+    expect(layerViolations('x.ts', "import Link from 'next/link';")).toHaveLength(1);
+    expect(layerViolations('x.ts', "import { DerivService } from './DerivService';")).toHaveLength(1);
+    expect(layerViolations('x.ts', "import { useBearBot2 } from '../hooks/useBearBot2';")).toHaveLength(1);
+  });
+  it('acusa window, document e armazenamento fora dos adaptadores', () => {
+    expect(layerViolations('x.ts', 'const w = window.innerWidth;')).toHaveLength(1);
+    expect(layerViolations('x.ts', 'localStorage.getItem("k");')).toHaveLength(1);
+    expect(layerViolations(STORAGE_ADAPTERS[0], 'localStorage.getItem("k");')).toEqual([]);
+  });
+  it('ignora comentários e identificadores parecidos', () => {
+    expect(layerViolations('x.ts', '// sem window aqui\n/* nem localStorage */\nconst windowSize = 3;')).toEqual([]);
+    expect(layerViolations('x.ts', "const url = 'https://x.com/a'; // window")).toEqual([]);
+  });
+});
+
 describe('estrutura do código', () => {
+  it('camada pura não importa React/Next/Deriv/hooks nem toca o navegador', () => {
+    const pure = sourceFiles().filter((f) => PURE.test(f));
+    expect(pure.length).toBeGreaterThan(20);
+    expect(pure.flatMap((f) => layerViolations(f, read(f)))).toEqual([]);
+  });
+
+  it('engine de um bot não importa engine de outro', () => {
+    const offenders = Object.entries(ENGINES).filter(([f, other]) => other.test(stripComments(read(f))));
+    // Código comum sobe para services/ com nome neutro.
+    expect(offenders.map(([f]) => f)).toEqual([]);
+  });
+
   it('nenhum arquivo cita rota de módulo extinto, nem em comentário', () => {
     const dead = /\/(bot-analitico|bot-strategy|trade-mind-pro|advanced-bot)\b/;
     const offenders = sourceFiles().filter((f) => dead.test(read(f)));

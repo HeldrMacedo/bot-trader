@@ -24,12 +24,12 @@ types  →  math/score (puro)  →  Engine (puro, sem React/window)  →  hook (
 Dependências permitidas apontam **para a esquerda**:
 
 - `types`/`math`/`score`: não importam nada de React, Deriv ou Next.
-- `Engine`: importa só `types`, `math`, `score`; recebe I/O por injeção (callbacks). `BearDifferEngine` cumpre isso (0 acessos a `window`); `BearBot2Engine` ainda toca `window`/`localStorage` (dívida).
+- `Engine`: importa só `types`, `math`, `score`; recebe I/O por injeção (callbacks). `BearDifferEngine`, `BearBot2Engine` e `PatternLabEngine` cumprem isso. No laboratório, só `persistence.ts` e `tickStore.ts` falam com armazenamento do navegador (adaptadores).
 - `hook`: ponto que fala com `DerivService.getInstance()`, `localStorage` de conta e `persistBotOperation` (`useBearBot2`, `useBearDiffer`; no Ultra v1 o próprio componente).
 - `UI`: consome só o hook e tipos. Não importa Engine para executar lógica (testes de UI podem importar para tipagem).
 - Engines de um bot não importam engines de outro. Código comum sobe para `services/` com nome neutro.
 
-Estas regras hoje são convenção; a verificação mecânica está na [dívida técnica](exec-plans/tech-debt-tracker.md).
+`src/__tests__/architectureGuard.test.ts` verifica as regras da camada pura (engines, `*Math`, `*.score`, `*.types`, `patternLab/`) e o isolamento entre engines; a regra da UI segue convenção.
 
 ## Deriv (resumo)
 

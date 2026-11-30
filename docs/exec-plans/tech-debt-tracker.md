@@ -8,8 +8,6 @@ Levantada em 2026-11-21 durante a reestruturação da documentação.
 | 1 | P0 | **Tokens reais no histórico do git** (`localstorage.md`, `docs/localStorage.md`, removidos do working tree) | `git log -- localstorage.md docs/localStorage.md` | Revogar o JWT (`JWT_SECRET` novo invalida todos) e o token Deriv `activeToken`; se o repo sair da máquina, reescrever histórico (`git filter-repo`) |
 | 2 | P1 | Script `lint` aponta para `bot-strategy/**` (módulo removido): lint não roda em nada | `package.json` linha `lint` | Apontar para `src/` e corrigir avisos; ou usar `eslint src` |
 | 3 | P1 | Dependências sem uso: `@tensorflow/*`, `json-rules-engine`, `@deriv/deriv-api` (nenhum import em `src/`) + regras webpack/`transpilePackages` de TensorFlow em `next.config.mjs` | `grep` em `src/` | Remover pacotes e config; checar `npm run build` |
-| 4 | P1 | `BearBot2Engine` acessa `window`/`localStorage` (17 ocorrências) | `grep -c` | Injetar storage/clock; subir acesso para `useBearBot2` |
-| 5 | P1 | Sem verificação mecânica de camadas/dependências | — | Teste estrutural (ex.: vitest varrendo imports de `services/*Engine.ts` proibindo `react`, `next`, `window`) com mensagem de correção |
 | 6 | P2 | `SharedRule` no schema sem uso no código (rota `/api/shared-rules` não existe; `sharedRules.test.ts` órfão foi removido); doc `COMMUNITY_RULES.md` removido | `prisma/schema.prisma` | Decidir: remover modelo (migração) ou reativar feature |
 | 7 | P2 | `bear-bot-ultra/` v1 em um único componente | `bearBotUltra.tsx` | Extrair engine/hook ou aposentar a v1 |
 | 8 | P2 | Rate limiter e estado do BotTrader em memória | `rateLimiter.js`, `copyTradingManager.ts` | Redis/DB se houver >1 instância |

@@ -45,7 +45,7 @@ npm run lint           # ESLint — ver dívida técnica: script aponta para mó
 1. **Repositório é a fonte da verdade.** Decisão tomada em conversa que importa vira doc, plano ou teste no repo.
 2. **TDD sempre.** Teste falhando primeiro, depois a implementação. Mudança sem teste é incompleta.
 3. **Bug real achado na análise: corrigir direto**, sem pedir permissão (ver memória do usuário).
-4. **Lógica pura fora do React.** Engines (`BearBot2Engine`, `BearDifferEngine`) não importam React nem devem tocar `window` (BearBot2Engine ainda toca — dívida); hooks (`useBearBot2`, `useBearDiffer`) fazem a ponte com `DerivService`.
+4. **Lógica pura fora do React.** Engines (`BearBot2Engine`, `BearDifferEngine`) não importam React nem tocam `window` (`architectureGuard.test.ts` verifica); hooks (`useBearBot2`, `useBearDiffer`) fazem a ponte com `DerivService`.
 5. **Deriv:** um singleton (`DerivService`) com dois canais — público (`ticks`, `ticks_history`, sem auth) e trading via OTP (`buy`/`proposal`/`balance`). Nunca usar `ws.derivws.com/websockets/v3` para ticks.
 6. **Persistência de operações:** hooks dos bots chamam `persistBotOperation` na liquidação; só conta **real**, nunca lança exceção.
 7. **Logout:** sempre `logout()` de `userService.js` (limpa localStorage e cookie).
