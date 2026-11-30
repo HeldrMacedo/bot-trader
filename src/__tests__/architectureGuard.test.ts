@@ -96,6 +96,20 @@ describe('estrutura do código', () => {
     expect(lint).toMatch(/^eslint src(\s|$)/);
   });
 
+  it('toda dependência de produção é importada em algum lugar', () => {
+    // Usadas sem import: framework, compilador e tipos.
+    const implicit = ['next', 'react-dom', 'typescript', '@types/react-dom'];
+    const roots = fs.readdirSync(ROOT).filter((f) => /\.(m?js|ts)$/.test(f));
+    const code = [...sourceFiles(), ...roots].map(read).join('\n');
+    const deps = Object.keys(JSON.parse(read('package.json')).dependencies);
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    const unused = deps.filter(
+      (d) => !implicit.includes(d) && !new RegExp(`['"]${esc(d)}(/[^'"]*)?['"]`).test(code),
+    );
+    // Remova com npm uninstall (e a config que só existia por ela).
+    expect(unused).toEqual([]);
+  });
+
   it('nenhum arquivo cita rota de módulo extinto, nem em comentário', () => {
     const dead = /\/(bot-analitico|bot-strategy|trade-mind-pro|advanced-bot)\b/;
     const offenders = sourceFiles().filter((f) => dead.test(read(f)));

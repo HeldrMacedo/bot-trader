@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Desativar Turbopack temporariamente para debugging
-  turbopack: {},
+  // Origens permitidas em desenvolvimento (túneis Cloudflare para acesso externo)
+  allowedDevOrigins: ['*.trycloudflare.com'],
 
   // Origens permitidas para Server Actions (evita erro CSRF/Origin mismatch em proxy/Nginx)
   experimental: {
@@ -14,9 +14,8 @@ const nextConfig = {
     },
   },
   
-  // Configurações para TensorFlow.js
-  webpack: (config, { isServer, dev }) => {
-    // Adicionar polyfills para TensorFlow.js
+  webpack: (config, { isServer }) => {
+    // Módulos de Node sem equivalente no navegador
     config.resolve.fallback = {
       ...config.resolve.fallback,
       fs: false,
@@ -32,23 +31,16 @@ const nextConfig = {
       });
     }
 
-    // Configurações para TensorFlow.js
-    config.module = {
-      ...config.module,
-      noParse: /node_modules\/@tensorflow\/tfjs\/(dist\/)?tf\.js$/,
-    };
-
     return config;
   },
 
-  // Headers de segurança + WebAssembly (necessário para TensorFlow.js)
+  // Headers de segurança
   async headers() {
     return [
       {
         source: '/(.*)',
         headers: [
-          // WebAssembly / TensorFlow.js
-          // credentialless permite CDNs externas (rsms.me, etc.) sem exigir CORP header
+          // Isolamento entre origens; credentialless permite CDNs externas (rsms.me, etc.) sem exigir CORP header
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
           // Segurança geral
@@ -96,9 +88,6 @@ const nextConfig = {
       },
     ];
   },
-
-  // Transpile TensorFlow.js
-  transpilePackages: ['@tensorflow/tfjs', '@tensorflow/tfjs-core', '@tensorflow/tfjs-converter', '@tensorflow/tfjs-backend-webgl'],
 
   // Desativar warnings de otimização
   compiler: {
