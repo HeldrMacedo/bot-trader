@@ -1661,8 +1661,12 @@ export class BearBotEngine {
     if (!p || p.sym !== sym) return;
     this.paperPending = null;
     const r = this.evaluatePaper(sym, p.kind, p.stake, p, exitDigit, p.prevDigit, p.entryDigit);
-    this.settleContract(r.profit, r.isLoss, p.kind, r.exitDig, r.audit);
+    // o TradeLog é do sym da pendência: o activeSym pode ter mudado com o lock ligado (#15)
+    this.settlingSym = p.sym;
+    try { this.settleContract(r.profit, r.isLoss, p.kind, r.exitDig, r.audit); } finally { this.settlingSym = null; }
   }
+
+  private settlingSym: string | null = null;
 
   private paperProfit(sym: string, ct: string, barrier: number, stake: number): number {
     let ratio = this.getPayout(sym, ct, barrier);
@@ -1757,7 +1761,7 @@ export class BearBotEngine {
     const isPaper = late ? false : this.config.paperMode;
 
     const newTrade: TradeLog = {
-      t: new Date().toISOString(), mercado: order?.sym ?? this.config.activeSym, modo: label, alvo,
+      t: new Date().toISOString(), mercado: order?.sym ?? this.settlingSym ?? this.config.activeSym, modo: label, alvo,
       audit: audit || { tick_previous: '—', tick_start: '—', tick_end: '—' },
       saiu: exitDig !== null ? exitDig : '—', stake: stakeUsed.toFixed(2),
       resultado: isLoss ? 'LOSS' : 'WIN', lucro: profit.toFixed(2),

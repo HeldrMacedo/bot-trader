@@ -190,3 +190,15 @@ describe('pendência de papel é descartada', () => {
     expect(e.getState().tradeLock).toBe(false);
   });
 });
+
+describe('papel: mercado do TradeLog (#15)', () => {
+  it('grava o sym da pendência, mesmo se o activeSym mudou com o lock ligado', () => {
+    const e = paperEngine();
+    e.processTick(SYM, 100.05, 5);
+    e.prepareTrade('over');
+    e.startPaperTrade('over');
+    e.updateConfig({ activeSym: 'R_50' });
+    e.processTick(SYM, 100.07, 7);
+    expect(e.getState().trades[0].mercado).toBe(SYM);
+  });
+});
