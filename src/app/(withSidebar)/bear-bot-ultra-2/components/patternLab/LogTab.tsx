@@ -63,13 +63,23 @@ export default function LogTab({ paper, actions }: { paper: PaperView; actions: 
         <p className="text-[11px] text-[#8593aa]">
           Cada entrada guarda o padrão, as métricas do ranking, o payout e o custo daquele momento. O CSV inclui também as entradas do controle.
         </p>
-        <button
-          type="button"
-          onClick={() => download(actions.exportCsv())}
-          className="text-[11px] px-3 py-1.5 rounded-md border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60"
-        >
-          Baixar CSV
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => download(actions.exportCsv())}
+            className="text-[11px] px-3 py-1.5 rounded-md border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60"
+          >
+            Baixar CSV
+          </button>
+          {/* `;` e vírgula decimal: o Excel em português abre o CSV padrão numa coluna só */}
+          <button
+            type="button"
+            onClick={() => download(actions.exportCsv({ excelBr: true }))}
+            className="text-[11px] px-3 py-1.5 rounded-md border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60"
+          >
+            CSV para Excel (pt-BR)
+          </button>
+        </div>
       </div>
 
       {paper.byPattern.length > 0 && <ByPatternTable testId="by-pattern" title="Papel por padrão" rows={paper.byPattern} />}

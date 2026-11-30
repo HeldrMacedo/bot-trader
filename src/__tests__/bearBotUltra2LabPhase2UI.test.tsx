@@ -251,6 +251,8 @@ describe('aba Log', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Baixar CSV' }));
     expect(actions.spy.exportCsv).toHaveBeenCalledTimes(1);
     expect(createUrl).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'CSV para Excel (pt-BR)' }));
+    expect(actions.spy.exportCsv).toHaveBeenLastCalledWith({ excelBr: true });
   });
 
   it('lista as entradas de papel com [PAPEL], resultado e saldo', () => {

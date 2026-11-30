@@ -211,25 +211,36 @@ export const LAB_CSV_HEADER = [
   'gale', 'stake_base', 'stake', 'digito_entrada', 'digito_saida', 'resultado', 'lucro', 'saldo',
 ];
 
-const cell = (v: string | number | null | undefined): string => {
+const cell = (v: string | number | null | undefined, sep: string): string => {
   if (v === null || v === undefined) return '';
   const s = String(v);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return s.includes(sep) || /["\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const num = (v: number | null, digits: number): string => (v === null || !Number.isFinite(v) ? '' : v.toFixed(digits));
 
-/** O id leva prefixo do tipo (P papel, R real, C controle): cada lista numera a partir de 1. Uma linha por entrada, mais nova primeiro (a ordem do ledger). Ponto decimal; separador vírgula. */
-export function exportLabTradesCSV(records: LabTradeRecord[]): string {
-  const lines = [LAB_CSV_HEADER.join(',')];
+export interface LabCsvOptions {
+  /** Excel em português: `;` entre colunas e vírgula decimal (com `,` e ponto decimal ele abre tudo numa coluna só). */
+  excelBr?: boolean;
+}
+
+/**
+ * O id leva prefixo do tipo (P papel, R real, C controle): cada lista numera a partir de 1. Uma linha por entrada, mais nova
+ * primeiro (a ordem do ledger). Padrão: vírgula e ponto decimal; `excelBr`: ponto e vírgula e vírgula decimal (#20).
+ * `posicao_ranking` é a posição no ranking completo do par (sem o corte do topN nem o filtro da tela): pode diferir da vista no card.
+ */
+export function exportLabTradesCSV(records: LabTradeRecord[], opts: LabCsvOptions = {}): string {
+  const sep = opts.excelBr ? ';' : ',';
+  const fix = (v: number, digits: number): string => (opts.excelBr ? v.toFixed(digits).replace('.', ',') : v.toFixed(digits));
+  const num = (v: number | null, digits: number): string => (v === null || !Number.isFinite(v) ? '' : fix(v, digits));
+  const lines = [LAB_CSV_HEADER.join(sep)];
   for (const r of records) {
     const m = r.meta;
     lines.push([
       `${m.kind === 'controle' ? 'C' : r.mode === 'REAL' ? 'R' : 'P'}${r.id}`, r.t, r.mode, m.kind, r.sym, r.key, r.pattern, m.patternLen, m.origins.join('+'), m.status ?? '',
       m.rank, num(m.wilson, 4), num(m.margin, 4), m.marginKind, num(m.expectationPer1, 4), num(r.payout, 4), m.windowSize,
       m.validationEntries, num(m.llr, 4), num(m.costPer1, 4), m.costRank,
-      r.galeLevel, r.baseStake.toFixed(2), r.stake.toFixed(2), r.entryDigit, r.exitDigit, r.result, r.profit.toFixed(2),
-      r.balance === null ? '' : r.balance.toFixed(2),
-    ].map(cell).join(','));
+      r.galeLevel, fix(r.baseStake, 2), fix(r.stake, 2), r.entryDigit, r.exitDigit, r.result, fix(r.profit, 2),
+      r.balance === null ? '' : fix(r.balance, 2),
+    ].map(v => cell(v, sep)).join(sep));
   }
   return lines.join('\n');
 }

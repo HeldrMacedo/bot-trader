@@ -6,6 +6,7 @@ import { clampLabConfig } from '../services/patternLab/contracts';
 import { LabRuntime, type LabRuntimeDeps, type LabRuntimeStatus } from '../services/patternLab/labRuntime';
 import { loadLabConfig, saveLabConfig } from '../services/patternLab/persistence';
 import type { ExternalResult } from '../services/patternLab/decision';
+import type { LabCsvOptions } from '../services/patternLab/ledger';
 import type { LabView, RealBridge } from '../services/patternLab/PatternLabEngine';
 import type { RngHealth } from '../services/patternLab/rngHealth';
 import { openTickStore } from '../services/patternLab/tickStore';
@@ -50,7 +51,7 @@ export interface LabActions {
   selectManual(sel: { sym: string; key: string; pattern: string }, opts?: { confirmUnvalidated?: boolean }): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean };
   clearManual(): { ok: true } | { ok: false; reason: string };
   resetPaper(): void;
-  exportCsv(): string;
+  exportCsv(opts?: LabCsvOptions): string;
   generateNow(): Promise<void>;
   pinPattern(id: string, on: boolean): void;
   removePattern(id: string): boolean;
@@ -179,7 +180,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     selectManual: (sel, o) => runtimeRef.current?.engine?.selectManual(sel, o) ?? NOT_READY,
     clearManual: () => runtimeRef.current?.engine?.clearManual() ?? NOT_READY,
     resetPaper: () => { runtimeRef.current?.engine?.resetPaper(); },
-    exportCsv: () => runtimeRef.current?.engine?.exportTradesCSV() ?? '',
+    exportCsv: (opts?: LabCsvOptions) => runtimeRef.current?.engine?.exportTradesCSV(opts) ?? '',
     generateNow: async () => { await runtimeRef.current?.engine?.generateNow(); },
     pinPattern: (id, on) => { runtimeRef.current?.engine?.pinPattern(id, on); },
     removePattern: (id) => runtimeRef.current?.engine?.removePattern(id) ?? false,

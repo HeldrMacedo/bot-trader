@@ -150,6 +150,25 @@ describe('exportLabTradesCSV', () => {
   it('lista vazia: só o cabeçalho', () => {
     expect(exportLabTradesCSV([])).toBe(LAB_CSV_HEADER.join(','));
   });
+
+  it('Excel pt-BR (#20): ponto e vírgula entre colunas e vírgula decimal', () => {
+    const l = new PaperLedger(100);
+    l.add(rec({ meta: { ...META, origins: ['janela', 'manual'] } }));
+    const lines = exportLabTradesCSV(l.records, { excelBr: true }).split('\n');
+    expect(lines[0]).toBe(LAB_CSV_HEADER.join(';'));
+    const cells = lines[1].split(';');
+    expect(cells).toHaveLength(LAB_CSV_HEADER.length);
+    expect(cells[LAB_CSV_HEADER.indexOf('wilson')]).toBe('0,7100');
+    expect(cells[LAB_CSV_HEADER.indexOf('lucro')]).toBe('0,20');
+    expect(cells[LAB_CSV_HEADER.indexOf('saldo')]).toBe('100,20');
+    expect(cells[LAB_CSV_HEADER.indexOf('data')]).toBe('2026-11-28T15:00:00.000Z');
+  });
+
+  it('Excel pt-BR: texto com ponto e vírgula vai entre aspas', () => {
+    const l = new PaperLedger(100);
+    l.add(rec({ pattern: 'WW;WL' }));
+    expect(exportLabTradesCSV(l.records, { excelBr: true }).split('\n')[1]).toContain('"WW;WL"');
+  });
 });
 
 describe('CSV: id único entre papel, real e controle (#20)', () => {

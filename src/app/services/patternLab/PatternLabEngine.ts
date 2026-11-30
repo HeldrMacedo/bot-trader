@@ -4,7 +4,7 @@ import { buildCostTable, formatCents, type CostTableRow } from './cost';
 import { PaperOperator, type OperatorSelection, type OperatorPhase, type RealEntryRequest, type ExternalResult } from './decision';
 import { eligibleForAuto, selectEntry, type AutoCandidate } from './autoSelect';
 import { VolatilityPause } from './pause';
-import { PaperLedger, exportLabTradesCSV, type DaySummary, type PatternSummary, type LedgerTotals, type ContractSummary } from './ledger';
+import { PaperLedger, exportLabTradesCSV, type LabCsvOptions, type DaySummary, type PatternSummary, type LedgerTotals, type ContractSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
 import { isDiscoveryWorkerBroken, runDiscovery } from './discoveryRunner';
@@ -432,9 +432,9 @@ export class PatternLabEngine {
   }
 
   /** CSV do log do laboratório (padrões operados e controle), mais novo primeiro. */
-  exportTradesCSV(): string {
+  exportTradesCSV(opts: LabCsvOptions = {}): string {
     const all = [...this.ledger.records, ...this.operator.realRecords, ...this.control.records].sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
-    return exportLabTradesCSV(all);
+    return exportLabTradesCSV(all, opts);
   }
 
   /** Papel operacional e controle no mesmo snapshot, para o comparativo valer entre sessões. */
