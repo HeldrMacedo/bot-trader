@@ -158,3 +158,24 @@ describe('ControlGroup', () => {
   });
 });
 
+
+describe('ControlGroup — contrato desativado (#17)', () => {
+  it('entrada aberta de contrato que saiu dos ativos liquida no próximo tick e o gale do par zera', () => {
+    const g = new ControlGroup(3);
+    g.onTick('R_100', 4, ctx({ keys: ['over:1'], rateFor: () => 1 }));   // abre a entrada
+    g.onTick('R_100', 0, ctx({ keys: [] }));                              // over:1 desativado: LOSS liquida
+    expect(g.records).toHaveLength(1);
+    expect(g.records[0]).toMatchObject({ key: 'over:1', result: 'LOSS', exitDigit: 0 });
+    // reativado: recomeça no nível 0 (o ciclo não continuou enquanto esteve fora)
+    g.onTick('R_100', 4, ctx({ keys: ['over:1'], rateFor: () => 1 }));
+    g.onTick('R_100', 7, ctx({ keys: ['over:1'], rateFor: () => 0 }));
+    expect(g.records[0]).toMatchObject({ galeLevel: 0, stake: 1 });
+  });
+
+  it('entrada aberta de outro sym não liquida com o tick deste', () => {
+    const g = new ControlGroup(3);
+    g.onTick('R_50', 4, ctx({ keys: ['over:1'], rateFor: () => 1 }));
+    g.onTick('R_100', 0, ctx({ keys: [] }));
+    expect(g.records).toHaveLength(0);
+  });
+});

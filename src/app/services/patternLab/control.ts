@@ -68,6 +68,8 @@ export class ControlGroup {
   private pairs = new Map<string, PairState>();
   private ledger = new PaperLedger(0, true);
   private discarded = 0;
+  /** Pares com entrada aberta (`sym|key`): a entrada de contrato desativado ainda liquida (#17). */
+  private open = new Set<string>();
 
   constructor(private seed: number) {}
 
@@ -76,11 +78,20 @@ export class ControlGroup {
 
   reset(): void {
     this.pairs.clear();
+    this.open.clear();
     this.ledger = new PaperLedger(0, true);
     this.discarded = 0;
   }
 
   onTick(sym: string, digit: number, ctx: ControlTickCtx): void {
+    // contrato que saiu dos ativos com entrada aberta: liquida agora e o ciclo do par acaba
+    for (const id of this.open) {
+      const [s, key] = id.split('|');
+      if (s !== sym || ctx.keys.includes(key)) continue;
+      const st = this.pairs.get(id)!;
+      this.settle(sym, key, st, digit, ctx);
+      st.galeLevel = 0;
+    }
     for (const key of ctx.keys) {
       const st = this.pair(sym, key);
       if (st.pending) this.settle(sym, key, st, digit, ctx);
@@ -92,6 +103,7 @@ export class ControlGroup {
         stake: +Math.pow(ctx.params.galeMult, st.galeLevel).toFixed(2),
         payout, entryDigit: digit, level: st.galeLevel, meta: ctx.metaFor(key),
       };
+      this.open.add(`${sym}|${key}`);
     }
   }
 
@@ -161,6 +173,7 @@ export class ControlGroup {
   private settle(sym: string, key: string, st: PairState, digit: number, ctx: ControlTickCtx): void {
     const p = st.pending!;
     st.pending = null;
+    this.open.delete(`${sym}|${key}`);
     const win = outcomeOf(digit, key);
     const profit = win ? +(p.stake * p.payout).toFixed(2) : -p.stake;
     this.ledger.add({

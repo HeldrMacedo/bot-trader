@@ -163,7 +163,7 @@ describe('engine — grupo de controle', () => {
     // com gale a entrada só abre quando livre: a taxa efetiva fica um pouco abaixo de 1/16
     expect(entries / 20000).toBeGreaterThan(0.03);
     expect(entries / 20000).toBeLessThan(1 / 16 + 0.01);
-  });
+  }, 20_000); // 20 mil ticks pelo engine inteiro: teste de lógica, o tempo é do labEngine
 });
 
 describe('engine — log e CSV', () => {
@@ -391,5 +391,27 @@ describe('engine — ciclo do papel sobrevive a recarregar (#18)', () => {
     const b = make({}, random(400, 1));
     expect(() => b.restorePaper(snap)).not.toThrow();
     expect(b.getView().paper.selection).toBeNull();
+  });
+});
+
+describe('engine — contrato desativado com seleção do papel (#17)', () => {
+  const without = (key: string) => DEFAULT_LAB_CONFIG.contracts.map(c => (`${c.kind}:${c.digit}` === key ? { ...c, enabled: false } : c));
+
+  it('seleção sem ciclo aberto é solta', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    e.updateConfig({ contracts: without(KEY) });
+    expect(e.getView().paper.selection).toBeNull();
+  });
+
+  it('seleção no meio do gale termina o ciclo (D29) e é solta no fim dele', () => {
+    const e = make({}, random(400, 1));
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    feed(e, [...toDigits('WWWL'), L]);                 // gale 1
+    e.updateConfig({ contracts: without(KEY) });
+    expect(e.getView().paper.selection).not.toBeNull();
+    feed(e, [...toDigits('WWWL'), 7]);                 // gale 1 vence com o payout guardado
+    expect(e.getView().paper.records[0]).toMatchObject({ galeLevel: 1, result: 'WIN' });
+    expect(e.getView().paper.selection).toBeNull();
   });
 });

@@ -254,6 +254,7 @@ export class PatternLabEngine {
         this.bump(sym);
       }
       this.payoutVersion++;
+      if (this.releaseInactiveSelection()) this.touchPaper();
     }
     if ('manualPatterns' in partial || 'contracts' in partial || 'differAll' in partial) this.syncManual();
     if (this.ledger.records.length === 0 && this.ledger.start !== this.cfg.paperBalanceStart) {
@@ -991,6 +992,17 @@ export class PatternLabEngine {
       if (target !== 'REAL' || (this.bridge && this.bridge.available() === null)) op.setMode(target);
     }
     if (this.cfg.exec === 'auto' && !op.isLocked() && op.selection && op.phase() === 'waiting') op.clear();
+    this.releaseInactiveSelection();
+  }
+
+  /**
+   * Seleção de contrato desativado (#17): sem ciclo aberto é solta já; no meio do gale o ciclo termina
+   * como começou (D29, com o payout guardado) e ela é solta no fim dele.
+   */
+  private releaseInactiveSelection(): boolean {
+    const sel = this.operator.selection;
+    if (!sel || this.operator.isLocked() || activeContractKeys(this.cfg).includes(sel.key)) return false;
+    return this.operator.clear().ok;
   }
 
   private buildExecView(): ExecView {
