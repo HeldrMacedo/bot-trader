@@ -163,7 +163,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           ) : tab === 'ranking' ? (
             <div className="flex flex-col gap-4">
               {MARKETS.map(m => (
-                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} mode={view.exec.mode} generated={view.generated.patterns} />
+                <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} mode={view.exec.mode} generated={view.generated.patterns} pauseMs={view.exec.pauses.find(p => p.sym === m.sym)?.remainingMs ?? null} />
               ))}
             </div>
           ) : tab === 'generated' ? (

@@ -33,6 +33,8 @@ export const LAB_HINTS = {
     'Vezes que a sequência de losses passou do ciclo de gale configurado (gales + entrada inicial).',
   entradas:
     'Estimativa de quantas entradas seriam precisas para provar a vantagem atual. "Não comprovável" = a assertividade não passa do empate.',
+  prova:
+    'Prova SPRT fora da amostra: LLR acumulado / entradas de validação. Aprova quando o LLR passa do limite superior com as entradas mínimas; reprova no inferior. "—" = padrão fora do livro (só janela).',
   frequencia:
     'Participação de cada dígito no histórico longo. Com RNG justo cada um fica perto de 10%.',
   quiquadrado:

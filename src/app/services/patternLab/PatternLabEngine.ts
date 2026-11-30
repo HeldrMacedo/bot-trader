@@ -57,6 +57,8 @@ export interface SymView {
   contracts: ContractView[];
   /** Ranking exploratório da janela (não validado): até 30 por contrato, melhores primeiro. */
   windowPatterns: WindowPatternView[];
+  /** Padrões do livro (`contrato|padrão`) com o prefixo no fim da fita: falta 1 tick para disparar. */
+  formingBook: string[];
 }
 
 /**
@@ -191,7 +193,7 @@ export class PatternLabEngine {
   private lastEpoch: Record<string, number> = {};
   private payouts: Record<string, Record<string, number | null>> = {};
   private symVersion: Record<string, number> = {};
-  private symCache: Record<string, { version: number; cfgVersion: number; view: SymView }> = {};
+  private symCache: Record<string, { version: number; cfgVersion: number; bookVersion: number; view: SymView }> = {};
   private cfgVersion = 0;
   private viewCache: { sig: string; view: LabView } | null = null;
   private listeners = new Set<() => void>();
@@ -1137,9 +1139,11 @@ export class PatternLabEngine {
   private symView(sym: string): SymView {
     const version = this.symVersion[sym] ?? 0;
     const cached = this.symCache[sym];
-    if (cached && cached.version === version && cached.cfgVersion === this.cfgVersion) return cached.view;
+    // o livro entra no exploratório (gerados) e no PADRÃO FORMANDO dos validados
+    const bookVersion = this.book.structure();
+    if (cached && cached.version === version && cached.cfgVersion === this.cfgVersion && cached.bookVersion === bookVersion) return cached.view;
     const view = this.buildSymView(sym);
-    this.symCache[sym] = { version, cfgVersion: this.cfgVersion, view };
+    this.symCache[sym] = { version, cfgVersion: this.cfgVersion, bookVersion, view };
     return view;
   }
 
@@ -1165,6 +1169,8 @@ export class PatternLabEngine {
     const keys = activeContractKeys(cfg);
     const contracts: ContractView[] = [];
     const rows: WindowPatternView[] = [];
+    const formingBook: string[] = [];
+    const book = this.book.list().filter(p => p.sym === sym && p.status !== 'reprovado');
 
     for (const key of keys) {
       const payout = this.payouts[sym]?.[key] ?? null;
@@ -1194,6 +1200,19 @@ export class PatternLabEngine {
         const stats = st ? scorePattern(st, natural, payout, cfg.z) : emptyScored(natural, payout);
         top.push({ key, pattern: m, stats, forming: false, origins: ['manual'] });
       }
+      // Exploratório = janela + candidatos + manuais (item 10B): gerados ainda sem aprovação entram
+      // com as métricas da janela; o APROVADO tem a própria seção (Validados) e só ganha a etiqueta.
+      for (const p of book) {
+        if (p.key !== key) continue;
+        if (isForming(tape, p.pattern)) formingBook.push(`${key}|${p.pattern}`);
+        if (p.origin !== 'gerado') continue;
+        const found = top.find(r => r.pattern === p.pattern);
+        if (found) { found.origins = mergeOrigins(found.origins, ['gerado']); continue; }
+        if (p.status === 'aprovado') continue;
+        const st = scanned.get(p.pattern);
+        const stats = st ? scorePattern(st, natural, payout, cfg.z) : emptyScored(natural, payout);
+        top.push({ key, pattern: p.pattern, stats, forming: false, origins: ['gerado'] });
+      }
       for (const r of top) r.forming = isForming(tape, r.pattern);
       rows.push(...top);
     }
@@ -1201,7 +1220,7 @@ export class PatternLabEngine {
     return {
       sym, collecting, historyCount: h.length,
       lastEpoch: h.length ? h[h.length - 1].epoch : null,
-      contracts, windowPatterns: rows,
+      contracts, windowPatterns: rows, formingBook,
     };
   }
 }

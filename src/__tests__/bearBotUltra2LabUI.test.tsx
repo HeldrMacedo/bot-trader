@@ -228,7 +228,8 @@ describe('VolatilityCard', () => {
     const card = screen.getByTestId('vol-card-R_100');
     expect(within(card).getByText(/margem estimada \(não validada\)/i)).toBeDefined();
     expect(within(card).getAllByText('janela').length).toBeGreaterThan(0);
-    expect(within(card).queryByText(/^Validados/)).toBeNull();
+    // #40: a seção Validados (item 10A) fica no card, separada do exploratório
+    expect(within(card).getByText(/^Validados · margem validada/)).toBeDefined();
   });
 
   it('TOP 5 por padrão e TOP 10 quando configurado', () => {

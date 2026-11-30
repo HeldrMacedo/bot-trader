@@ -1,5 +1,6 @@
 import { costRow } from './cost';
-import type { SymView } from './PatternLabEngine';
+import { theoreticalP } from './contracts';
+import type { GeneratedPatternView, SymView } from './PatternLabEngine';
 import type { LabStatus, PatternOrigin, ScoredStats } from './types';
 
 /** Linha do ranking (exploratório ou validado) de uma volatilidade. */
@@ -16,6 +17,8 @@ export interface RankedRow {
   validationEntries: number;
   /** Custo por $1 do contrato com a taxa teórica; null sem payout. */
   costPer1: number | null;
+  /** Prova SPRT do padrão no livro (LLR, limites e entradas); null fora do livro. */
+  proof?: { llr: number; A: number; B: number; entries: number } | null;
 }
 
 const ORIGIN_ORDER: PatternOrigin[] = ['janela', 'gerado', 'manual'];
@@ -67,24 +70,59 @@ export interface RankingOptions {
 }
 
 export interface SymRanking {
-  /** Aprovados fora da amostra. Vazio até a Fase 3. */
+  /** Aprovados fora da amostra (item 10A): margem e métricas VALIDADAS. */
   validated: RankedRow[];
-  /** Ranking da janela (e padrões manuais): margem ESTIMADA, não validada. */
+  /** Janela + candidatos gerados + manuais (item 10B): margem ESTIMADA, não validada. */
   exploratory: RankedRow[];
 }
 
-export function buildSymRanking(view: SymView, opts: RankingOptions): SymRanking {
+/**
+ * Ranking de uma volatilidade. `book` são os padrões do livro (aba Gerados): os APROVADOS desta
+ * volatilidade formam a seção Validados, e toda linha que está no livro leva a prova SPRT.
+ */
+export function buildSymRanking(view: SymView, opts: RankingOptions, book: GeneratedPatternView[] = []): SymRanking {
   const costByKey = new Map<string, number | null>();
   for (const c of view.contracts) {
     costByKey.set(c.key, costRow({ sym: view.sym, key: c.key, payout: c.payout, measured: null, n: 0 }, opts).costPer1);
   }
+  const inFilter = (key: string) => opts.contractFilter === null || key === opts.contractFilter;
+  const mine = book.filter(g => g.sym === view.sym && costByKey.has(g.key));
+  const byId = new Map(mine.map(g => [`${g.key}|${g.pattern}`, g]));
+
   const rows: RankedRow[] = view.windowPatterns
-    .filter(r => opts.contractFilter === null || r.key === opts.contractFilter)
-    .map(r => ({
-      sym: view.sym, key: r.key, pattern: r.pattern, origins: r.origins, status: null,
-      stats: r.stats, forming: r.forming, validationEntries: 0,
-      costPer1: costByKey.get(r.key) ?? null,
-    }));
+    .filter(r => inFilter(r.key))
+    .map(r => {
+      const g = byId.get(`${r.key}|${r.pattern}`);
+      return {
+        sym: view.sym, key: r.key, pattern: r.pattern, origins: r.origins, status: g?.status ?? null,
+        stats: r.stats, forming: r.forming, validationEntries: g?.validation.entries ?? 0,
+        costPer1: costByKey.get(r.key) ?? null, proof: g ? g.sprt : null,
+      };
+    });
   rows.sort(compareRanked);
-  return { validated: [], exploratory: rows.slice(0, opts.topN) };
+
+  const forming = new Set(view.formingBook ?? []);
+  const validated: RankedRow[] = mine
+    .filter(g => g.status === 'aprovado' && inFilter(g.key))
+    .map(g => validatedRow(view, g, costByKey.get(g.key) ?? null, forming.has(`${g.key}|${g.pattern}`)));
+  validated.sort(compareRanked);
+  return { validated: validated.slice(0, opts.topN), exploratory: rows.slice(0, opts.topN) };
+}
+
+/** Linha de um APROVADO com as métricas FORA da amostra (validação sombra), não as da janela. */
+function validatedRow(view: SymView, g: GeneratedPatternView, costPer1: number | null, forming: boolean): RankedRow {
+  const c = view.contracts.find(x => x.key === g.key);
+  const v = g.validation;
+  const disc = g.discovery?.stats;
+  return {
+    sym: view.sym, key: g.key, pattern: g.pattern, origins: [g.origin], status: g.status,
+    stats: {
+      occurrences: v.entries, wins: v.wins, losses: v.losses, rawAccuracy: g.validatedAccuracy ?? 0,
+      maxLossStreak: disc?.maxLossStreak ?? 0, minLossStreak: disc?.minLossStreak ?? 0, avgLossStreak: disc?.avgLossStreak ?? 0,
+      galeBusts: v.busts, wilson: g.validatedWilson ?? 0, naturalRate: c?.naturalRate ?? theoreticalP(g.key),
+      advantagePts: g.validatedAccuracy === null ? 0 : (g.validatedAccuracy - theoreticalP(g.key)) * 100,
+      breakEven: c?.breakEven ?? null, margin: g.validatedMargin, expectationPer1: g.validatedExpectation, requiredEntries: null,
+    },
+    forming, validationEntries: v.entries, costPer1, proof: g.sprt,
+  };
 }

@@ -4,14 +4,14 @@ import { useState, type ReactNode } from 'react';
 import { contractLabel } from '../../../../services/patternLab/contracts';
 import { formatPattern } from '../../../../services/patternLab/patternMath';
 import type { GeneratedPatternView, PaperView, SymView } from '../../../../services/patternLab/PatternLabEngine';
-import { buildSymRanking } from '../../../../services/patternLab/ranking';
+import { buildSymRanking, type RankedRow } from '../../../../services/patternLab/ranking';
 import type { LabActions } from '../../../../hooks/useBearPatternLab';
 import type { LabConfig } from '../../../../services/patternLab/types';
 import HelpTip from '../HelpTip';
 import LabPatternText from './LabPatternText';
 import { LAB_HINTS, type LabHintKey } from './labHints';
 import { WINDOW_BUFFER } from '../../../../services/patternLab/types';
-import { STATUS, contractTone, fmtCents, fmtEntries, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
+import { STATUS, contractTone, fmtCents, fmtEntries, fmtLlr, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
 import { formatCents } from '../../../../services/patternLab/cost';
 
 interface Props {
@@ -26,6 +26,8 @@ interface Props {
   generated?: GeneratedPatternView[];
   /** null = todos os contratos. */
   contractFilter: string | null;
+  /** Tempo restante da pausa desta volatilidade (item 15); null = não pausada. */
+  pauseMs?: number | null;
 }
 
 /** Colunas de texto ficam à esquerda; números à direita. */
@@ -46,6 +48,7 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Expectativa/$1', hint: 'expectativa', tipLabel: 'Expectativa por $1' },
   { label: 'Loss máx.', hint: 'lossMax', tipLabel: 'Loss máximo' },
   { label: 'Estouros de gale', hint: 'estouros', tipLabel: 'Estouros' },
+  { label: 'Prova (LLR / entradas)', hint: 'prova', tipLabel: 'Prova' },
   { label: 'Entradas p/ provar', hint: 'entradas', tipLabel: 'Entradas necessárias' },
   { label: 'Custo/$1', hint: 'custo', tipLabel: 'Custo por $1 do contrato' },
   { label: 'Resultado papel', hint: 'resultadoPapel', tipLabel: 'Resultado em papel' },
@@ -53,13 +56,19 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Ação', hint: null },
 ];
 
-export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated }: Props) {
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated, pauseMs = null }: Props) {
   const [error, setError] = useState<string | null>(null);
-  const rows = buildSymRanking(view, {
+  const ranking = buildSymRanking(view, {
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
-  }).exploratory;
+  }, generated ?? []);
+  const rows = ranking.exploratory;
+  const validated = ranking.validated;
   const sel = paper.selection;
-  const statusBy = new Map((generated ?? []).filter(g => g.sym === sym).map(g => [`${g.key}|${g.pattern}`, g]));
   const realBy = new Map(paper.real.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const real = mode === 'REAL';
@@ -72,8 +81,11 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
     setError('reason' in r ? r.reason : null);
   };
   // Só olha as linhas exibidas: entre dezenas de padrões da janela quase sempre algum "forma".
-  const formingIdx = rows.findIndex(r => r.forming);
-  const formingRow = formingIdx >= 0 ? rows[formingIdx] : null;
+  // Validado formando vem antes: é o único que o automático REAL pode operar.
+  const formingVal = validated.findIndex(r => r.forming);
+  const formingIdx = formingVal >= 0 ? formingVal : rows.findIndex(r => r.forming);
+  const formingRow = formingVal >= 0 ? validated[formingVal] : formingIdx >= 0 ? rows[formingIdx] : null;
+  const formingLabel = formingVal >= 0 ? `VALIDADO ${formingIdx + 1}` : `TOP ${formingIdx + 1}`;
   const tip = (label: string, key: LabHintKey) => (
     <HelpTip label={label} hint={LAB_HINTS[key]} idPrefix={`lab-${sym}`} />
   );
@@ -82,6 +94,12 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
     <section data-testid={`vol-card-${sym}`} className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3 min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-[#eef2f8]">{`${sym} · ${name}`}</h3>
+        {pauseMs !== null && (
+          <span data-testid={`card-pause-${sym}`} className="flex items-center gap-2 text-[11px] bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-0.5 text-yellow-200">
+            {`⏸ Pausada · volta em ${mmss(pauseMs)}`}
+            <button type="button" onClick={() => actions.releasePause(sym)} className="px-2 py-0.5 rounded border border-yellow-500/50">Liberar</button>
+          </span>
+        )}
         <span className="text-[11px] text-[#8593aa]">
           {`${Math.min(view.historyCount, WINDOW_BUFFER)} dígitos no buffer · histórico ${view.historyCount}`}
         </span>
@@ -138,18 +156,11 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
               <span>
                 {'· falta '}
                 <span className={formingRow.pattern.endsWith('W') ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}>{formingRow.pattern.slice(-1)}</span>
-                {` para disparar o TOP ${formingIdx + 1}`}
+                {` para disparar o ${formingLabel}`}
               </span>
               {tip('Padrão formando', 'formando')}
             </div>
           )}
-
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
-            <span className="px-1.5 py-0.5 rounded border border-[#2e3a52] bg-[#0e131d]">
-              {`Exploratório · janela de ${config.windowSize} dígitos — margem estimada (não validada)`}
-            </span>
-            <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
-          </div>
 
           {confirm && (
             <div data-testid="confirm-unvalidated" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
@@ -166,9 +177,41 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
             </p>
           )}
 
+          <div data-testid={`validated-${sym}`} className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
+              <span className="px-1.5 py-0.5 rounded border border-green-500/40 bg-green-500/5 text-green-300">
+                Validados · margem validada (fora da amostra)
+              </span>
+            </div>
+            {validated.length === 0
+              ? <p className="text-xs text-[#8593aa]">Nenhum padrão validado nesta volatilidade.</p>
+              : renderTable(validated, 'validated-row')}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
+            <span className="px-1.5 py-0.5 rounded border border-[#2e3a52] bg-[#0e131d]">
+              {`Exploratório · janela de ${config.windowSize} dígitos — margem estimada (não validada)`}
+            </span>
+            <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
+          </div>
+
           {rows.length === 0 ? (
             <p className="text-xs text-[#8593aa]">Nenhum padrão com ocorrências suficientes na janela.</p>
-          ) : (
+          ) : renderTable(rows, 'pattern-row')}
+
+          <p className="text-[10px] text-[#8593aa]">
+            {'Ordem: margem (validada nos Validados, estimada no Exploratório), vantagem, estouros, loss máx., tamanho, custo. Maior sequência crua de L na janela: '}
+            {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
+            {'.'}
+          </p>
+        </>
+      )}
+    </section>
+  );
+
+  function renderTable(list: RankedRow[], rowTestId: string) {
+    const validatedTable = rowTestId === 'validated-row';
+    return (
             <div className="overflow-x-auto">
               <table className="w-full text-[11px] border-collapse">
                 <thead>
@@ -184,10 +227,10 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => (
+                  {list.map((r, i) => (
                     <tr
                       key={`${r.key}-${r.pattern}`}
-                      data-testid="pattern-row"
+                      data-testid={rowTestId}
                       className={`border-b border-[#1a2232] text-[#c3ccdb] ${i === 0 ? 'border-l-2 border-l-indigo-500 bg-indigo-500/5' : ''}`}
                     >
                       <td className="px-2 py-1.5 text-left text-[#8593aa] font-bold">{i + 1}</td>
@@ -201,14 +244,9 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                           <span key={o} className={`mr-1 rounded text-[9px] px-1.5 py-0.5 ${o === 'manual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#1f2738] text-[#8593aa]'}`}>{o}</span>
                         ))}
                       </td>
-                      {(() => {
-                        const g = statusBy.get(`${r.key}|${r.pattern}`);
-                        return (
-                          <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa] whitespace-nowrap">
-                            {g ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[g.status].tone}`}>{STATUS[g.status].label}</span> : '—'}
-                          </td>
-                        );
-                      })()}
+                      <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa] whitespace-nowrap">
+                        {r.status ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span> : '—'}
+                      </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>
@@ -217,7 +255,10 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtCents(r.stats.expectationPer1)}</td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.maxLossStreak}</td>
                       <td data-testid="cell-busts" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${r.stats.galeBusts > 0 ? 'text-red-400' : ''}`}>
-                        {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${config.windowSize}`}
+                        {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${validatedTable ? `${r.validationEntries} entradas` : config.windowSize}`}
+                      </td>
+                      <td data-testid="cell-proof" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">
+                        {r.proof ? `${fmtLlr(r.proof.llr)} / ${r.proof.entries}` : '—'}
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
                       <td data-testid="cell-cost" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{formatCents(r.costPer1)}</td>
@@ -257,17 +298,8 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                 </tbody>
               </table>
             </div>
-          )}
-
-          <p className="text-[10px] text-[#8593aa]">
-            {'Ordem: margem estimada, vantagem, estouros, loss máx., tamanho, custo. Maior sequência crua de L na janela: '}
-            {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
-            {'.'}
-          </p>
-        </>
-      )}
-    </section>
-  );
+    );
+  }
 }
 
 function Metric({ value, label, tip, warn = false }: { value: string; label: string; tip: ReactNode; warn?: boolean }) {

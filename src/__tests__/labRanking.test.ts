@@ -124,7 +124,7 @@ describe('padrões manuais no ranking', () => {
 });
 
 describe('buildSymRanking', () => {
-  it('validados fica vazio na fase 2; exploratório vem ordenado e limitado pelo TOP N', () => {
+  it('sem livro, validados fica vazio; exploratório vem ordenado e limitado pelo TOP N', () => {
     const e = engineWith([]);
     const v = e.getView().syms.R_100;
     const r = buildSymRanking(v, { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2 });
