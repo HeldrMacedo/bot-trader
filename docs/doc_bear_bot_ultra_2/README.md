@@ -625,7 +625,7 @@ Aba **Laboratório W/L** da tela do Ultra 2, módulo isolado em `src/app/service
 
 - **Spec do cliente:** [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md). **Plano e decisões:** [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md).
 - **Fase 1 (entregue): coleta e leitura, sem operar.**
-  - Buffer da janela próprio de 508 dígitos por volatilidade (o buffer de 120 do `BearBot2Engine` não muda) e histórico longo de 5.000 (até 20.000) em IndexedDB com epoch, com fallback em memória.
+  - Buffer da janela próprio de 508 dígitos por volatilidade (o buffer de 120 do `BearBot2Engine` não muda). A varredura da janela olha até `maxLen` dígitos antes dela: padrão que começa antes da janela conta se a entrada cair dentro (a taxa natural e a fita seguem só com os `windowSize` dígitos) e histórico longo de 5.000 (até 20.000) em IndexedDB com epoch, com fallback em memória.
   - Histórico via `ticks_history` paginado (5.000 por página) e preenchimento só da lacuna na reconexão.
   - Fita W/L por contrato (Over/Under/Differ, até 6 ativos; Differ todos não conta no limite), métricas da janela rotuladas "margem estimada (não validada)", payout real por proposals sem subscribe (exige conta), painel Saúde do RNG (qui-quadrado + autocorrelação lag 1).
 - **Fase 2 (entregue): ranking, papel com saldo próprio, controle e menor custo. Só opera em PAPEL.**

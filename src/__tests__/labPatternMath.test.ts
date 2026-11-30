@@ -91,6 +91,19 @@ describe('scanPatterns', () => {
     expect(r.maxLossStreak).toBe(3);
     expect(r.galeBusts).toBe(1); // floor(3 / (1+1))
   });
+  it('fromEntry: padrão que começa antes conta se a entrada cair dentro (#16)', () => {
+    // fita = 3 de lookback + janela; WWWL ocupa 1..4, entrada no 5 (dentro)
+    const r = scanPatterns(T('LWWWLWLLLL'), 4, 4, 2, 3).get('WWWL')!;
+    expect(r).toMatchObject({ occurrences: 1, wins: 1 });
+    expect(r.entryIdx).toEqual([5]);
+  });
+  it('fromEntry: entrada antes do início não conta nem bloqueia a seguinte', () => {
+    // WWWW com entrada no 4 (fora); a sobreposta que entra no 5 é a primeira dentro
+    const r = scanPatterns(T('WWWWWL'), 4, 4, 2, 5).get('WWWW')!;
+    expect(r).toMatchObject({ occurrences: 1, losses: 1 });
+    expect(r.entryIdx).toEqual([5]);
+    expect(scanPatterns(T('WWWWWL'), 4, 4, 2).get('WWWW')).toMatchObject({ occurrences: 1, wins: 1 });
+  });
   it('fita curta não quebra', () => {
     expect(scanPatterns([], 4, 8, 2).size).toBe(0);
     expect(scanPatterns(T('WL'), 4, 8, 2).size).toBe(0);

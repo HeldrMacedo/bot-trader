@@ -1076,8 +1076,11 @@ export class PatternLabEngine {
   private windowStats(sym: string, key: string, pattern: string): ScoredStats | null {
     const h = this.history[sym] ?? [];
     if (h.length < this.cfg.windowSize + 1) return null;
-    const tape = toTape(h.slice(-this.cfg.windowSize).map(t => t.digit), key);
-    const st = scanPatterns(tape, pattern.length, pattern.length, this.cfg.maxGales).get(pattern);
+    const look = toTape(h.slice(-(this.cfg.windowSize + pattern.length)).map(t => t.digit), key);
+    const off = Math.max(0, look.length - this.cfg.windowSize);
+    const tape = look.slice(off);
+    // até `pattern.length` ticks antes da janela: conta o padrão que começa antes dela (#16)
+    const st = scanPatterns(look, pattern.length, pattern.length, this.cfg.maxGales, off).get(pattern);
     const payout = this.payouts[sym]?.[key] ?? null;
     const natural = naturalRate(tape);
     return st ? scorePattern(st, natural, payout, this.cfg.z) : emptyScored(natural, payout);
@@ -1197,7 +1200,9 @@ export class PatternLabEngine {
     const need = cfg.windowSize + 1;
     const have = Math.min(h.length, need);
     const collecting = h.length < need ? { have, need } : null;
-    const windowDigits = h.slice(-cfg.windowSize).map(t => t.digit);
+    // até maxLen ticks antes da janela: padrão que começa antes dela conta se a entrada cair dentro (#16)
+    const lookDigits = h.slice(-(cfg.windowSize + cfg.maxLen)).map(t => t.digit);
+    const off = Math.max(0, lookDigits.length - cfg.windowSize);
     const keys = activeContractKeys(cfg);
     const contracts: ContractView[] = [];
     const rows: WindowPatternView[] = [];
@@ -1206,7 +1211,8 @@ export class PatternLabEngine {
 
     for (const key of keys) {
       const payout = this.payouts[sym]?.[key] ?? null;
-      const tape = toTape(windowDigits, key);
+      const lookTape = toTape(lookDigits, key);
+      const tape = lookTape.slice(off);
       const natural = naturalRate(tape);
       contracts.push({
         key, naturalRate: natural, theoretical: theoreticalP(key), payout,
@@ -1216,7 +1222,7 @@ export class PatternLabEngine {
       });
       if (collecting) continue;
 
-      const scanned = scanPatterns(tape, cfg.minLen, cfg.maxLen, cfg.maxGales);
+      const scanned = scanPatterns(lookTape, cfg.minLen, cfg.maxLen, cfg.maxGales, off);
       const perContract: WindowPatternView[] = [];
       for (const [pattern, st] of scanned) {
         if (st.occurrences < cfg.rankMinOcc) continue;

@@ -90,8 +90,10 @@ export interface ScannedPattern extends PatternStats {
  * Ocorrência = padrão formado nos últimos L ticks; a entrada é o tick seguinte.
  * Depois de uma entrada, a próxima ocorrência só vale se o padrão se formar inteiro
  * DEPOIS do tick de entrada (decisões 1 e 2 do cliente). O(n × comprimentos).
+ * `fromEntry`: só contam ocorrências com entrada nesse índice ou depois; as anteriores nem
+ * bloqueiam (a fita pode trazer `maxLen` ticks antes da janela para o padrão que começa antes, #16).
  */
-export function scanPatterns(tape: boolean[], minLen: number, maxLen: number, maxGales: number): Map<string, ScannedPattern> {
+export function scanPatterns(tape: boolean[], minLen: number, maxLen: number, maxGales: number, fromEntry = 0): Map<string, ScannedPattern> {
   const result = new Map<string, ScannedPattern>();
   const n = tape.length;
   for (let L = minLen; L <= maxLen; L++) {
@@ -103,7 +105,7 @@ export function scanPatterns(tape: boolean[], minLen: number, maxLen: number, ma
     let code = 0;
     for (let i = 0; i + 1 < n; i++) {
       code = ((code << 1) | (tape[i] ? 1 : 0)) & mask;
-      if (i < L - 1) continue;
+      if (i < L - 1 || i + 1 < fromEntry) continue;
       const start = i - L + 1;
       if (start < nextAllowed[code]) continue;
       nextAllowed[code] = i + 2;

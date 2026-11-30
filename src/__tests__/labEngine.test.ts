@@ -84,6 +84,16 @@ describe('métricas da janela', () => {
     expect(c.naturalRate).toBe(1);
   });
 
+  it('padrão que começa antes da janela conta se a entrada cair dentro dela (#16)', () => {
+    const e = mk({ windowSize: 120, rankMinOcc: 1, minLen: 4, maxLen: 4 });
+    // over:1: 0 = L, 5 = W. A janela são os últimos 120 dígitos: WWW fica fora, o L é o
+    // primeiro dígito dela e a entrada (W) o segundo.
+    feed(e, [...Array(10).fill(0), 5, 5, 5, 0, 5, ...Array(118).fill(0)]);
+    const row = e.getView().syms[SYM].windowPatterns.find(p => p.key === 'over:1' && p.pattern === 'WWWL');
+    expect(row?.stats).toMatchObject({ occurrences: 1, wins: 1 });
+    expect(e.getView().syms[SYM].contracts.find(c => c.key === 'over:1')!.naturalRate).toBeCloseTo(1 / 120, 10);
+  });
+
   it('mudar a janela recalcula na hora', () => {
     const e = mk({ windowSize: 300 });
     feed(e, Array(200).fill(0));
