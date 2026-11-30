@@ -18,6 +18,7 @@ import LogTab from './LogTab';
 import ManualPatternsPanel from './ManualPatternsPanel';
 import PaperPanel from './PaperPanel';
 import LabHeader from './LabHeader';
+import LabSettings from './LabSettings';
 import RngHealthTab from './RngHealthTab';
 import VolatilityCard from './VolatilityCard';
 
@@ -108,6 +109,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
           {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
           {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
+          <LabSettings config={config} updateConfig={updateConfig} />
         </aside>
 
         <main data-testid="lab-main" className="lg:col-span-9 flex flex-col gap-4 min-w-0">
