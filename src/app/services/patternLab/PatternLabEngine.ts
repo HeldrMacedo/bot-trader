@@ -791,13 +791,21 @@ export class PatternLabEngine {
 
   /**
    * Automático fora de ciclo: os padrões disparados com a porta fechada ficam para o tick seguinte
-   * (formação virtual) e saem da escolha. No gale nada é barrado (`isRecovery` do clássico).
+   * (formação virtual) e saem da escolha. No gale nada é barrado (`isRecovery` do clássico), mas as
+   * formações dos outros padrões com a porta fechada seguem contando (LV5: todo padrão do livro).
    */
   private gateVirtual(sym: string, triggered: string[]): string[] {
-    if (!this.cfg.vlOn || this.operator.galeLevel > 0) return triggered;
+    if (!this.cfg.vlOn) return triggered;
     const open: string[] = [];
     const closed: string[] = [];
     for (const id of triggered) (this.vl.isOpen(id) ? open : closed).push(id);
+    if (this.operator.galeLevel > 0) {
+      const sel = this.operator.selection;
+      const cur = sel ? patternId(sel.sym, sel.key, sel.pattern) : null;
+      const others = closed.filter(id => id !== cur);
+      if (others.length) this.vlPending[sym] = others;
+      return triggered;
+    }
     if (closed.length) this.vlPending[sym] = closed;
     return open;
   }

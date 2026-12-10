@@ -130,6 +130,23 @@ describe('loss virtual — automático', () => {
     expect(paper(e).phase).toBe('pending');
   });
 
+  it('LV5: durante o gale, a formação de outro padrão do livro conta loss virtual', () => {
+    const e = makeAuto({ vlQty: 1, maxGales: 2, autoTop: 3 });
+    const OTHER = 'WWWW';
+    const OTHER_ID = patternId(SYM, KEY, OTHER);
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: OTHER }] }));
+    const p = (e as unknown as { book: { get(id: string): any } }).book.get(OTHER_ID);
+    p.status = 'aprovado';
+    p.validation.entries = 150; p.validation.wins = 142; p.validation.losses = 8;
+    p.approval = { at: 0, entries: 150, accuracy: 142 / 150 };
+    feed(e, lossVirtual); // LLLL abre a porta (vlQty 1)
+    feed(e, [L, L, L, L, L]); // entra com LLLL e perde: gale 1
+    expect(e.getView().exec.galeLevel).toBe(1);
+    feed(e, [W, W, W, W, L]); // WWWW se forma no meio do gale e o tick seguinte perde
+    expect(e.getView().exec.virtualLoss.find(v => v.id === OTHER_ID)).toMatchObject({ count: 1 });
+    expect(e.getView().exec.galeLevel).toBe(1);
+  });
+
   it('independente por volatilidade: losses virtuais em R_75 não abrem a porta em R_100', () => {
     const e = makeAuto();
     feed(e, lossVirtual, 'R_75');
