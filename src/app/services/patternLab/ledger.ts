@@ -209,6 +209,7 @@ export const LAB_CSV_HEADER = [
   'posicao_ranking', 'wilson', 'margem', 'margem_tipo', 'expectativa_por_1', 'payout', 'janela',
   'entradas_validacao', 'llr', 'custo_por_1', 'posicao_custo',
   'gale', 'stake_base', 'stake', 'digito_entrada', 'digito_saida', 'resultado', 'lucro', 'saldo',
+  'loss_virtual',
 ];
 
 const cell = (v: string | number | null | undefined, sep: string): string => {
@@ -241,6 +242,7 @@ export function exportLabTradesCSV(records: LabTradeRecord[], opts: LabCsvOption
       m.validationEntries, num(m.llr, 4), num(m.costPer1, 4), m.costRank,
       r.galeLevel, fix(r.baseStake, 2), fix(r.stake, 2), r.entryDigit, r.exitDigit, r.result, fix(r.profit, 2),
       r.balance === null ? '' : fix(r.balance, 2),
+      m.vlCount ?? null,
     ].map(v => cell(v, sep)).join(sep));
   }
   return lines.join('\n');

@@ -151,6 +151,34 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
         </div>
       )}
 
+      <div data-testid="vl-section" className="flex flex-col gap-2 border-t border-[#222c3f] pt-2">
+        <label className="flex items-center gap-2 text-[11px] text-[#c3ccdb]">
+          <input type="checkbox" aria-label="Loss virtual" checked={config.vlOn} onChange={(e) => updateConfig({ vlOn: e.target.checked })} />
+          Loss virtual
+          <HelpTip label="Loss virtual" hint="Antes de abrir um ciclo, o padrão precisa perder N vezes sem entrada (cada vez que ele se forma e o tick seguinte dá loss). Mesmas regras do bot clássico: consecutivo (win zera) ou acumulado (losses nas últimas formações). Cada volatilidade conta os seus. O gale nunca é bloqueado." idPrefix="lab-vl" />
+        </label>
+        {config.vlOn && (
+          <>
+            <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+              <span>Modo</span>
+              <select aria-label="Modo do loss virtual" value={config.vlMode} onChange={(e) => updateConfig({ vlMode: e.target.value as LabConfig['vlMode'] })} className={SELECT}>
+                <option value="consec">Consecutivo</option>
+                <option value="accum">Acumulado</option>
+              </select>
+            </label>
+            <NumField label="Losses virtuais" value={config.vlQty} step={1} onCommit={(n) => updateConfig({ vlQty: n })} />
+            {config.vlMode === 'accum' && <NumField label="Janela (formações)" value={config.vlWindow} step={1} onCommit={(n) => updateConfig({ vlWindow: n })} />}
+            <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
+              <span>Depois de entrar</span>
+              <select aria-label="Depois de entrar" value={config.vlAfter} onChange={(e) => updateConfig({ vlAfter: e.target.value as LabConfig['vlAfter'] })} className={SELECT}>
+                <option value="analyze">Voltar a analisar</option>
+                <option value="recover">Continuar operando</option>
+              </select>
+            </label>
+          </>
+        )}
+      </div>
+
       <div className="flex flex-col gap-2 border-t border-[#222c3f] pt-2">
         <label className="flex items-center gap-2 text-[11px] text-[#c3ccdb]">
           <input type="checkbox" aria-label="Pausar volatilidade" checked={config.pauseOn} onChange={(e) => updateConfig({ pauseOn: e.target.checked })} />

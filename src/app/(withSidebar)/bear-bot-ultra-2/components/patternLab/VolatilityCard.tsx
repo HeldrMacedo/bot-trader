@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { contractLabel } from '../../../../services/patternLab/contracts';
 import { formatPattern } from '../../../../services/patternLab/patternMath';
-import type { GeneratedPatternView, PaperView, SymView } from '../../../../services/patternLab/PatternLabEngine';
+import type { GeneratedPatternView, PaperView, SymView, VirtualLossItem } from '../../../../services/patternLab/PatternLabEngine';
 import { buildSymRanking, type RankedRow } from '../../../../services/patternLab/ranking';
 import type { LabActions } from '../../../../hooks/useBearPatternLab';
 import type { LabConfig } from '../../../../services/patternLab/types';
@@ -28,6 +28,8 @@ interface Props {
   contractFilter: string | null;
   /** Tempo restante da pausa desta volatilidade (item 15); null = não pausada. */
   pauseMs?: number | null;
+  /** Loss virtual do padrão travado (ou o mais adiantado no automático) desta volatilidade. */
+  virtualLoss?: VirtualLossItem | null;
 }
 
 /** Colunas de texto ficam à esquerda; números à direita. */
@@ -61,7 +63,7 @@ const mmss = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated, pauseMs = null }: Props) {
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated, pauseMs = null, virtualLoss = null }: Props) {
   const [error, setError] = useState<string | null>(null);
   const ranking = buildSymRanking(view, {
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
@@ -94,6 +96,12 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
     <section data-testid={`vol-card-${sym}`} className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3 min-w-0">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-[#eef2f8]">{`${sym} · ${name}`}</h3>
+        {virtualLoss && (
+          <span data-testid={`card-vl-${sym}`} className={`text-[11px] rounded px-2 py-0.5 border ${virtualLoss.open
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' : 'bg-[#0e131d] border-[#222c3f] text-[#c3ccdb]'}`}>
+            {`Loss virtual ${virtualLoss.count}/${virtualLoss.need} · ${formatPattern(virtualLoss.pattern)}${virtualLoss.open ? ' · liberado' : ''}`}
+          </span>
+        )}
         {pauseMs !== null && (
           <span data-testid={`card-pause-${sym}`} className="flex items-center gap-2 text-[11px] bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-0.5 text-yellow-200">
             {`⏸ Pausada · volta em ${mmss(pauseMs)}`}
