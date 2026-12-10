@@ -111,7 +111,7 @@ describe('PatternLabPanel — estrutura do mockup', () => {
     const aside = screen.getByTestId('lab-aside');
     const main = screen.getByTestId('lab-main');
     expect(within(aside).getByText(/Contratos analisados/i)).toBeDefined();
-    expect(within(main).getByRole('tablist')).toBeDefined();
+    expect(within(main).getByRole('tablist', { name: 'Laboratório' })).toBeDefined();
     expect(within(main).getByTestId('vol-card-R_100')).toBeDefined();
   });
 

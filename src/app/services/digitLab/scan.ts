@@ -20,17 +20,19 @@ export function scanDigitSequences(digits: number[], keys: string[], opts: ScanO
     const rec = new Int32Array(1000);
     const dbl = new Int32Array(1000);
     const end = new Int32Array(1000).fill(-1);
+    // W/L de cada dígito para este contrato, calculado uma vez (o laço roda por tick)
+    const win = Array.from({ length: 10 }, (_, d) => outcomeOf(d, key));
     for (let i = 2; i < n; i++) {
       const s = digits[i - 2] * 100 + digits[i - 1] * 10 + digits[i];
       if (i <= end[s]) continue;
       if (i + 1 >= n) break;
-      if (outcomeOf(digits[i + 1], key)) {
+      if (win[digits[i + 1]]) {
         cycles[s]++; direct[s]++; end[s] = i + 1;
         continue;
       }
       if (i + 2 >= n) continue; // recuperação fora do trecho: ciclo incompleto
       cycles[s]++;
-      if (outcomeOf(digits[i + 2], key)) rec[s]++; else dbl[s]++;
+      if (win[digits[i + 2]]) rec[s]++; else dbl[s]++;
       end[s] = i + 2;
     }
     const payout = opts.payoutFor(key);

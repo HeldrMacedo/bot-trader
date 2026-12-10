@@ -21,6 +21,8 @@ import LabHeader from './LabHeader';
 import LabSettings from './LabSettings';
 import RngHealthTab from './RngHealthTab';
 import VolatilityCard from './VolatilityCard';
+import DigitModePanel from './digits/DigitModePanel';
+import type { DigitLabView } from '../../../../services/digitLab/DigitLabAnalyzer';
 
 interface Props {
   config: LabConfig;
@@ -31,7 +33,11 @@ interface Props {
   paperMode: boolean;
   hasAccount: boolean;
   actions?: LabActions;
+  /** Modo por dígitos: análise da volatilidade (null fora do modo ou sem laboratório). */
+  getDigitView?: (sym: string, force?: boolean) => DigitLabView | null;
 }
+
+const NO_DIGITS = () => null;
 
 type Tab = 'ranking' | 'generated' | 'cost' | 'control' | 'log' | 'rng';
 
@@ -56,7 +62,7 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const keys = activeContractKeys(config);
@@ -113,6 +119,25 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
         </aside>
 
         <main data-testid="lab-main" className="lg:col-span-9 flex flex-col gap-4 min-w-0">
+          <div role="tablist" aria-label="Modo de análise" className="flex gap-2">
+            {([['wl', 'W/L'], ['digits', 'Dígitos']] as const).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                aria-selected={config.analysisMode === id}
+                onClick={() => { if (config.analysisMode !== id) updateConfig({ analysisMode: id }); }}
+                className={`px-3 py-1.5 rounded-md border text-xs font-bold ${config.analysisMode === id
+                  ? 'border-teal-500/60 bg-teal-500/10 text-[#eef2f8]'
+                  : 'border-[#222c3f] text-[#8593aa] hover:text-[#eef2f8]'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {config.analysisMode === 'digits' ? (
+            <DigitModePanel config={config} updateConfig={updateConfig} getDigitView={getDigitView} />
+          ) : (<>
           <div className="flex flex-wrap items-center gap-2">
             <div role="tablist" aria-label="Laboratório" className="flex gap-2">
               {tabs.map(t => (
@@ -178,6 +203,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           ) : (
             <RngHealthTab getRngHealth={getRngHealth} version={view} />
           )}
+          </>)}
         </main>
       </div>
     </div>

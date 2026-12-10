@@ -326,6 +326,7 @@ export default function BearBotUltra() {
           view={lab.view}
           status={lab.status}
           getRngHealth={lab.getRngHealth}
+          getDigitView={lab.getDigitView}
           paperMode={config.paperMode}
           hasAccount={isAuthenticated}
           actions={lab.actions}
