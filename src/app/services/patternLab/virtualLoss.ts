@@ -20,6 +20,11 @@ export interface VirtualLossConfig {
   vlAfter: VlAfter;
 }
 
+/** Só os campos do loss virtual (a config do laboratório tem todos). */
+export function vlConfigOf(cfg: VirtualLossConfig): VirtualLossConfig {
+  return { vlOn: cfg.vlOn, vlMode: cfg.vlMode, vlQty: cfg.vlQty, vlWindow: cfg.vlWindow, vlAfter: cfg.vlAfter };
+}
+
 export interface VirtualLossProgress {
   count: number;
   need: number;
@@ -107,6 +112,11 @@ export class VirtualLossTracker {
     e.latched = false;
     e.streak = 0;
     e.hist = [];
+  }
+
+  /** Padrões com algum evento, na ordem em que apareceram. */
+  list(): Array<{ id: string } & VirtualLossProgress> {
+    return [...this.map.keys()].map(id => ({ id, ...this.progress(id) }));
   }
 
   resetSym(sym: string): void {

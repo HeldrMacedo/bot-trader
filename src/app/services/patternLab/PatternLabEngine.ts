@@ -4,6 +4,7 @@ import { buildCostTable, formatCents, type CostTableRow } from './cost';
 import { PaperOperator, type OperatorSelection, type OperatorPhase, type RealEntryRequest, type ExternalResult } from './decision';
 import { eligibleForAuto, selectEntry, type AutoCandidate } from './autoSelect';
 import { VolatilityPause } from './pause';
+import { VirtualLossTracker, vlConfigOf } from './virtualLoss';
 import { PaperLedger, exportLabTradesCSV, type LabCsvOptions, type DaySummary, type PatternSummary, type LedgerTotals, type ContractSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
@@ -88,6 +89,13 @@ export interface ExecView {
   gateReason: string | null;
   pauses: { sym: string; remainingMs: number }[];
   realReady: boolean;
+  /** Loss virtual (plano 2026-12-10): padrão travado no manual; todos os contados no automático. */
+  virtualLoss: VirtualLossItem[];
+}
+
+export interface VirtualLossItem {
+  id: string; sym: string; key: string; pattern: string;
+  count: number; need: number; seen: number; open: boolean;
 }
 
 export interface PaperView {
@@ -226,6 +234,10 @@ export class PatternLabEngine {
   /** Padrão (id) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
   private realAck: string | null = null;
   private pause = new VolatilityPause();
+  /** Contadores de loss virtual por padrão (sym × contrato × padrão). */
+  private vl: VirtualLossTracker;
+  /** Automático: padrões que dispararam com a porta fechada, liquidados no próximo tick do sym. */
+  private vlPending: Record<string, string[]> = {};
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
@@ -234,6 +246,7 @@ export class PatternLabEngine {
     this.operator = new PaperOperator(this.ledger);
     this.operator.setAuto(this.cfg.exec === 'auto');
     this.control = new ControlGroup(deps.seed ?? (Math.floor(deps.now()) >>> 0));
+    this.vl = new VirtualLossTracker(vlConfigOf(this.cfg));
   }
 
   getConfig(): LabConfig { return this.cfg; }
@@ -243,6 +256,8 @@ export class PatternLabEngine {
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
     this.operator.setAuto(this.cfg.exec === 'auto');
+    this.vl.configure(vlConfigOf(this.cfg));
+    if (this.cfg.exec !== 'auto' || !this.cfg.vlOn) this.vlPending = {};
     // contrato desativado: o payout guardado dele envelhece; some (volta a ser coletado se reativar)
     const nowKeys = new Set(activeContractKeys(this.cfg));
     const removed = prevKeys.filter(k => !nowKeys.has(k));
@@ -533,6 +548,9 @@ export class PatternLabEngine {
       try { await this.deps.store.clear(sym); } catch { /* segue em memória */ }
     }
     this.dataGen++;
+    if (!key) {
+      if (sym) { this.vl.resetSym(sym); delete this.vlPending[sym]; } else { this.vl.resetAll(); this.vlPending = {}; }
+    }
     this.book.clear({ sym, key });
     this.validator.prune(new Set(this.book.list().map(p => p.id))); // só some o estado dos padrões apagados
     if (!sym && !key) this.round = null;
@@ -733,7 +751,12 @@ export class PatternLabEngine {
       payout: key ? (this.payouts[sym]?.[key] ?? null) : null,
       params: { stake: cfg.stake, galeMult: cfg.galeMult, maxGales: cfg.maxGales, stopWin: cfg.stopWin, stopLoss: cfg.stopLoss },
       now, seq,
-      metaFor: (sel: OperatorSelection) => this.withValidation(this.buildPatternMeta(sel), sel),
+      metaFor: (sel: OperatorSelection) => this.withVirtualLoss(this.withValidation(this.buildPatternMeta(sel), sel), sel),
+      entryGate: (sel: OperatorSelection) => this.vl.isOpen(patternId(sel.sym, sel.key, sel.pattern)),
+      onVirtual: (sel: OperatorSelection, win: boolean) => this.vl.recordVirtual(patternId(sel.sym, sel.key, sel.pattern), win),
+      onEntryOpened: (sel: OperatorSelection, galeLevel: number) => {
+        if (galeLevel === 0) this.vl.onCycleOpen(patternId(sel.sym, sel.key, sel.pattern));
+      },
       fireReal: (req: RealEntryRequest) => this.bridge?.fire(req) ?? false,
       realGate: () => (this.bridge ? (this.manualRealBlock() ?? this.bridge.gate()) : 'Ponte com o engine real indisponível.'),
     };
@@ -743,6 +766,37 @@ export class PatternLabEngine {
     return { on: this.cfg.pauseOn, trigger: this.cfg.pauseTrigger, losses: this.cfg.pauseLosses, minutes: this.cfg.pauseMinutes };
   }
 
+  /** Automático: formações barradas no tick anterior viram loss/win virtual com este dígito. */
+  private settleVirtual(t: LabTick): void {
+    const ids = this.vlPending[t.sym];
+    if (!ids?.length) return;
+    delete this.vlPending[t.sym];
+    for (const id of ids) this.vl.recordVirtual(id, outcomeOf(t.digit, id.split('|')[1]));
+  }
+
+  /**
+   * Automático fora de ciclo: os padrões disparados com a porta fechada ficam para o tick seguinte
+   * (formação virtual) e saem da escolha. No gale nada é barrado (`isRecovery` do clássico).
+   */
+  private gateVirtual(sym: string, triggered: string[]): string[] {
+    if (!this.cfg.vlOn || this.operator.galeLevel > 0) return triggered;
+    const open: string[] = [];
+    const closed: string[] = [];
+    for (const id of triggered) (this.vl.isOpen(id) ? open : closed).push(id);
+    if (closed.length) this.vlPending[sym] = closed;
+    return open;
+  }
+
+  /** Fim de ciclo (liquidação com o gale de volta ao 0): no `recover`, o estouro fecha a porta. */
+  private endVirtualCycle(rec: LabTradeRecord): void {
+    if (this.operator.galeLevel === 0) this.vl.onCycleEnd(patternId(rec.sym, rec.key, rec.pattern), this.operator.lastBust);
+  }
+
+  private withVirtualLoss(meta: LabTradeMeta, sel: OperatorSelection): LabTradeMeta {
+    if (!this.cfg.vlOn) return meta;
+    return { ...meta, vlCount: this.vl.progress(patternId(sel.sym, sel.key, sel.pattern)).count };
+  }
+
   private runPaper(t: LabTick, triggered: string[] = []): void {
     const seq = this.tickSeq[t.sym] ?? 0;
     const nowMs = this.deps.now();
@@ -750,10 +804,13 @@ export class PatternLabEngine {
     const cfg = this.cfg;
     const op = this.operator;
     const sel0 = op.selection;
+    this.settleVirtual(t);
     const rec = op.onTick(t.sym, t.digit, this.operatorCtx(t.sym, sel0 && sel0.sym === t.sym ? sel0.key : null, seq, now));
     if (rec) this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
+    if (rec) this.endVirtualCycle(rec);
     if (rec) this.afterCycle();
     if (cfg.exec === 'auto') this.abandonStaleCycle();
+    if (cfg.exec === 'auto') triggered = this.gateVirtual(t.sym, triggered);
     let opened = false;
     if (cfg.exec === 'auto') opened = this.autoPick(t, triggered, seq, now, nowMs);
     if (opened) this.touchPaper();
@@ -1011,7 +1068,11 @@ export class PatternLabEngine {
     const nowMs = this.deps.now();
     const sel = op.selection;
     let status: string;
-    if (this.cfg.exec === 'manual') {
+    const vlWait = this.cfg.vlOn && sel && op.galeLevel === 0 && op.phase() === 'waiting'
+      ? this.vl.progress(patternId(sel.sym, sel.key, sel.pattern)) : null;
+    if (this.cfg.exec === 'manual' && sel && vlWait && !vlWait.open) {
+      status = `Aguardando loss virtual: ${vlWait.count} de ${vlWait.need} (${sel.sym})`;
+    } else if (this.cfg.exec === 'manual') {
       status = sel ? `Manual: ${sel.sym} · ${sel.pattern}` : 'Manual: escolha um padrão';
     } else if (op.stopReason) {
       status = op.stopReason;
@@ -1029,7 +1090,22 @@ export class PatternLabEngine {
       gateReason: op.mode === 'REAL' ? op.gateReason : null,
       pauses: this.pause.list(nowMs),
       realReady: this.bridge !== null && this.bridge.available() === null,
+      virtualLoss: this.virtualLossView(),
     };
+  }
+
+  /** Manual: o padrão travado; automático: todos os padrões já contados. */
+  private virtualLossView(): VirtualLossItem[] {
+    if (!this.cfg.vlOn) return [];
+    const item = (id: string): VirtualLossItem => {
+      const [sym, key, pattern] = id.split('|');
+      return { id, sym, key, pattern, ...this.vl.progress(id) };
+    };
+    if (this.cfg.exec === 'manual') {
+      const sel = this.operator.selection;
+      return sel ? [item(patternId(sel.sym, sel.key, sel.pattern))] : [];
+    }
+    return this.vl.list().map(v => item(v.id));
   }
 
   /** Métricas do item 18 no instante da entrada (a margem aqui é sempre ESTIMADA: fase sem validação). */

@@ -170,6 +170,8 @@ export interface LabTradeMeta {
   costPer1: number | null;
   /** Posição do contrato no ranking de menor custo. */
   costRank: number | null;
+  /** Losses virtuais do padrão quando a entrada abriu; ausente/null = loss virtual desligado. */
+  vlCount?: number | null;
 }
 
 export interface LabTradeRecord {

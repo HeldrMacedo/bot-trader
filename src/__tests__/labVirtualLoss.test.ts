@@ -128,3 +128,15 @@ describe('config do loss virtual', () => {
     expect(clampLabConfig({ vlQty: 6, vlWindow: 2 }).vlWindow).toBe(6);
   });
 });
+
+describe('VirtualLossTracker.list', () => {
+  it('lista os padrões com evento, com id e progresso', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, A, 'LL');
+    feed(t, B, 'W');
+    expect(t.list()).toEqual([
+      { id: A, count: 2, need: 3, seen: 0, open: false },
+      { id: B, count: 0, need: 3, seen: 0, open: false },
+    ]);
+  });
+});
