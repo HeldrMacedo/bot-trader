@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { VirtualLossTracker, type VirtualLossConfig } from '@/app/services/patternLab/virtualLoss';
+
+const base: VirtualLossConfig = { vlOn: true, vlMode: 'consec', vlQty: 3, vlWindow: 10, vlAfter: 'analyze' };
+const A = 'R_100|o1|WWL';
+const B = 'R_75|o1|WWL';
+
+function feed(t: VirtualLossTracker, id: string, seq: string): void {
+  for (const c of seq) t.recordVirtual(id, c === 'W');
+}
+
+describe('VirtualLossTracker', () => {
+  it('desligado: porta sempre aberta', () => {
+    const t = new VirtualLossTracker({ ...base, vlOn: false });
+    expect(t.isOpen(A)).toBe(true);
+  });
+
+  it('consecutivo: win zera; abre com vlQty losses seguidos', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, A, 'LLW');
+    expect(t.isOpen(A)).toBe(false);
+    expect(t.progress(A).count).toBe(0);
+    feed(t, A, 'LL');
+    expect(t.isOpen(A)).toBe(false);
+    expect(t.progress(A)).toMatchObject({ count: 2, need: 3, open: false });
+    feed(t, A, 'L');
+    expect(t.isOpen(A)).toBe(true);
+  });
+
+  it('acumulado: conta losses na janela, mesmo intercalados com wins', () => {
+    const t = new VirtualLossTracker({ ...base, vlMode: 'accum', vlWindow: 5 });
+    feed(t, A, 'LWLW');
+    expect(t.isOpen(A)).toBe(false);
+    feed(t, A, 'L');
+    expect(t.progress(A)).toMatchObject({ count: 3, seen: 5, open: true });
+  });
+
+  it('acumulado: loss que sai da janela deixa de contar', () => {
+    const t = new VirtualLossTracker({ ...base, vlMode: 'accum', vlWindow: 5 });
+    feed(t, A, 'LLWWWW');
+    expect(t.progress(A)).toMatchObject({ count: 1, seen: 5 });
+  });
+
+  it('acumulado: janela menor que a quantidade sobe para a quantidade', () => {
+    const t = new VirtualLossTracker({ ...base, vlMode: 'accum', vlQty: 4, vlWindow: 2 });
+    feed(t, A, 'LLLL');
+    expect(t.isOpen(A)).toBe(true);
+    expect(t.progress(A).seen).toBe(4);
+  });
+
+  it('voltar a analisar: abrir o ciclo zera o contador', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, A, 'LLL');
+    t.onCycleOpen(A);
+    expect(t.isOpen(A)).toBe(false);
+    expect(t.progress(A).count).toBe(0);
+    t.onCycleEnd(A, false);
+    expect(t.isOpen(A)).toBe(false);
+  });
+
+  it('continuar operando: porta segue aberta depois de um ciclo com win e fecha no estouro', () => {
+    const t = new VirtualLossTracker({ ...base, vlAfter: 'recover' });
+    feed(t, A, 'LLL');
+    t.onCycleOpen(A);
+    t.onCycleEnd(A, false);
+    expect(t.isOpen(A)).toBe(true);
+    t.onCycleOpen(A);
+    t.onCycleEnd(A, true);
+    expect(t.isOpen(A)).toBe(false);
+    expect(t.progress(A).count).toBe(0);
+  });
+
+  it('independente por volatilidade: losses de R_75 não mexem em R_100', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, B, 'LLL');
+    expect(t.isOpen(B)).toBe(true);
+    expect(t.isOpen(A)).toBe(false);
+    expect(t.progress(A).count).toBe(0);
+  });
+
+  it('resetSym zera só a volatilidade pedida', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, A, 'LL');
+    feed(t, B, 'LL');
+    t.resetSym('R_75');
+    expect(t.progress(B).count).toBe(0);
+    expect(t.progress(A).count).toBe(2);
+  });
+
+  it('mudar a regra zera os contadores; mudar só a ação depois de entrar não zera', () => {
+    const t = new VirtualLossTracker(base);
+    feed(t, A, 'LL');
+    t.configure({ ...base, vlAfter: 'recover' });
+    expect(t.progress(A).count).toBe(2);
+    t.configure({ ...base, vlAfter: 'recover', vlQty: 4 });
+    expect(t.progress(A).count).toBe(0);
+  });
+
+  it('desligado não conta nada', () => {
+    const t = new VirtualLossTracker({ ...base, vlOn: false });
+    feed(t, A, 'LLL');
+    t.configure(base);
+    expect(t.progress(A).count).toBe(0);
+  });
+});
