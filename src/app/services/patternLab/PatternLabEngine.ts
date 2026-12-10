@@ -1011,6 +1011,7 @@ export class PatternLabEngine {
     if (!rec) return null;
     this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: this.operator.lastBust }, nowMs, this.pauseCfg());
     if (this.operator.lastBust) this.bridge?.resetGale();
+    this.endVirtualCycle(rec);
     this.afterCycle();
     this.touchPaper();
     return rec;

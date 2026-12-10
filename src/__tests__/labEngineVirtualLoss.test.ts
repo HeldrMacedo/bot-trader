@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
+import { describe, it, expect, vi } from 'vitest';
+import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import type { RealEntryRequest } from '../app/services/patternLab/decision';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
 import { mulberry32 } from '../app/services/patternLab/stats';
@@ -138,5 +139,56 @@ describe('loss virtual — automático', () => {
     expect(paper(e).phase).not.toBe('pending');
     feed(e, [W]); // a formação barrada em R_100 vira win virtual: o contador de R_100 é só dele
     expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ count: 0, open: false });
+  });
+});
+
+describe('loss virtual — REAL pela ponte', () => {
+  const PAT = 'LLLL';
+  const ID = patternId(SYM, KEY, PAT);
+  function makeReal(over: Partial<LabConfig> = {}) {
+    const e = make({ exec: 'auto', ...over });
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: PAT }] }));
+    const p = (e as unknown as { book: { get(id: string): any } }).book.get(ID);
+    p.status = 'aprovado';
+    p.validation.entries = 150; p.validation.wins = 142; p.validation.losses = 8;
+    p.approval = { at: 0, entries: 150, accuracy: 142 / 150 };
+    const fired: RealEntryRequest[] = [];
+    const b: RealBridge = {
+      fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => null,
+      resetGale: vi.fn(), holdClassic: vi.fn(),
+    } as never;
+    e.setRealBridge(b);
+    expect(e.requestMode('REAL')).toMatchObject({ ok: true });
+    return { e, fired, b };
+  }
+  const lossVirtual = [L, L, L, L, L, W];
+
+  // D52 (zerar o gale do clássico no nível 0) fica na ponte da página (useLabExecution), não no engine
+  it('porta fechada não chama a ponte; aberta chama com gale 0', () => {
+    const { e, fired } = makeReal();
+    feed(e, [L, L, L, L]);
+    expect(fired).toHaveLength(0);
+    feed(e, [L, W, ...lossVirtual]);
+    expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ open: true });
+    feed(e, [L, L, L, L]);
+    expect(fired).toHaveLength(1);
+    expect(fired[0].galeLevel).toBe(0);
+  });
+
+  it('resultado real não conta como loss virtual', () => {
+    const { e } = makeReal();
+    feed(e, [...lossVirtual, ...lossVirtual, L, L, L, L]);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ count: 0 });
+  });
+
+  it('continuar operando: estouro liquidado pela ponte fecha a porta', () => {
+    const { e, fired } = makeReal({ vlQty: 1, vlAfter: 'recover', maxGales: 0, autoMaxBusts: 100 });
+    feed(e, [...lossVirtual, L, L, L, L]);
+    expect(fired).toHaveLength(1);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ open: false });
+    feed(e, [W, L, L, L, L]);
+    expect(fired).toHaveLength(1);
   });
 });
