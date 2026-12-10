@@ -1,6 +1,6 @@
 # Modo de análise por dígitos no Laboratório (Bear Bot Ultra 2) — Exec-plan
 
-> **Para agentes:** usar superpowers:subagent-driven-development ou superpowers:executing-plans, uma tarefa por vez. Passos com checkbox (`- [ ]`). **TDD sempre:** escrever o teste, ver o teste falhar, depois implementar.
+> **Para agentes:** usar superpowers:subagent-driven-development ou superpowers:executing-plans, uma tarefa por vez. Passos com checkbox (`- [x]`). **TDD sempre:** escrever o teste, ver o teste falhar, depois implementar.
 > Antes de ler arquivos crus, rodar `graphify query "<pergunta>"` (regra do projeto).
 > Pedido original: modo "padrão de esquecida por dígitos". Sobre o termo "esquecida", ver DG1.
 
@@ -11,7 +11,7 @@
 
 Este modo **só analisa**: não opera.
 
-**Estado:** design aprovado em 2026-12-10. Execução não iniciada.
+**Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam o gate manual e as respostas do cliente (DG1–DG10).
 
 ---
 
@@ -112,7 +112,7 @@ O que as imagens mostram:
 ## Passos
 
 ### Tarefa 1: Varredura pura do ciclo
-- [ ] Teste falhando em `src/__tests__/digitLabScan.test.ts`, com sequências montadas à mão:
+- [x] Teste falhando em `src/__tests__/digitLabScan.test.ts`, com sequências montadas à mão:
   - `5 2 2` seguido de dígito > 1 conta como win direto em Over 1;
   - seguido de 0 e depois de 7, conta como recuperação;
   - 0 e depois 1 conta como loss duplo;
@@ -122,11 +122,11 @@ O que as imagens mostram:
   - contratos independentes no mesmo array (Over 1 e Under 8);
   - lucro: win direto = payout; recuperação = −1 + mult × payout; loss duplo = −1 − mult;
   - assertividade e Wilson batem com `stats.ts`.
-- [ ] Ver falhar. Implementar `scan.ts` e `types.ts`. Ver passar.
-- [ ] Commit `feat(digit-lab): varredura de sequências de 3 dígitos por ciclo`.
+- [x] Ver falhar. Implementar `scan.ts` e `types.ts`. Ver passar.
+- [x] Commit `feat(digit-lab): varredura de sequências de 3 dígitos por ciclo`.
 
 ### Tarefa 2: Períodos e ranking
-- [ ] Teste falhando em `digitLabPeriods.test.ts`:
+- [x] Teste falhando em `digitLabPeriods.test.ts`:
   - `splitPeriods` divide em três partes cronológicas (resto no último período);
   - um ciclo não atravessa a fronteira;
   - lucro ≤ 0 na Descoberta fica fora;
@@ -135,38 +135,38 @@ O que as imagens mostram:
   - etiqueta "caiu na validação" no caso estilo 587 (melhor na Seleção, Validação negativa);
   - `digitMinCycles` corta;
   - histórico vazio ou menor que 3 × 3 ticks devolve vazio sem lançar.
-- [ ] Implementar `periods.ts`.
-- [ ] Commit `feat(digit-lab): consistência em três períodos e ranking pela seleção`.
+- [x] Implementar `periods.ts`.
+- [x] Commit `feat(digit-lab): consistência em três períodos e ranking pela seleção`.
 
 ### Tarefa 3: Analisador e desempenho
-- [ ] Teste falhando em `digitLabAnalyzer.test.ts`:
+- [x] Teste falhando em `digitLabAnalyzer.test.ts`:
   - recalcula só a cada `digitRecalcEvery` ticks ou com config nova;
   - usa o payout real quando `digitPayout` é null;
   - sem payout, mostra a assertividade e deixa o lucro `null` com motivo;
   - com `digitPayout` fixo, usa o fixo;
   - 20.000 ticks × 3 contratos < 50 ms.
-- [ ] Implementar `DigitLabAnalyzer.ts` e, se preciso, `PatternLabEngine.getPayout`.
-- [ ] Commit `feat(digit-lab): analisador com recálculo por ticks`.
+- [x] Implementar `DigitLabAnalyzer.ts` e, se preciso, `PatternLabEngine.getPayout`.
+- [x] Commit `feat(digit-lab): analisador com recálculo por ticks`.
 
 ### Tarefa 4: Config
-- [ ] Teste falhando:
+- [x] Teste falhando:
   - padrões novos;
   - storage corrompido saneado;
   - config antiga carrega com `analysisMode='wl'`.
-- [ ] Implementar em `types.ts` e `contracts.ts`.
-- [ ] Commit `feat(pattern-lab): config do modo por dígitos`.
+- [x] Implementar em `types.ts` e `contracts.ts`.
+- [x] Commit `feat(pattern-lab): config do modo por dígitos`.
 
 ### Tarefa 5: Hook
-- [ ] Teste falhando em `labHook.test.tsx`:
+- [x] Teste falhando em `labHook.test.tsx`:
   - com `analysisMode='wl'`, o analisador não calcula;
   - com `'digits'`, `digitView` é preenchido depois da carga do histórico;
   - `analyzeDigits` força o recálculo;
   - `labOn=false` não cria nada.
-- [ ] Implementar em `useBearPatternLab.ts`.
-- [ ] Commit `feat(pattern-lab): hook do modo por dígitos`.
+- [x] Implementar em `useBearPatternLab.ts`.
+- [x] Commit `feat(pattern-lab): hook do modo por dígitos`.
 
 ### Tarefa 6: Tela
-- [ ] Teste jsdom falhando em `bearBotUltra2DigitMode.test.tsx`:
+- [x] Teste jsdom falhando em `bearBotUltra2DigitMode.test.tsx`:
   - o seletor `W/L | Dígitos` troca a tela e grava a escolha;
   - os cards mostram fichas, contrato, assertividade, ciclos e lucro em verde/vermelho;
   - a tabela "Outros padrões lucrativos";
@@ -175,13 +175,13 @@ O que as imagens mostram:
   - o aviso de amostra pequena com N ticks;
   - o rodapé com stake, multiplicador e payout;
   - voltar para W/L mostra a tela atual sem mudança.
-- [ ] Implementar `PatternLabPanel.tsx` e `components/patternLab/digits/*`. Seguir o visual das imagens e as cores do laboratório (fundo escuro), com fichas de dígito em verde-azulado.
-- [ ] Commit `feat(pattern-lab): tela do modo por dígitos`.
+- [x] Implementar `PatternLabPanel.tsx` e `components/patternLab/digits/*`. Seguir o visual das imagens e as cores do laboratório (fundo escuro), com fichas de dígito em verde-azulado.
+- [x] Commit `feat(pattern-lab): tela do modo por dígitos`.
 
 ### Tarefa 7: Docs e fechamento
-- [ ] README do Ultra 2 (seção do laboratório), `ARCHITECTURE.md` (novo `services/digitLab/` na camada de serviços puros) e `QUALITY_SCORE.md`.
-- [ ] Confirmar que `architectureGuard.test.ts` cobre `services/digitLab/` (sem React e sem `window`). Se não cobrir, incluir.
-- [ ] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
+- [x] README do Ultra 2 (seção do laboratório), `ARCHITECTURE.md` (novo `services/digitLab/` na camada de serviços puros) e `QUALITY_SCORE.md`.
+- [x] Confirmar que `architectureGuard.test.ts` cobre `services/digitLab/` (sem React e sem `window`). Se não cobrir, incluir.
+- [x] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
 - [ ] Gate manual: com conta conectada e `historyMax` 20.000, abrir o modo Dígitos numa volatilidade. Conferir as contas de um card à mão sobre o CSV de ticks e confirmar nenhuma long task > 50 ms no recálculo.
 - [ ] Mover este plano para `completed/`.
 
@@ -225,3 +225,4 @@ O que as imagens mostram:
 | Data | Registro |
 |------|----------|
 | 2026-12-10 | Imagens analisadas e regras resumidas. Design aprovado pelo desenvolvedor. Execução não iniciada. |
+| 2026-12-10 | Tarefas 1–6 implementadas com TDD. Desvios do plano: (1) os ciclos não se sobrepõem **por sequência × contrato** (cada sequência é uma estratégia própria); (2) o hook expõe `getDigitView(sym, force)`, como o `getRngHealth`, em vez de estado `digitView` e da ação `analyzeDigits`; (3) o analisador também recalcula quando o tamanho do histórico muda sem tick ao vivo (carga, LIMPAR) e quando o payout real aparece ou some: o engine ganhou `getTickSeq`, `getHistorySize` e `getPayout`; (4) "Consistência financeira" mostra as 5 primeiras da Seleção, onde aparecem os casos que caíram na validação; (5) o lucro do card é o do histórico inteiro, como nas imagens, com o da Validação logo abaixo. Achados no caminho: `configure` descartava o cache a cada leitura; `outcomeOf` por tick deixava a análise lenta (tabela por contrato). `architectureGuard` agora cobre `services/digitLab/`. Medido: 20 mil ticks × 3 contratos em 21–29 ms isolado. Pendente: gate manual com conta conectada. |

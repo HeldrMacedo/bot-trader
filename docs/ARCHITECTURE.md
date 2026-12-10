@@ -8,6 +8,7 @@ Next.js 16 (App Router, webpack) + React 19 + TypeScript. Backend = API Routes d
 |---------|------|-------|
 | Bear Bot Ultra 2 | `(withSidebar)/bear-bot-ultra-2/`, `services/BearBot2Engine.ts`, `bearbot2.score.ts`, `bearbot2.types.ts`, `hooks/useBearBot2.ts` | Bot multi-mercado (Over/Under/Differ/Combo, Loss Virtual, score cross-market) |
 | Laboratório de Padrões W/L (Ultra 2, em desenvolvimento) | `services/patternLab/*`, `hooks/useBearPatternLab.ts`, `bear-bot-ultra-2/components/patternLab/` | Módulo isolado atrás de `labOn` (desligado = não faz nada): fitas W/L, métricas, saúde do RNG, papel com saldo próprio, controle, menor custo, descoberta (Benjamini-Hochberg, Worker) validação fora da amostra (SPRT), automático e execução real pela ponte `hooks/useLabExecution.ts` (stake, gale e stops do clássico). Plano: [exec-plans/active](exec-plans/active/2026-11-28-laboratorio-padroes-wl.md) |
+| Modo de análise por dígitos (dentro do laboratório) | `services/digitLab/*`, `bear-bot-ultra-2/components/patternLab/digits/` | Camada pura: varre sequências de 3 dígitos × contratos no histórico do laboratório, com ciclo entrada + recuperação e três períodos (Descoberta, Seleção, Validação). Lê o engine só por injeção (`getDigits`, `getTickSeq`, `getHistorySize`, `getPayout`); o hook expõe `getDigitView`. Só análise. Plano: [exec-plans/active](exec-plans/active/2026-12-10-modo-digitos-laboratorio.md) |
 | Bear Bot Differ | `(withSidebar)/bear-bot-differ/`, `services/BearDifferEngine.ts`, `BearDifferMath.ts`, `beardiffer.types.ts`, `hooks/useBearDiffer.ts` | Bot Differ com ranking de lógicas, pre-trade gate, 8 abas analíticas |
 | Bear Bot Ultra v1 | `(withSidebar)/bear-bot-ultra/` | Versão 1 (componente único) |
 | BotTrader | `(withSidebar)/bottrader/`, `services/copyTrading*.ts`, `wsListener.ts`, `tradeExecutor.ts`, `signalProcessor.ts`, `models/BotConfig.ts`, API `start`/`stop`/`status` | Copy Trader demo→real, roda no servidor |
@@ -29,7 +30,7 @@ Dependências permitidas apontam **para a esquerda**:
 - `UI`: consome só o hook e tipos. Não importa Engine para executar lógica (testes de UI podem importar para tipagem).
 - Engines de um bot não importam engines de outro. Código comum sobe para `services/` com nome neutro.
 
-`src/__tests__/architectureGuard.test.ts` verifica as regras da camada pura (engines, `*Math`, `*.score`, `*.types`, `patternLab/`) e o isolamento entre engines; a regra da UI segue convenção.
+`src/__tests__/architectureGuard.test.ts` verifica as regras da camada pura (engines, `*Math`, `*.score`, `*.types`, `patternLab/`, `digitLab/`) e o isolamento entre engines; a regra da UI segue convenção.
 
 ## Deriv (resumo)
 

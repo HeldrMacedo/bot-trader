@@ -25,7 +25,7 @@ function sourceFiles(): string[] {
 }
 
 /** Camada pura: engines, math, score, types e o laboratório (ARCHITECTURE.md, Camadas). */
-const PURE = /^src\/app\/services\/([^/]+(Engine|Math|\.score|\.types)\.ts|patternLab\/[^/]+\.ts)$/;
+const PURE = /^src\/app\/services\/([^/]+(Engine|Math|\.score|\.types)\.ts|(patternLab|digitLab)\/[^/]+\.ts)$/;
 /** Adaptadores do laboratório: únicos da camada pura que falam com armazenamento do navegador. */
 const STORAGE_ADAPTERS = ['src/app/services/patternLab/persistence.ts', 'src/app/services/patternLab/tickStore.ts'];
 
@@ -81,6 +81,8 @@ describe('estrutura do código', () => {
   it('camada pura não importa React/Next/Deriv/hooks nem toca o navegador', () => {
     const pure = sourceFiles().filter((f) => PURE.test(f));
     expect(pure.length).toBeGreaterThan(20);
+    // o modo por dígitos (plano 2026-12-10) também é camada pura
+    expect(pure).toContain('src/app/services/digitLab/scan.ts');
     expect(pure.flatMap((f) => layerViolations(f, read(f)))).toEqual([]);
   });
 
