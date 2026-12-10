@@ -382,6 +382,21 @@ export class PatternLabEngine {
     }
   }
 
+  /** Ticks ao vivo recebidos do sym (contador monotônico; o modo por dígitos recalcula por ele). */
+  getTickSeq(sym: string): number {
+    return this.tickSeq[sym] ?? 0;
+  }
+
+  /** Ticks guardados no histórico do sym. */
+  getHistorySize(sym: string): number {
+    return this.history[sym]?.length ?? 0;
+  }
+
+  /** Payout (lucro por $1) da proposal do contrato; null = indisponível. */
+  getPayout(sym: string, key: string): number | null {
+    return this.payouts[sym]?.[key] ?? null;
+  }
+
   /** Dígitos crus do histórico longo (cópia, ordem crescente de epoch). */
   getDigits(sym: string): number[] {
     return (this.history[sym] ?? []).map(t => t.digit);
