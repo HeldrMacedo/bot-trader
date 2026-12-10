@@ -163,6 +163,21 @@ describe('useBearPatternLab', () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
+  it('getDigitView: null no modo W/L e sem laboratório; no modo dígitos lê o histórico do sym', async () => {
+    const off = renderHook(() => useBearPatternLab({ hasAccount: false }));
+    expect(off.result.current.getDigitView('R_100')).toBeNull();
+    off.unmount();
+
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ labOn: true }));
+    const { result } = renderHook(() => useBearPatternLab({ hasAccount: false }));
+    await waitFor(() => expect(result.current.status.phase).toBe('ready'), { timeout: 3000 });
+    expect(result.current.getDigitView('R_100')).toBeNull(); // modo W/L: não calcula
+    act(() => { result.current.updateConfig({ analysisMode: 'digits', digitPayout: 0.23 }); });
+    const v = result.current.getDigitView('R_100');
+    expect(v).toMatchObject({ sym: 'R_100', ticks: 50, payoutSource: 'fixo' });
+    expect(result.current.getDigitView('R_100', true)?.ticks).toBe(50);
+  });
+
   it('getRngHealth devolve a leitura do histórico do sym', async () => {
     localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ labOn: true }));
     const { result } = renderHook(() => useBearPatternLab({ hasAccount: false }));

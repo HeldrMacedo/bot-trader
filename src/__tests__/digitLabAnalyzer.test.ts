@@ -40,6 +40,15 @@ describe('DigitLabAnalyzer', () => {
     expect(d.scans).toBe(4);
   });
 
+  it('configure com os mesmos parâmetros não descarta o cache', () => {
+    const { d, deps: dp } = deps(random(3000, 1));
+    const a = new DigitLabAnalyzer(dp, SET);
+    a.view('R_100');
+    a.configure({ ...SET, keys: [...SET.keys] });
+    a.view('R_100');
+    expect(d.scans).toBe(1);
+  });
+
   it('histórico carregado ou apagado (tamanho muda sem tick ao vivo) recalcula', () => {
     const { d, deps: dp } = deps([]);
     const a = new DigitLabAnalyzer({ ...dp, getHistorySize: () => d.digits.length }, SET);
@@ -56,6 +65,14 @@ describe('DigitLabAnalyzer', () => {
     expect(a.view('R_100')).toMatchObject({ payoutSource: 'real', payouts: { 'over:1': 0.2 } });
     a.configure({ ...SET, payout: 0.23 });
     expect(a.view('R_100')).toMatchObject({ payoutSource: 'fixo', payouts: { 'over:1': 0.23 } });
+  });
+
+  it('payout real que muda (conta conectada depois) recalcula na hora', () => {
+    const { d, deps: dp } = deps(random(3000, 6), null);
+    const a = new DigitLabAnalyzer(dp, SET);
+    expect(a.view('R_100').reason).toMatch(/payout/i);
+    d.payout = 0.2;
+    expect(a.view('R_100')).toMatchObject({ reason: null, payouts: { 'over:1': 0.2 } });
   });
 
   it('sem payout: sem ranking e com motivo', () => {

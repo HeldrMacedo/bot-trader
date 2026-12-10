@@ -12,6 +12,7 @@ import type { RngHealth } from '../services/patternLab/rngHealth';
 import { openTickStore } from '../services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabMode } from '../services/patternLab/types';
 import { extractLastDigit } from '../services/bearbot2.types';
+import { DigitLabAnalyzer, digitSettingsOf, type DigitLabView } from '../services/digitLab/DigitLabAnalyzer';
 
 /** Intervalo mínimo entre atualizações da tela (os ticks chegam bem mais rápido que isso). */
 const VIEW_THROTTLE_MS = 250;
@@ -175,6 +176,20 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     return runtimeRef.current?.engine?.getRngHealth(sym) ?? null;
   }, []);
 
+  /** Modo por dígitos: um analisador por engine, com cache próprio; no modo W/L nada é calculado. */
+  const digitRef = useRef<{ engine: unknown; analyzer: DigitLabAnalyzer } | null>(null);
+  const getDigitView = useCallback((sym: string, force = false): DigitLabView | null => {
+    const engine = runtimeRef.current?.engine;
+    const cfg = configRef.current;
+    if (!engine || cfg.analysisMode !== 'digits') return null;
+    if (!digitRef.current || digitRef.current.engine !== engine) {
+      digitRef.current = { engine, analyzer: new DigitLabAnalyzer(engine, digitSettingsOf(cfg)) };
+    } else {
+      digitRef.current.analyzer.configure(digitSettingsOf(cfg));
+    }
+    return digitRef.current.analyzer.view(sym, force);
+  }, []);
+
   const NOT_READY = { ok: false, reason: 'O laboratório ainda está carregando.' } as const;
   const actions: LabActions = {
     selectManual: (sel, o) => runtimeRef.current?.engine?.selectManual(sel, o) ?? NOT_READY,
@@ -197,5 +212,5 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     releasePause: (sym) => { runtimeRef.current?.engine?.releasePause(sym); },
   };
 
-  return { config, updateConfig, view, status, getRngHealth, actions };
+  return { config, updateConfig, view, status, getRngHealth, getDigitView, actions };
 }

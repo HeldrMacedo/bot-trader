@@ -1,3 +1,5 @@
+import { activeContractKeys } from '../patternLab/contracts';
+import type { LabConfig } from '../patternLab/types';
 import { analyzeDigitPeriods } from './periods';
 import type { DigitRankRow } from './types';
 
@@ -43,6 +45,14 @@ export interface DigitLabView {
   reason: string | null;
 }
 
+/** Parâmetros da análise por dígitos tirados da config do laboratório (contratos ativos e campos `digit*`). */
+export function digitSettingsOf(cfg: LabConfig): DigitLabSettings {
+  return {
+    keys: activeContractKeys(cfg), minCycles: cfg.digitMinCycles, recalcEvery: cfg.digitRecalcEvery,
+    payout: cfg.digitPayout, recoveryMult: cfg.digitRecoveryMult, z: cfg.z,
+  };
+}
+
 const INTERESTING = 4;
 const OTHERS = 10;
 
@@ -56,9 +66,14 @@ export class DigitLabAnalyzer {
     this.settings = { ...settings };
   }
 
+  /** Parâmetros novos; iguais aos atuais não descartam o cache (o hook chama a cada leitura). */
   configure(settings: DigitLabSettings): void {
+    const p = this.settings;
+    const same = p.keys.join(',') === settings.keys.join(',') && p.minCycles === settings.minCycles
+      && p.recalcEvery === settings.recalcEvery && p.payout === settings.payout
+      && p.recoveryMult === settings.recoveryMult && p.z === settings.z;
     this.settings = { ...settings };
-    this.version++;
+    if (!same) this.version++;
   }
 
   view(sym: string, force = false): DigitLabView {
@@ -67,7 +82,11 @@ export class DigitLabAnalyzer {
     const c = this.cache.get(sym);
     // ticks ao vivo mudam o tamanho no máximo uma vez cada; mudança maior = carga do histórico ou LIMPAR
     const reloaded = c !== undefined && Math.abs(size - c.size) > seq - c.seq;
-    if (!force && c && !reloaded && c.version === this.version && seq - c.seq < this.settings.recalcEvery) return c.view;
+    // payout real que apareceu ou sumiu (conta conectada/desconectada) muda o ranking inteiro; a
+    // oscilação normal da cotação espera o próximo recálculo
+    const payoutMoved = c !== undefined && this.settings.payout === null
+      && this.settings.keys.some(k => (this.deps.getPayout(sym, k) === null) !== ((c.view.payouts[k] ?? null) === null));
+    if (!force && c && !reloaded && !payoutMoved && c.version === this.version && seq - c.seq < this.settings.recalcEvery) return c.view;
     const view = this.compute(sym);
     this.cache.set(sym, { seq, size, version: this.version, view });
     return view;
