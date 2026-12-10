@@ -43,7 +43,7 @@ function setup(over: { hasAccount?: boolean; labOn?: boolean } = {}) {
   const rerender = () => hook.rerender({ tick: ++n });
   return { ...m, hook, bridge, rerender };
 }
-const REQ = { sym: 'R_100', key: 'over:1', pattern: 'LLLL', galeLevel: 0, kind: 'over' as const, barrier: 1, payout: 0.2 };
+const REQ = { sym: 'R_100', key: 'over:1', pattern: 'LLLL', galeLevel: 0, kind: 'over' as const, barrier: 1, payout: 0.2, stake: 1 };
 
 describe('useLabExecution — registro da ponte', () => {
   it('registra a ponte com labOn e a remove ao desligar ou desmontar', () => {

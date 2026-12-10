@@ -7,14 +7,15 @@ import type { ExecView } from '../../../services/patternLab/PatternLabEngine';
 import type { LabConfig } from '../../../services/patternLab/types';
 import HelpTip from '../../components/HelpTip';
 import NumField from './NumField';
+import type { RealVia } from './labFormat';
 
 interface Props {
   config: LabConfig;
   updateConfig: (partial: Partial<LabConfig>) => void;
   exec: ExecView;
   actions: LabActions;
-  /** REAL indisponível nesta tela (página própria sem ponte com o engine real): botão desabilitado com o motivo. */
-  realBlockedReason?: string;
+  /** Quem executa o REAL (muda só os textos). */
+  realVia?: RealVia;
 }
 
 const mmss = (ms: number) => {
@@ -25,7 +26,7 @@ const mmss = (ms: number) => {
 const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs text-[#eef2f8]';
 
 /** Modo (papel × real), execução (auto × manual), status, filtros do automático e pausa por volatilidade. */
-export default function ExecPanel({ config, updateConfig, exec, actions, realBlockedReason }: Props) {
+export default function ExecPanel({ config, updateConfig, exec, actions, realVia = 'classico' }: Props) {
   const [confirmReal, setConfirmReal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Texto do item 12 quando o padrão manual travado não é APROVADO com margem > 0. */
@@ -61,7 +62,7 @@ export default function ExecPanel({ config, updateConfig, exec, actions, realBlo
           {`Modo atual: ${exec.mode}`}
         </span>
         {exec.mode === 'PAPEL' ? (
-          <button type="button" disabled={!!realBlockedReason} onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70 disabled:opacity-40 disabled:cursor-not-allowed">
+          <button type="button" onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70">
             Operar no real
           </button>
         ) : (
@@ -70,9 +71,6 @@ export default function ExecPanel({ config, updateConfig, exec, actions, realBlo
           </button>
         )}
       </div>
-      {realBlockedReason && exec.mode === 'PAPEL' && (
-        <p data-testid="real-blocked" className="text-[11px] text-[#8593aa]">{realBlockedReason}</p>
-      )}
 
       {confirmReal && (
         <div data-testid="confirm-real" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
@@ -105,7 +103,9 @@ export default function ExecPanel({ config, updateConfig, exec, actions, realBlo
         </div>
       )}
       {exec.mode === 'REAL' && (
-        <p className="text-[10px] text-[#8593aa]">No real, stake, gale, stop win e stop loss são os do bot clássico (painel da aba Clássico). O stake da aba Papel vale só para o papel.</p>
+        <p className="text-[10px] text-[#8593aa]">{realVia === 'proprio'
+          ? 'No REAL valem o stake, o gale e os stops do painel Operação desta página (stops sobre o resultado REAL do dia).'
+          : 'No real, stake, gale, stop win e stop loss são os do bot clássico (painel da aba Clássico). O stake da aba Papel vale só para o papel.'}</p>
       )}
       {exec.pendingMode && (
         <p data-testid="exec-pending" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">

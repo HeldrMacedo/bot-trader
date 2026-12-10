@@ -86,6 +86,8 @@ describe('PaperOperator — modo REAL', () => {
     feed(...toDigits('WWWL'));        // reforma
     expect(fired).toHaveLength(2);
     expect(fired[1].galeLevel).toBe(1);
+    // a ordem leva o stake do nível com os parâmetros do laboratório (executor próprio, Fase 3)
+    expect(fired.map(f => f.stake)).toEqual([1, 2]);
   });
 
   it('estouro em maxGales: conta, destrava e pede o reset do gale do engine', () => {
@@ -131,7 +133,7 @@ describe('PaperOperator — modo REAL', () => {
     op.setMode('REAL');
     op.select(SEL, []);
     feed(...toDigits('WWWL'));
-    expect(op.gateReason).toMatch(/recusou/i);
+    expect(op.gateReason).toMatch(/recusad/i);
   });
 
   it('abortExternal (erro de compra) libera sem contar gale nem estouro', () => {

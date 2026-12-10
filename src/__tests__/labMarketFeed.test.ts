@@ -56,6 +56,7 @@ describe('useLabMarketFeed', () => {
     expect(result.current.hasAccount).toBe(false);
     act(() => fake.emit('account.update', account('a1')));
     expect(result.current.hasAccount).toBe(true);
+    expect(result.current.accountInfo).toEqual(account('a1'));
   });
 
   it('conta armazenada válida já conta como conectada', () => {

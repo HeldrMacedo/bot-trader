@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useBearBot } from '../../hooks/useBearBot2';
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
 import { useLabExecution } from '../../hooks/useLabExecution';
+import { useClassicTradingLock } from '../../hooks/useClassicTradingLock';
 import { buildLoserSet } from '../../services/bearbot2.types';
 import { toast } from 'react-toastify';
 import MarketGrid from './components/MarketGrid';
@@ -46,12 +47,18 @@ export default function BearBotUltra() {
   const isAuthenticated = !!activeAccount;
   // Laboratório de Padrões W/L: desligado por padrão, e desligado não faz nada.
   const lab = useBearPatternLab({ hasAccount: isAuthenticated });
+  // Trava de REAL entre módulos: o clássico segura enquanto opera real e fica travado se o laboratório
+  // estiver em REAL em outra aba (/laboratorio-wl). A trava da aba do laboratório aqui dentro passa por ela.
+  const setLabTabHold = useClassicTradingLock({
+    realActive: !config.paperMode && (config.autoOn || state.tradeLock),
+    setExternalHold,
+  });
   // Ponte do laboratório com o engine clássico para entradas REAIS (stake, gale e stops seguem do clássico).
   useLabExecution({
     labOn: lab.config.labOn,
     hasAccount: isAuthenticated,
     accountId: activeAccount?.token ?? null,
-    bot: { state, config, executeExternal, resetGale, getLiveState, getLiveConfig, setExternalHold, hasLateContract },
+    bot: { state, config, executeExternal, resetGale, getLiveState, getLiveConfig, setExternalHold: setLabTabHold, hasLateContract },
     actions: lab.actions,
   });
   const [tab, setTab] = useState<'classic' | 'lab'>('classic');

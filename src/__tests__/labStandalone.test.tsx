@@ -1,21 +1,26 @@
 // @vitest-environment jsdom
-// Fase 2 do módulo próprio: a página nova monta o laboratório sem o bot clássico e sem REAL.
+// Página /laboratorio-wl (exec-plan 2026-12-10, módulo próprio): monta o laboratório sem o bot clássico
+// e, a partir da Fase 3, opera REAL pelo executor próprio (stake, gale e stops do laboratório).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import React from 'react';
 import PatternLabPanel from '../app/(withSidebar)/laboratorio-wl/components/PatternLabPanel';
-import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import type { LabActions } from '../app/hooks/useBearPatternLab';
 
+const ACC = { activeToken: 'a', tokens: [{ token: 'a', is_virtual: false }] };
 const labHook = vi.fn();
-const setRealBridge = vi.fn();
 vi.mock('../app/hooks/useBearPatternLab', () => ({
   useBearPatternLab: (opts: { hasAccount: boolean }) => labHook(opts),
 }));
 vi.mock('../app/hooks/useLabMarketFeed', () => ({
-  useLabMarketFeed: () => ({ connected: true, hasAccount: true }),
+  useLabMarketFeed: () => ({ connected: true, hasAccount: true, accountInfo: ACC }),
+}));
+const realHook = vi.fn();
+vi.mock('../app/hooks/useLabRealExecution', () => ({
+  useLabRealExecution: (args: unknown) => realHook(args),
 }));
 vi.mock('../app/hooks/useBearBot2', () => ({
   useBearBot: () => { throw new Error('a página do laboratório não pode montar o bot clássico'); },
@@ -26,46 +31,57 @@ vi.mock('../app/(withSidebar)/laboratorio-wl/components/PatternLabPanel', async 
   return { default: (p: React.ComponentProps<typeof PatternLabPanel>) => { panelProps(p); return real.default(p); } };
 });
 
-import LaboratorioWL, { REAL_BLOCKED_REASON } from '../app/(withSidebar)/laboratorio-wl/LaboratorioWL';
+import LaboratorioWL from '../app/(withSidebar)/laboratorio-wl/LaboratorioWL';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const READY = { phase: 'ready', storeFallback: false, pollerOn: true } as const;
+const BRIDGE: RealBridge = { fire: () => true, gate: () => null, available: () => null, resetGale: () => {}, holdClassic: () => {} };
 
-function engine() {
-  return new PatternLabEngine(clampLabConfig({ labOn: true }), { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 10), seed: 7 });
+function engine(real = false) {
+  const e = new PatternLabEngine(clampLabConfig({ labOn: true, stopWin: 7, stopLoss: 4 }), { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 10), seed: 7 });
+  if (real) { e.setRealBridge(BRIDGE); e.requestMode('REAL'); }
+  return e;
 }
 
 function mountWith(e: PatternLabEngine) {
-  const actions = { setRealBridge, requestMode: vi.fn((m) => e.requestMode(m)) } as unknown as LabActions;
+  const actions = { setRealBridge: vi.fn(), requestMode: vi.fn((m) => e.requestMode(m)) } as unknown as LabActions;
   labHook.mockReturnValue({
     config: e.getConfig(), updateConfig: vi.fn(), view: e.getView(), status: READY,
     getRngHealth: () => null, getDigitView: () => null, actions,
   });
-  return render(<LaboratorioWL />);
+  return { actions, ...render(<LaboratorioWL />) };
 }
 
 describe('página do laboratório fora do Ultra 2', () => {
-  it('liga o laboratório com a conta do feed e nunca registra ponte REAL', () => {
-    mountWith(engine());
+  it('liga o executor REAL próprio com a conta, o modo e os stops do laboratório', () => {
+    const { actions } = mountWith(engine());
     expect(labHook).toHaveBeenCalledWith({ hasAccount: true });
-    expect(setRealBridge).not.toHaveBeenCalled();
-    expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true, realBlockedReason: REAL_BLOCKED_REASON });
+    expect(realHook).toHaveBeenCalledWith({
+      enabled: true, accountInfo: ACC, actions, mode: 'PAPEL',
+      limits: { stopWin: 7, stopLoss: 4, pnlToday: 0 },
+    });
+    expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true, realVia: 'proprio' });
   });
 
-  it('"Operar no real" fica desabilitado com o motivo na tela', () => {
+  it('"Operar no real" fica habilitado', () => {
     mountWith(engine());
-    expect(screen.getByRole('button', { name: /Operar no real/i })).toBeDisabled();
-    expect(screen.getByText(REAL_BLOCKED_REASON)).toBeInTheDocument();
-    expect(REAL_BLOCKED_REASON).toMatch(/Bear Bot Ultra 2/);
+    expect(screen.getByRole('button', { name: /Operar no real/i })).not.toBeDisabled();
+  });
+
+  it('textos dizem que o REAL usa o stake, o gale e os stops do próprio laboratório', () => {
+    mountWith(engine(true));
+    expect(screen.getByText(/No REAL valem o stake, o gale e os stops do painel Operação desta página/)).toBeInTheDocument();
+    expect(screen.getByText(/valem para o papel e para o REAL desta página/)).toBeInTheDocument();
+    expect(screen.queryByText(/stake, gale e stops do bot clássico|são os do bot clássico/)).toBeNull();
   });
 });
 
-describe('PatternLabPanel sem motivo de bloqueio (aba do Ultra 2)', () => {
-  it('"Operar no real" continua habilitado', () => {
-    const e = engine();
+describe('PatternLabPanel na aba do Ultra 2 (REAL pelo clássico)', () => {
+  it('mantém o aviso de que o REAL usa o stake do bot clássico', () => {
+    const e = engine(true);
     render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()} status={READY}
       getRngHealth={() => null} paperMode hasAccount actions={{ requestMode: vi.fn() } as unknown as LabActions} />);
-    expect(screen.getByRole('button', { name: /Operar no real/i })).not.toBeDisabled();
+    expect(screen.getByText(/No real, stake, gale, stop win e stop loss são os do bot clássico/)).toBeInTheDocument();
   });
 });

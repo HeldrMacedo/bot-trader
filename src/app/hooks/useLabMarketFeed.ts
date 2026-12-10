@@ -10,7 +10,7 @@ import { MARKETS } from '../services/derivMarkets';
  * fora dele o laboratório faz isso sozinho. `DerivService.subscribe` ignora assinatura repetida
  * e reassina os mercados na reconexão.
  */
-export function useLabMarketFeed(): { connected: boolean; hasAccount: boolean } {
+export function useLabMarketFeed(): { connected: boolean; hasAccount: boolean; accountInfo: any | null } {
   const [connected, setConnected] = useState(false);
   const [accountInfo, setAccountInfo] = useState<any>(null);
 
@@ -37,5 +37,5 @@ export function useLabMarketFeed(): { connected: boolean; hasAccount: boolean } 
   }, [connected]);
 
   const hasAccount = !!accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
-  return { connected, hasAccount };
+  return { connected, hasAccount, accountInfo };
 }

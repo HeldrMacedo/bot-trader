@@ -10,7 +10,7 @@ O resultado esperado é duplo:
 - o `BearBot2Engine` e o `useBearBot2` voltam a ter só o que o clássico usa;
 - o laboratório deixa de depender do estado do clássico (robô parado, Paper Trading desligado, config da tela).
 
-**Estado:** fases 1 e 2 concluídas em 2026-12-10 (a 2 com as premissas de M2 e M5). M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
+**Estado:** fases 1, 2 e 3 concluídas em 2026-12-10 (premissas de M1, M2, M3 e M5). **Falta o gate manual em conta demo do REAL próprio antes de usar com dinheiro.** M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
 
 ---
 
@@ -42,7 +42,7 @@ A seam para trocar a execução já existe: o engine do laboratório só conhece
 |---|----------|-------------------------|
 | M1 | O laboratório continua operando REAL depois da separação, ou fica só em papel? Com gerador justo quase nada chega a APROVADO, então o REAL pode ser pouco usado. | REAL continua (Fase 3). Se a resposta for "só papel", pular a Fase 3 e apagar `useLabExecution` na Fase 4. |
 | M2 | Acesso: módulo novo no banco (`Module.name = "LaboratorioPadroesWL"`, liberado por usuário) ou o mesmo acesso do Ultra 2 (`"BearBotUltra2.0"`)? | Mesmo acesso do Ultra 2: a página nova usa `useModuleAccess("BearBotUltra2.0")`. Trocar o nome depois é uma linha e um insert. |
-| M3 | Com o laboratório e o clássico em páginas separadas, os dois podem operar REAL na mesma conta ao mesmo tempo? | Não. Trava de trading compartilhada (Tarefa 3.4): um módulo em REAL bloqueia o outro, na mesma aba do navegador. |
+| M3 | Com o laboratório e o clássico em páginas separadas, os dois podem operar REAL na mesma conta ao mesmo tempo? | Não. Trava de trading compartilhada (Tarefa 3.4): um módulo em REAL bloqueia o outro. Como as duas páginas nunca montam juntas na mesma aba, a trava vive no `localStorage` e vale entre abas (ver log de decisões). |
 | M4 | O papel do Combo liquidado no tick seguinte e o contrato tardio contabilizado no clássico ficam? A spec do laboratório (§0 e §19) pedia "não mexer no Combo". | **Decidido em 2026-12-10: ficam.** As correções do clássico não são revertidas; a Tarefa 4.3 não será feita. |
 | M5 | Nome e lugar no menu. | "Laboratório W/L", logo abaixo de "Bear Bot Ultra 2". |
 
@@ -117,30 +117,30 @@ interface LabTradingPort {
 ```
 
 Regras, cada uma com teste antes do código:
-- [ ] **Stake e gale próprios:** stake do nível = `stake × galeMult^nível`, com os campos do laboratório (os mesmos do papel). O painel "Papel operacional" passa a se chamar "Operação" e vale para os dois modos. Atualizar o texto que hoje diz "no REAL valem stake, gale e stops do bot clássico" (guia e `PaperPanel`).
-- [ ] **Stops próprios:** `gate()` devolve o motivo quando o PnL do **REAL do laboratório no dia** atinge stop win ou stop loss.
-- [ ] **Uma ordem por vez:** `fire()` devolve `false` com ordem aberta ou com contrato tardio pendente.
-- [ ] **Casamento pelo `contract_id`:** só o contrato comprado por aquele `fire` liquida aquela entrada. Corrige o achado 7 do review (hoje o id é gravado em qualquer `pending` ativo).
-- [ ] **Timeout de 30 s:** chama `realAborted`; continua assinando por até 10 min e, se liquidar, chama `recordLateRealResult` (semântica atual: segue o ciclo só se o ciclo não mudou).
-- [ ] **Erro na compra:** sem `contract_id` = `realAborted` com o texto da Deriv; nunca deixa a trava presa.
-- [ ] **Persistência:** cada liquidação (normal ou tardia) chama a função injetada `persist(raw)`. Na ponte ela vira `persistBotOperation(poc, accountInfo)` com a conta **da compra**, guardada no `fire`, e não a conta atual. Corrige o risco 6 do review.
-- [ ] `holdClassic` vira no-op (ou some da interface na Fase 4); `resetGale` zera o gale do próprio executor.
+- [x] **Stake e gale próprios:** stake do nível = `stake × galeMult^nível`, com os campos do laboratório (os mesmos do papel). O painel "Papel operacional" passa a se chamar "Operação" e vale para os dois modos. Atualizar o texto que hoje diz "no REAL valem stake, gale e stops do bot clássico" (guia e `PaperPanel`).
+- [x] **Stops próprios:** `gate()` devolve o motivo quando o PnL do **REAL do laboratório no dia** atinge stop win ou stop loss.
+- [x] **Uma ordem por vez:** `fire()` devolve `false` com ordem aberta ou com contrato tardio pendente.
+- [x] **Casamento pelo `contract_id`:** só o contrato comprado por aquele `fire` liquida aquela entrada. Corrige o achado 7 do review (hoje o id é gravado em qualquer `pending` ativo).
+- [x] **Timeout de 30 s:** chama `realAborted`; continua assinando por até 10 min e, se liquidar, chama `recordLateRealResult` (semântica atual: segue o ciclo só se o ciclo não mudou).
+- [x] **Erro na compra:** sem `contract_id` = `realAborted` com o texto da Deriv; nunca deixa a trava presa.
+- [x] **Persistência:** cada liquidação (normal ou tardia) chama a função injetada `persist(raw)`. Na ponte ela vira `persistBotOperation(poc, accountInfo)` com a conta **da compra**, guardada no `fire`, e não a conta atual. Corrige o risco 6 do review.
+- [x] `holdClassic` vira no-op (ou some da interface na Fase 4); `resetGale` zera o gale do próprio executor.
 
 ### Tarefa 3.2: `useLabRealExecution` (ponte com a Deriv)
-- [ ] Teste (jsdom, `DerivService` mockado): `fire` envia `{ buy: 1, price, parameters: { amount, basis: 'stake', contract_type, currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol, barrier } }` pelo canal de trading. O formato é o de `useBearDiffer.ts` (`underlying_symbol`, não `symbol`). Depois assina `proposal_open_contract` com o id.
-- [ ] Teste: desmontar a página cancela as assinaturas e não deixa timer vivo (RELIABILITY).
-- [ ] Teste: conta trocada no meio de um ciclo REAL encerra o REAL (mesma regra que `useLabExecution` tem hoje com `accountId`).
-- [ ] Implementar e registrar com `actions.setRealBridge(executor)` em `LaboratorioWL.tsx`.
+- [x] Teste (jsdom, `DerivService` mockado): `fire` envia `{ buy: 1, price, parameters: { amount, basis: 'stake', contract_type, currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol, barrier } }` pelo canal de trading. O formato é o de `useBearDiffer.ts` (`underlying_symbol`, não `symbol`). Depois assina `proposal_open_contract` com o id.
+- [x] Teste: desmontar a página cancela as assinaturas e não deixa timer vivo (RELIABILITY).
+- [x] Teste: conta trocada no meio de um ciclo REAL encerra o REAL (mesma regra que `useLabExecution` tem hoje com `accountId`).
+- [x] Implementar e registrar com `actions.setRealBridge(executor)` em `LaboratorioWL.tsx`.
 
 ### Tarefa 3.3: requisitos do REAL
-- [ ] Teste: `requestMode('REAL')` exige conta conectada e a trava de trading livre (M3). Não exige mais o clássico parado nem o Paper do clássico desligado.
-- [ ] Confirmações iguais às de hoje: `Você vai operar com dinheiro real. Confirmar?` e o aviso de padrão sem validação no manual.
+- [x] Teste: `requestMode('REAL')` exige conta conectada e a trava de trading livre (M3). Não exige mais o clássico parado nem o Paper do clássico desligado.
+- [x] Confirmações iguais às de hoje: `Você vai operar com dinheiro real. Confirmar?` e o aviso de padrão sem validação no manual.
 
 ### Tarefa 3.4: trava de trading entre módulos (M3)
-- [ ] `services/tradingLock.ts`: `acquire(owner, reason)`, `release(owner)`, `holder()`, puro e em memória (vale na mesma aba).
-- [ ] Teste: com o laboratório em REAL, o `startBot` do clássico e o disparo manual recusam com o texto da trava; ao voltar para PAPEL a trava solta. O inverso também: clássico rodando em real bloqueia `requestMode('REAL')`.
-- [ ] O clássico usa a trava no lugar de `externalHold`.
-- [ ] Limite conhecido, registrar no guia: duas abas do navegador não se enxergam. Se o cliente exigir, usar `BroadcastChannel` num passo seguinte.
+- [x] `services/tradingLock.ts`: `acquire(owner, reason)`, `release(owner)`, `heldByOther(owner)`, com storage injetado (o `localStorage`), validade de 15 s renovada a cada 5 s pelo dono e tolerante a storage negado ou corrompido.
+- [x] Teste: com o laboratório em REAL, o `startBot` do clássico e o disparo manual recusam com o texto da trava; ao voltar para PAPEL a trava solta. O inverso também: clássico rodando em real bloqueia `requestMode('REAL')`.
+- [x] O clássico **reusa** o `externalHold` do engine para ser travado: `hooks/useClassicTradingLock.ts` no Ultra 2 segura a trava enquanto o clássico opera real (robô ligado ou ordem aberta, fora do Paper) e, se o laboratório está em REAL em outra aba, chama `setExternalHold` com o motivo dele. A trava da aba do laboratório dentro do Ultra 2 (`useLabExecution`) passa pelo mesmo hook e tem prioridade.
+- [x] Limite conhecido até a Fase 4: a aba do laboratório **dentro do Ultra 2** não consulta a trava antes de ligar o REAL dela (a ponte do clássico não sabe da página nova). A Fase 4 remove essa aba.
 
 ## Fase 4: tirar o laboratório do Ultra 2 e limpar o clássico
 
@@ -150,7 +150,7 @@ Regras, cada uma com teste antes do código:
 
 ### Tarefa 4.2: ponte antiga removida
 - [ ] Apagar `hooks/useLabExecution.ts` e `labExecutionBridge.test.tsx` (os casos viraram testes do executor na Fase 3).
-- [ ] `BearBot2Engine`: remover `fireExternal`, `externalOrder` e os seus usos (`buildTradeParams`, `finishTrade`, escolha de barreira e proposta), `externalHold` (substituído pela trava da Tarefa 3.4) e `resetGale`, se só o laboratório usava. Apagar `bearBot2FireExternal.test.ts`, `bearBot2ExecuteExternal.test.tsx`, `bearBot2ExternalHold.test.ts` e `bearBot2ResetGale.test.ts`, ou reduzi-los ao que o clássico ainda usa.
+- [ ] `BearBot2Engine`: remover `fireExternal`, `externalOrder` e os seus usos (`buildTradeParams`, `finishTrade`, escolha de barreira e proposta), e `resetGale`, se só o laboratório usava. **Manter** `externalHold`: é por ele que a trava entre módulos (`useClassicTradingLock`) segura o clássico. Apagar `bearBot2FireExternal.test.ts`, `bearBot2ExecuteExternal.test.tsx`, `bearBot2ExternalHold.test.ts` e `bearBot2ResetGale.test.ts`, ou reduzi-los ao que o clássico ainda usa.
 - [ ] `useBearBot2`: remover `executeExternal`, `getLiveState` e `getLiveConfig` se ninguém mais usar. **Manter** `hasLateContract` e o tratamento do contrato tardio (M4).
 - [ ] `finishTrade` sem o argumento `late`: a liquidação tardia vira método próprio (`settleLateContract` já existe), o que fecha o achado de "Long Parameter List" do review.
 - [ ] Achados do review que somem com a remoção (registrar no log de progresso): formato `{ sym; kind; barrier }` duplicado, mapa kind → `DIGIT*` repetido, limpeza de estado repetida 4 vezes e guard `externalHold` repetido 4 vezes.
@@ -196,6 +196,7 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | 2026-12-10 | 1.1 | `services/derivMarkets.ts` com `Market`, `MARKETS` e `isWinCheck`; `bearbot2.types.ts` re-exporta os três (o clássico importa igual). `patternLab/` usa `derivMarkets.ts`; `autoSelect.ts` escolhe o maior score com um `reduce` local (mesma regra de empate de `topOpportunityCandidate`). Guarda nova em `architectureGuard.test.ts`: `patternLab/` e `digitLab/` não importam `bearbot2.*` nem `BearBot2Engine`. |
 | 2026-12-10 | 1.2 | `HelpTip.tsx` em `(withSidebar)/components/`; `IntelPanel` e `MarketGrid` do Ultra 2 importam de lá. |
 | 2026-12-10 | 1.3 | Tela em `(withSidebar)/laboratorio-wl/components/` (o Windows recusou o `git mv` da pasta inteira; os arquivos foram movidos um a um com `git mv`). `bearBotUltra2.tsx` e 11 testes apontam para o caminho novo. Guarda nova: a tela mora em `laboratorio-wl/` e não importa nada de `bear-bot-ultra-2/`. A pasta não tem `page.tsx`, então ainda não é rota. |
+| 2026-12-10 | Fase 3 | Executor REAL próprio: `services/patternLab/realExecutor.ts` (`LabRealExecutor implements RealBridge`, puro, porta injetada) com uma ordem por vez, casamento pelo `contract_id`, timeout de 30 s com espera tardia de até 10 min, erro de compra que libera a porta, gravação com a conta **da compra** e stops do laboratório sobre o PnL REAL do dia. `hooks/useLabRealExecution.ts` liga o executor à Deriv (`buy` no formato da API Options com `currency: 'USD'` como o Differ, `proposal_open_contract` filtrado pelo id, dígitos pelo `*_display_value`), registra como ponte do engine, segura a trava entre módulos em REAL e volta ao papel se a conta mudar. O engine passou a mandar `stake` no `RealEntryRequest` (campo novo; a ponte do clássico ignora). Página nova com REAL habilitado; textos variam por `realVia` (`classico` na aba do Ultra 2, `proprio` na página). Testes novos: `tradingLock`, `labRealExecutor`, `labRealExecution`, `classicTradingLock`; `labStandalone` reescrito. Clássico: 277/277 testes do `main`. **Não testado contra a Deriv**: falta o gate manual em conta demo. |
 | 2026-12-10 | Fase 2 | Rota `/laboratorio-wl` (`page.tsx` com `useModuleAccess("BearBotUltra2.0")`, premissa M2) e `LaboratorioWL.tsx`, que monta `useLabMarketFeed` + `useBearPatternLab` + `PatternLabPanel` sem o `useBearBot2` e sem ponte REAL. Entrada "Laboratório W/L" no menu logo abaixo de "Bear Bot Ultra 2.0" (premissa M5, ícone `BeakerIcon`). `PatternLabPanel`/`ExecPanel` ganham a prop opcional `realBlockedReason`: na página nova o botão "Operar no real" fica desabilitado com o motivo; no Ultra 2 a prop não é passada e nada muda. O engine já recusava REAL sem ponte (`Ponte com o engine real indisponível.`). Testes novos: `labPageAccess`, `labMarketFeed`, `labStandalone`, `sideBarLabEntry`. Clássico: os 277 testes do `main` passam (com `--testTimeout=60000`); suíte 1.765/1.774, falhas só nos testes sensíveis a carga já conhecidos. Não conferido no navegador: a página pede login. |
 | 2026-12-10 | Fase 1 | **Clássico sem mudança:** os 32 arquivos de teste do clássico que existem no `main` (277 testes, nenhum alterado na branch) rodaram contra o `main` e contra o código da Fase 1 com o mesmo resultado. A única diferença são timeouts de 5 s em `bearBot2EntryScore.test.ts`, que acontecem nas duas versões por lentidão da máquina e passam com `--testTimeout=60000`. Suíte completa: 1.750 de 1.760; as 10 falhas são timeouts ou o teste de desempenho de `labEngine`, todos sensíveis a carga (o `bearBotUltra2LabPhase4UI` passa sozinho). |
 
@@ -205,4 +206,6 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 |------|---|---------|
 | 2026-12-10 | — | A execução própria implementa a interface `RealBridge` que já existe; o `PatternLabEngine` não muda por causa da migração. |
 | 2026-12-10 | — | Chaves de armazenamento (`bb2_lab_config`, IndexedDB) mantidas para não perder dados de quem já usa. |
+| 2026-12-10 | M3 | A trava entre módulos vive no `localStorage` com validade (15 s, renovada a cada 5 s): as páginas do clássico e do laboratório nunca montam juntas na mesma aba, então uma trava em memória não protegeria nada. Storage negado conta como livre (o módulo segue como antes). Sem laboratório em REAL, o clássico não recebe trava nenhuma. |
+| 2026-12-10 | M1 | Premissa aplicada: o REAL continua no laboratório, agora pelo executor próprio na página `/laboratorio-wl`. |
 | 2026-12-10 | M4 | Levantamento para M4: desde o `main`, três mudanças valem no clássico **mesmo com o laboratório desligado**: (1) papel liquida no tick seguinte com o payout real da proposta, e não no dígito do gatilho com 0,94 fixo (`220d735`); (2) TradeLog do papel grava o sym da pendência (`f223d4a`); (3) contrato real que passa do timeout de 30 s é contabilizado quando o resultado chega, por até 10 min (`9263ea1`, `2af201f`). As três corrigem resultado errado; reverter devolve os bugs. **Decisão: manter as três** (pedido de 2026-12-10). Na Fase 4 elas continuam no clássico, cobertas por `bearBot2PaperNextTick.test.ts` e pelos testes de contrato tardio. |

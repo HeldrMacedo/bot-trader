@@ -8,12 +8,15 @@ import type { LabActions } from '../../../hooks/useBearPatternLab';
 import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
 import NumField from './NumField';
+import type { RealVia } from './labFormat';
 
 interface Props {
   config: LabConfig;
   updateConfig: (partial: Partial<LabConfig>) => void;
   paper: PaperView;
   actions: LabActions;
+  /** Quem executa o REAL: no executor próprio estes campos valem também para o REAL. */
+  realVia?: RealVia;
 }
 
 const money = (n: number) => `$${n.toFixed(2).replace('.', ',')}`;
@@ -30,8 +33,8 @@ function phaseText(p: PaperView): string {
   }
 }
 
-/** Papel operacional (D4, D14): saldo próprio, uma operação por vez. Nesta versão o laboratório só opera em papel. */
-export default function PaperPanel({ config, updateConfig, paper, actions }: Props) {
+/** Papel operacional (D4, D14): saldo próprio, uma operação por vez. Na página própria os campos valem também para o REAL. */
+export default function PaperPanel({ config, updateConfig, paper, actions, realVia = 'classico' }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -43,10 +46,12 @@ export default function PaperPanel({ config, updateConfig, paper, actions }: Pro
   return (
     <div data-testid="paper-panel" className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#eef2f8]">Papel operacional</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#eef2f8]">{realVia === 'proprio' ? 'Operação (papel e REAL)' : 'Papel operacional'}</h3>
         <HelpTip
-          label="Papel operacional"
-          hint="Simula entradas com dinheiro de mentira, usando o payout real da Deriv e liquidando no tick seguinte, como o contrato real. Tem saldo próprio, separado do bot clássico. Estes campos valem só para o papel: no REAL valem stake, gale e stops do bot clássico."
+          label={realVia === 'proprio' ? 'Operação' : 'Papel operacional'}
+          hint={realVia === 'proprio'
+            ? 'O papel simula entradas com dinheiro de mentira, usando o payout real da Deriv e liquidando no tick seguinte, com saldo próprio. Stake, gales, multiplicador e stops valem para o papel e para o REAL desta página; no REAL os stops olham o resultado REAL do dia.'
+            : 'Simula entradas com dinheiro de mentira, usando o payout real da Deriv e liquidando no tick seguinte, como o contrato real. Tem saldo próprio, separado do bot clássico. Estes campos valem só para o papel: no REAL valem stake, gale e stops do bot clássico.'}
           idPrefix="lab-paper"
         />
       </div>

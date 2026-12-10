@@ -8,6 +8,7 @@ import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
 import type { LabView } from '../../../services/patternLab/PatternLabEngine';
 import type { RngHealth } from '../../../services/patternLab/rngHealth';
 import type { LabConfig } from '../../../services/patternLab/types';
+import type { RealVia } from './labFormat';
 import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
 import ControlTab from './ControlTab';
@@ -35,8 +36,8 @@ interface Props {
   actions?: LabActions;
   /** Modo por dígitos: análise da volatilidade (null fora do modo ou sem laboratório). */
   getDigitView?: (sym: string, force?: boolean) => DigitLabView | null;
-  /** Motivo para o REAL não estar disponível nesta tela (página própria sem ponte); ausente = liberado. */
-  realBlockedReason?: string;
+  /** Quem executa o REAL: o engine do bot clássico (aba do Ultra 2, padrão) ou o executor próprio (página do laboratório). */
+  realVia?: RealVia;
 }
 
 const NO_DIGITS = () => null;
@@ -64,7 +65,7 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS, realBlockedReason }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS, realVia = 'classico' }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const keys = activeContractKeys(config);
@@ -81,7 +82,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           </p>
           <p className="text-[11px] text-[#8593aa]">
             Ao ativar, o laboratório baixa o histórico das volatilidades e guarda os ticks neste navegador (IndexedDB). Desativado, nada disso acontece.
-            O laboratório nasce em papel (dinheiro de mentira, saldo próprio, payout real da Deriv); o REAL só liga com confirmação e usa o engine do bot clássico.
+            O laboratório nasce em papel (dinheiro de mentira, saldo próprio, payout real da Deriv); o REAL só liga com confirmação.
           </p>
           <div>
             <button
@@ -108,15 +109,15 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   return (
     <div className="w-full p-4 flex flex-col gap-4">
-      <LabHeader config={config} updateConfig={updateConfig} status={status} paperMode={paperMode} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} />
+      <LabHeader config={config} updateConfig={updateConfig} status={status} paperMode={paperMode} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} realVia={realVia} />
       {view && <BestStrip view={view} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
-          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} realBlockedReason={realBlockedReason} />}
-          {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
+          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} realVia={realVia} />}
+          {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} realVia={realVia} />}
           <LabSettings config={config} updateConfig={updateConfig} />
         </aside>
 

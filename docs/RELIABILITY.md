@@ -13,6 +13,8 @@
 - **Persistência tolerante a falha**: `persistBotOperation` nunca lança; falha de DB só gera log.
 - **Combo (Over+Under)**: falha de uma perna degrada para perna única (*demotion*) com PnL unificado.
 - Estado de config em `localStorage`; o que não existir ou for inválido cai em default.
+- **Trava de REAL entre módulos** (`services/tradingLock.ts`): clássico (Ultra 2) e Laboratório W/L (`/laboratorio-wl`) não operam real ao mesmo tempo. Vive no `localStorage` com validade de 15 s renovada a cada 5 s, então vale entre abas e solta sozinha se a aba fechar. Storage negado conta como livre.
+- **REAL do Laboratório W/L na página própria** (`patternLab/realExecutor.ts`): uma ordem por vez, casamento pelo `contract_id`, timeout de 30 s com espera do resultado tardio por até 10 min (sem nova ordem nesse meio-tempo) e gravação com a conta da compra.
 
 ## BotTrader (servidor)
 

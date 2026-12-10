@@ -2,16 +2,23 @@
 
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
 import { useLabMarketFeed } from '../../hooks/useLabMarketFeed';
+import { useLabRealExecution } from '../../hooks/useLabRealExecution';
 import PatternLabPanel from './components/PatternLabPanel';
 
-/** Fase 2 do módulo próprio: aqui não há ponte com o engine real, então o laboratório só opera em papel. */
-export const REAL_BLOCKED_REASON =
-  'O REAL do laboratório ainda funciona só na aba Laboratório W/L do Bear Bot Ultra 2. Aqui ele opera em papel.';
-
-/** Laboratório W/L na rota própria, sem o bot clássico (exec-plan 2026-12-10, módulo próprio). */
+/**
+ * Laboratório W/L na rota própria, sem o bot clássico (exec-plan 2026-12-10, módulo próprio).
+ * O REAL passa pelo executor próprio (`useLabRealExecution`): stake, gale e stops do laboratório.
+ */
 export default function LaboratorioWL() {
-  const { hasAccount } = useLabMarketFeed();
+  const { hasAccount, accountInfo } = useLabMarketFeed();
   const lab = useBearPatternLab({ hasAccount });
+  useLabRealExecution({
+    enabled: lab.config.labOn,
+    accountInfo,
+    actions: lab.actions,
+    mode: lab.view?.exec.mode ?? 'PAPEL',
+    limits: { stopWin: lab.config.stopWin, stopLoss: lab.config.stopLoss, pnlToday: lab.view?.paper.real.today.pnl ?? 0 },
+  });
 
   return (
     <div className="min-h-screen bg-[#0d0a18] text-[#eef2f8]">
@@ -28,7 +35,7 @@ export default function LaboratorioWL() {
         paperMode
         hasAccount={hasAccount}
         actions={lab.actions}
-        realBlockedReason={REAL_BLOCKED_REASON}
+        realVia="proprio"
       />
     </div>
   );

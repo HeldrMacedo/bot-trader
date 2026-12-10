@@ -29,6 +29,8 @@ export interface RealEntryRequest {
   kind: 'over' | 'under' | 'differ';
   barrier: number;
   payout: number;
+  /** Stake do nível com os parâmetros do ciclo do laboratório (o executor próprio compra com ele; a ponte do clássico ignora). */
+  stake: number;
 }
 
 /** Resultado de uma entrada REAL liquidada pelo engine clássico. */
@@ -482,10 +484,11 @@ export class PaperOperator {
     }
     if (real) {
       const { kind, barrier } = toDerivContract(sel.key);
-      const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout }) ?? false;
+      const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout, stake }) ?? false;
       if (!ok) {
-        // a ponte só recusa com o gale do clássico fora do nível do ciclo: sem motivo o ciclo ficaria mudo
-        this.gateReason = 'O bot clássico recusou a ordem real (gale fora do nível do ciclo): use Encerrar ciclo.';
+        // a ponte recusou (clássico: gale fora do nível do ciclo; executor próprio: ordem ainda aberta):
+        // sem motivo o ciclo ficaria mudo
+        this.gateReason = 'A ordem real foi recusada pela execução (ordem anterior aberta ou gale fora do nível do ciclo): use Encerrar ciclo.';
         this.sinceEntry = 0;
         return false;
       }
