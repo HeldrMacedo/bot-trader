@@ -117,6 +117,7 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
   const p = (partial ?? {}) as Record<string, any>;
   const minLen: 4 | 5 = p.minLen === 5 ? 5 : 4;
   const sprtMin = num(p.sprtMinEntries, D.sprtMinEntries, 50, 10000, true);
+  const vlQty = num(p.vlQty, D.vlQty, 1, 20, true);
   return {
     labOn: bool(p.labOn, D.labOn),
     contracts: Array.isArray(p.contracts) ? sanitizeContracts(p.contracts) : D.contracts,
@@ -167,5 +168,11 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     manualSymLocked: bool(p.manualSymLocked, D.manualSymLocked),
     manualPatterns: Array.isArray(p.manualPatterns) ? sanitizeManual(p.manualPatterns) : [],
     topN: p.topN === 10 ? 10 : 5,
+    vlOn: bool(p.vlOn, D.vlOn),
+    vlMode: p.vlMode === 'accum' ? 'accum' : 'consec',
+    vlQty,
+    // a janela nunca fica abaixo da quantidade (senão a porta do acumulado nunca abre)
+    vlWindow: Math.max(vlQty, num(p.vlWindow, D.vlWindow, 1, 200, true)),
+    vlAfter: p.vlAfter === 'recover' ? 'recover' : 'analyze',
   };
 }

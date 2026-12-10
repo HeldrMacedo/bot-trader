@@ -103,3 +103,28 @@ describe('VirtualLossTracker', () => {
     expect(t.progress(A).count).toBe(0);
   });
 });
+
+describe('config do loss virtual', () => {
+  it('padrões: desligado, consecutivo, 3, janela 10, voltar a analisar', async () => {
+    const { DEFAULT_LAB_CONFIG } = await import('@/app/services/patternLab/types');
+    expect(DEFAULT_LAB_CONFIG).toMatchObject({ vlOn: false, vlMode: 'consec', vlQty: 3, vlWindow: 10, vlAfter: 'analyze' });
+  });
+
+  it('config antiga sem os campos carrega com os padrões', async () => {
+    const { clampLabConfig } = await import('@/app/services/patternLab/contracts');
+    expect(clampLabConfig({ labOn: true })).toMatchObject({ vlOn: false, vlMode: 'consec', vlQty: 3, vlWindow: 10, vlAfter: 'analyze' });
+  });
+
+  it('storage corrompido cai no padrão e respeita as faixas', async () => {
+    const { clampLabConfig } = await import('@/app/services/patternLab/contracts');
+    const c = clampLabConfig({ vlOn: 'sim', vlMode: 'x', vlQty: NaN, vlWindow: -4, vlAfter: 7 } as never);
+    expect(c).toMatchObject({ vlOn: false, vlMode: 'consec', vlQty: 3, vlAfter: 'analyze' });
+    expect(clampLabConfig({ vlQty: 99 }).vlQty).toBe(20);
+    expect(clampLabConfig({ vlMode: 'accum', vlAfter: 'recover' })).toMatchObject({ vlMode: 'accum', vlAfter: 'recover' });
+  });
+
+  it('janela menor que a quantidade sobe para a quantidade', async () => {
+    const { clampLabConfig } = await import('@/app/services/patternLab/contracts');
+    expect(clampLabConfig({ vlQty: 6, vlWindow: 2 }).vlWindow).toBe(6);
+  });
+});

@@ -75,6 +75,13 @@ export interface LabConfig {
   manualSymLocked: boolean;
   manualPatterns: ManualPattern[];
   topN: 5 | 10;
+  /** Loss virtual por padrão (plano 2026-12-10): mesmas regras do clássico, contador por volatilidade. */
+  vlOn: boolean;
+  vlMode: 'consec' | 'accum';
+  vlQty: number;
+  /** Janela do acumulado, em formações do padrão (LV2); nunca menor que `vlQty`. */
+  vlWindow: number;
+  vlAfter: 'analyze' | 'recover';
 }
 
 export const DEFAULT_LAB_CONFIG: LabConfig = {
@@ -130,6 +137,11 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   manualSymLocked: false,
   manualPatterns: [],
   topN: 5,
+  vlOn: false,
+  vlMode: 'consec',
+  vlQty: 3,
+  vlWindow: 10,
+  vlAfter: 'analyze',
 };
 
 /** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */
