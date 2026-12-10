@@ -1,7 +1,7 @@
 "use client";
 
 import { BotConfig, BotState, MARKETS, buildLoserSet, AIMode, AIWeights, AI_MODE_WEIGHTS } from '../../../services/bearbot2.types';
-import HelpTip from './HelpTip';
+import HelpTip from '../../components/HelpTip';
 
 interface MarketGridProps {
   config: BotConfig;

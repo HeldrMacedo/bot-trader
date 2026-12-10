@@ -92,6 +92,29 @@ describe('estrutura do código', () => {
     expect(offenders.map(([f]) => f)).toEqual([]);
   });
 
+  it('laboratório não importa nada do bot clássico (plano 2026-12-10, módulo próprio)', () => {
+    const lab = sourceFiles().filter((f) => /^src\/app\/services\/(patternLab|digitLab)\//.test(f));
+    const offenders = lab.filter((f) => /(?:from|import)\s*['"][^'"]*(bearbot2\.|BearBot2Engine)[^'"]*['"]/.test(stripComments(read(f))));
+    // Mercados e regra W/L ficam em services/derivMarkets.ts; o que for só do clássico não entra no laboratório.
+    expect(offenders).toEqual([]);
+  });
+
+  it('tela do laboratório mora em laboratorio-wl/ e não importa nada do Ultra 2', () => {
+    const LAB_UI = 'src/app/(withSidebar)/laboratorio-wl/components';
+    const files = sourceFiles().filter((f) => f.startsWith(`${LAB_UI}/`));
+    expect(files).toContain(`${LAB_UI}/PatternLabPanel.tsx`);
+    expect(sourceFiles().filter((f) => f.includes('bear-bot-ultra-2/components/patternLab/'))).toEqual([]);
+    const offenders = files.flatMap((f) => {
+      const code = stripComments(read(f));
+      return [...code.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)]
+        .map((m) => m[1])
+        .filter((mod) => (mod.startsWith('.') ? path.posix.join(path.posix.dirname(f), mod) : mod).includes('bear-bot-ultra-2'))
+        .map((mod) => `${f} -> ${mod}`);
+    });
+    // Componente comum (ex.: HelpTip) sobe para (withSidebar)/components/.
+    expect(offenders).toEqual([]);
+  });
+
   it('npm run lint varre src/ inteiro', () => {
     const lint: string = JSON.parse(read('package.json')).scripts.lint;
     // Lint apontado para pasta que não existe passa em silêncio sem olhar nada.

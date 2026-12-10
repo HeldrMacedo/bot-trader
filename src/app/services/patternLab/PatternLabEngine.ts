@@ -1,4 +1,4 @@
-import { MARKETS } from '../bearbot2.types';
+import { MARKETS } from '../derivMarkets';
 import { ControlGroup, controlRate, CONTROL_RATE_WINDOW, type ControlTotals } from './control';
 import { buildCostTable, formatCents, type CostTableRow } from './cost';
 import { PaperOperator, type OperatorSelection, type OperatorPhase, type RealEntryRequest, type ExternalResult } from './decision';

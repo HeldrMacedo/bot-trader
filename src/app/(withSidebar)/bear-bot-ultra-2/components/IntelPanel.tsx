@@ -1,7 +1,7 @@
 "use client";
 
 import { BotConfig, BotState, MARKETS, aiScoreMatches, buildLoserSet } from '../../../services/bearbot2.types';
-import HelpTip from './HelpTip';
+import HelpTip from '../../components/HelpTip';
 
 interface IntelPanelProps {
   config: BotConfig;

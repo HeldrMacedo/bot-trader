@@ -1,7 +1,7 @@
 "use client";
 
-import type { PaperView } from '../../../../services/patternLab/PatternLabEngine';
-import HelpTip from '../HelpTip';
+import type { PaperView } from '../../../services/patternLab/PatternLabEngine';
+import HelpTip from '../../components/HelpTip';
 import { fmtPct, fmtUsdSigned as unit } from './labFormat';
 
 /** Padrões operados × entradas aleatórias na mesma frequência: mostra quanto do resultado é só sorte. */

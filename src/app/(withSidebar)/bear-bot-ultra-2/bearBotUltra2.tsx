@@ -10,7 +10,7 @@ import MarketGrid from './components/MarketGrid';
 import IntelPanel from './components/IntelPanel';
 import TradeLogComponent from './components/TradeLog';
 import DynamicDigitPanel from './components/DynamicDigitPanel';
-import PatternLabPanel from './components/patternLab/PatternLabPanel';
+import PatternLabPanel from '../laboratorio-wl/components/PatternLabPanel';
 import {
   PlayIcon, StopIcon, SpeakerWaveIcon, SpeakerXMarkIcon,
   BeakerIcon, CpuChipIcon, ChartBarIcon, ShieldCheckIcon,

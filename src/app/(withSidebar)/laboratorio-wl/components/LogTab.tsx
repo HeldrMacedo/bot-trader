@@ -1,8 +1,8 @@
 "use client";
 
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import type { PaperView } from '../../../../services/patternLab/PatternLabEngine';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import type { PaperView } from '../../../services/patternLab/PatternLabEngine';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
 import LabPatternText from './LabPatternText';
 import { contractTone } from './labFormat';
 

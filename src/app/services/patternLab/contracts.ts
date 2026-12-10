@@ -1,4 +1,4 @@
-import { isWinCheck } from '../bearbot2.types';
+import { isWinCheck } from '../derivMarkets';
 import { DEFAULT_LAB_CONFIG, type ContractSpec, type LabConfig, type LabKind, type ManualPattern } from './types';
 
 export const MAX_ACTIVE_CONTRACTS = 6;

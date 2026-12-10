@@ -1,11 +1,11 @@
 "use client";
 
-import { MARKETS } from '../../../../services/bearbot2.types';
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import { formatCents } from '../../../../services/patternLab/cost';
+import { MARKETS } from '../../../services/bearbot2.types';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import { formatCents } from '../../../services/patternLab/cost';
 import LabPatternText from './LabPatternText';
 import { fmtPts } from './labFormat';
-import type { LabView } from '../../../../services/patternLab/PatternLabEngine';
+import type { LabView } from '../../../services/patternLab/PatternLabEngine';
 
 /**
  * Faixa "MELHORES PADRÕES AGORA · TOP 1 de cada volatilidade".

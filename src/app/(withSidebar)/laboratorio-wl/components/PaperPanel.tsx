@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from 'react';
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import type { PaperView } from '../../../../services/patternLab/PatternLabEngine';
-import type { LabConfig } from '../../../../services/patternLab/types';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
-import HelpTip from '../HelpTip';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import type { PaperView } from '../../../services/patternLab/PatternLabEngine';
+import type { LabConfig } from '../../../services/patternLab/types';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
+import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
 import NumField from './NumField';
 
@@ -46,7 +46,7 @@ export default function PaperPanel({ config, updateConfig, paper, actions }: Pro
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#eef2f8]">Papel operacional</h3>
         <HelpTip
           label="Papel operacional"
-          hint="Simula entradas com dinheiro de mentira, usando o payout real da Deriv e liquidando no tick seguinte, como o contrato real. Tem saldo próprio, separado do bot clássico. O laboratório ainda não opera em real."
+          hint="Simula entradas com dinheiro de mentira, usando o payout real da Deriv e liquidando no tick seguinte, como o contrato real. Tem saldo próprio, separado do bot clássico. Estes campos valem só para o papel: no REAL valem stake, gale e stops do bot clássico."
           idPrefix="lab-paper"
         />
       </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import { MARKETS } from '../../../../services/bearbot2.types';
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import { RNG_MIN_SAMPLE, type RngHealth } from '../../../../services/patternLab/rngHealth';
-import HelpTip from '../HelpTip';
+import { MARKETS } from '../../../services/bearbot2.types';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import { RNG_MIN_SAMPLE, type RngHealth } from '../../../services/patternLab/rngHealth';
+import HelpTip from '../../components/HelpTip';
 import { LAB_HINTS } from './labHints';
 import { fmtPct } from './labFormat';
 

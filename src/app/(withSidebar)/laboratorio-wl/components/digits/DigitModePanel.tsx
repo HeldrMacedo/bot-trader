@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from 'react';
-import { MARKETS } from '../../../../../services/bearbot2.types';
-import { contractLabel } from '../../../../../services/patternLab/contracts';
-import type { DigitLabView } from '../../../../../services/digitLab/DigitLabAnalyzer';
-import type { DigitRankRow } from '../../../../../services/digitLab/types';
-import type { LabConfig } from '../../../../../services/patternLab/types';
+import { MARKETS } from '../../../../services/bearbot2.types';
+import { contractLabel } from '../../../../services/patternLab/contracts';
+import type { DigitLabView } from '../../../../services/digitLab/DigitLabAnalyzer';
+import type { DigitRankRow } from '../../../../services/digitLab/types';
+import type { LabConfig } from '../../../../services/patternLab/types';
 import { fmtPct, fmtUsdSigned } from '../labFormat';
 import NumField from '../NumField';
 

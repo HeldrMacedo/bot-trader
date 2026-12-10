@@ -1,7 +1,7 @@
 "use client";
 
-import { DEFAULT_LAB_CONFIG, type LabConfig } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import { DEFAULT_LAB_CONFIG, type LabConfig } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import NumField from './NumField';
 
 interface Props {

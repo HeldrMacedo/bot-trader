@@ -1,18 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from 'react';
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import { formatPattern } from '../../../../services/patternLab/patternMath';
-import type { GeneratedPatternView, PaperView, SymView, VirtualLossItem } from '../../../../services/patternLab/PatternLabEngine';
-import { buildSymRanking, type RankedRow } from '../../../../services/patternLab/ranking';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
-import type { LabConfig } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import { formatPattern } from '../../../services/patternLab/patternMath';
+import type { GeneratedPatternView, PaperView, SymView, VirtualLossItem } from '../../../services/patternLab/PatternLabEngine';
+import { buildSymRanking, type RankedRow } from '../../../services/patternLab/ranking';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
+import type { LabConfig } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
 import { LAB_HINTS, type LabHintKey } from './labHints';
-import { WINDOW_BUFFER } from '../../../../services/patternLab/types';
+import { WINDOW_BUFFER } from '../../../services/patternLab/types';
 import { STATUS, contractTone, fmtCents, fmtEntries, fmtLlr, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
-import { formatCents } from '../../../../services/patternLab/cost';
+import { formatCents } from '../../../services/patternLab/cost';
 
 interface Props {
   sym: string;

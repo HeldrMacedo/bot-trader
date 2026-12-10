@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from 'react';
-import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
-import { normalizePattern, validatePattern } from '../../../../services/patternLab/patternMath';
-import type { LabConfig } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
+import { normalizePattern, validatePattern } from '../../../services/patternLab/patternMath';
+import type { LabConfig } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
 
 interface Props {

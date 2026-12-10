@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPattern } from '../../../../services/patternLab/patternMath';
+import { formatPattern } from '../../../services/patternLab/patternMath';
 
 /** Padrão W/L com cores (W verde, L vermelho). */
 export default function LabPatternText({ pattern }: { pattern: string }) {

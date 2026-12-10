@@ -1,9 +1,9 @@
 "use client";
 
-import { contractLabel } from '../../../../services/patternLab/contracts';
-import { formatCents } from '../../../../services/patternLab/cost';
-import type { LabView } from '../../../../services/patternLab/PatternLabEngine';
-import HelpTip from '../HelpTip';
+import { contractLabel } from '../../../services/patternLab/contracts';
+import { formatCents } from '../../../services/patternLab/cost';
+import type { LabView } from '../../../services/patternLab/PatternLabEngine';
+import HelpTip from '../../components/HelpTip';
 import { contractTone, fmtPct, fmtPts, fmtRatio } from './labFormat';
 
 const comma = (n: number, d: number) => n.toFixed(d).replace('.', ',');

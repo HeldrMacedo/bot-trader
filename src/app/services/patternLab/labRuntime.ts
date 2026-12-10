@@ -1,4 +1,4 @@
-import { MARKETS } from '../bearbot2.types';
+import { MARKETS } from '../derivMarkets';
 import { activeContractKeys } from './contracts';
 import { loadHistory, type HistoryDeps } from './historyLoader';
 import { disposeDiscoveryWorker } from './discoveryRunner';

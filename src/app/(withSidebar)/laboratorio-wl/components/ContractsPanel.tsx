@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { MAX_ACTIVE_CONTRACTS, contractKey, validateContract, validateContractList } from '../../../../services/patternLab/contracts';
-import type { ContractSpec, LabConfig, LabKind } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import { MAX_ACTIVE_CONTRACTS, contractKey, validateContract, validateContractList } from '../../../services/patternLab/contracts';
+import type { ContractSpec, LabConfig, LabKind } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import { kindTextTone } from './labFormat';
 
 interface Props {

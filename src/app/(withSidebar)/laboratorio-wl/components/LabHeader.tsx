@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import type { LabRuntimeStatus } from '../../../../services/patternLab/labRuntime';
-import type { LabConfig } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
+import type { LabConfig } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import { LAB_HINTS } from './labHints';
 
 interface Props {

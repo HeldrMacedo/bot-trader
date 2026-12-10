@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fmtPct, fmtPts, fmtCents, fmtEntries, contractTone } from '../app/(withSidebar)/bear-bot-ultra-2/components/patternLab/labFormat';
+import { fmtPct, fmtPts, fmtCents, fmtEntries, contractTone } from '../app/(withSidebar)/laboratorio-wl/components/labFormat';
 
 describe('labFormat', () => {
   it('percentual com vírgula e traço quando ausente', () => {

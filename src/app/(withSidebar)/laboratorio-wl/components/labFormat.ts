@@ -1,4 +1,4 @@
-import type { LabStatus } from '../../../../services/patternLab/types';
+import type { LabStatus } from '../../../services/patternLab/types';
 
 const MINUS = '−';
 const comma = (n: number, d: number) => n.toFixed(d).replace('.', ',');

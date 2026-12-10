@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from 'react';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
-import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
-import type { ExecView } from '../../../../services/patternLab/PatternLabEngine';
-import type { LabConfig } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
+import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
+import type { ExecView } from '../../../services/patternLab/PatternLabEngine';
+import type { LabConfig } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import NumField from './NumField';
 
 interface Props {

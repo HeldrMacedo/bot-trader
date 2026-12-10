@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from 'react';
-import { MARKETS } from '../../../../services/bearbot2.types';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
-import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
-import type { LabRuntimeStatus } from '../../../../services/patternLab/labRuntime';
-import type { LabView } from '../../../../services/patternLab/PatternLabEngine';
-import type { RngHealth } from '../../../../services/patternLab/rngHealth';
-import type { LabConfig } from '../../../../services/patternLab/types';
+import { MARKETS } from '../../../services/bearbot2.types';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
+import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
+import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
+import type { LabView } from '../../../services/patternLab/PatternLabEngine';
+import type { RngHealth } from '../../../services/patternLab/rngHealth';
+import type { LabConfig } from '../../../services/patternLab/types';
 import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
 import ControlTab from './ControlTab';
@@ -22,7 +22,7 @@ import LabSettings from './LabSettings';
 import RngHealthTab from './RngHealthTab';
 import VolatilityCard from './VolatilityCard';
 import DigitModePanel from './digits/DigitModePanel';
-import type { DigitLabView } from '../../../../services/digitLab/DigitLabAnalyzer';
+import type { DigitLabView } from '../../../services/digitLab/DigitLabAnalyzer';
 
 interface Props {
   config: LabConfig;
@@ -79,7 +79,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           </p>
           <p className="text-[11px] text-[#8593aa]">
             Ao ativar, o laboratório baixa o histórico das volatilidades e guarda os ticks neste navegador (IndexedDB). Desativado, nada disso acontece.
-            Opera apenas em papel (dinheiro de mentira), com saldo próprio e o payout real da Deriv.
+            O laboratório nasce em papel (dinheiro de mentira, saldo próprio, payout real da Deriv); o REAL só liga com confirmação e usa o engine do bot clássico.
           </p>
           <div>
             <button

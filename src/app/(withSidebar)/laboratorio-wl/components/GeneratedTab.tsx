@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from 'react';
-import { MARKETS } from '../../../../services/bearbot2.types';
-import type { LabActions } from '../../../../hooks/useBearPatternLab';
-import { activeContractKeys, contractLabel } from '../../../../services/patternLab/contracts';
-import type { GeneratedPatternView, LabView } from '../../../../services/patternLab/PatternLabEngine';
-import type { LabConfig, LabStatus } from '../../../../services/patternLab/types';
-import HelpTip from '../HelpTip';
+import { MARKETS } from '../../../services/bearbot2.types';
+import type { LabActions } from '../../../hooks/useBearPatternLab';
+import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
+import type { GeneratedPatternView, LabView } from '../../../services/patternLab/PatternLabEngine';
+import type { LabConfig, LabStatus } from '../../../services/patternLab/types';
+import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
 import NumField from './NumField';
 import SprtBar from './SprtBar';

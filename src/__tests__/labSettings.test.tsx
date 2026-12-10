@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import LabSettings from '../app/(withSidebar)/bear-bot-ultra-2/components/patternLab/LabSettings';
-import PatternLabPanel from '../app/(withSidebar)/bear-bot-ultra-2/components/patternLab/PatternLabPanel';
+import LabSettings from '../app/(withSidebar)/laboratorio-wl/components/LabSettings';
+import PatternLabPanel from '../app/(withSidebar)/laboratorio-wl/components/PatternLabPanel';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';

@@ -1,4 +1,3 @@
-import { topOpportunityCandidate } from '../bearbot2.score';
 import type { LabMode, LabStatus } from './types';
 
 /**
@@ -77,7 +76,8 @@ export function selectEntry(all: AutoCandidate[], triggeredIds: string[], o: Sel
   if (!pool.length) return null;
 
   const scored = pool.map(c => ({ c, score: score(c) === -Infinity ? -1e9 : score(c) }));
-  const best = topOpportunityCandidate(scored)!;
+  // maior score; no empate fica o primeiro (mesma regra do Top Oportunidades do clássico)
+  const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
   if (!o.preferLowestCost) return best.c;
   const tied = scored.filter(s => best.score - s.score < TIE);
   tied.sort((x, y) => cost(x.c) - cost(y.c) || y.score - x.score || x.c.id.localeCompare(y.c.id));
