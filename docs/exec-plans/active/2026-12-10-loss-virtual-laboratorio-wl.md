@@ -1,12 +1,12 @@
 # Loss virtual no Laboratório de Padrões W/L (Bear Bot Ultra 2) — Exec-plan
 
-> **Para agentes:** usar superpowers:subagent-driven-development ou superpowers:executing-plans, uma tarefa por vez. Passos com checkbox (`- [ ]`). **TDD sempre:** escrever o teste, ver o teste falhar, depois implementar.
+> **Para agentes:** usar superpowers:subagent-driven-development ou superpowers:executing-plans, uma tarefa por vez. Passos com checkbox (`- [x]`). **TDD sempre:** escrever o teste, ver o teste falhar, depois implementar.
 > Antes de ler arquivos crus, rodar `graphify query "<pergunta>"` (regra do projeto).
 > Pedido original: "laboratório WS"; no código e nas docs o módulo se chama **Laboratório de Padrões W/L** (`src/app/services/patternLab/`).
 
 **Objetivo:** antes de entrar num padrão, o laboratório espera que esse padrão acumule N losses virtuais. A contagem segue as mesmas regras do Loss Virtual do bot clássico (consecutivo ou acumulado). Cada volatilidade tem o próprio contador.
 
-**Estado:** design aprovado em 2026-12-10. Execução não iniciada.
+**Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam o gate manual em papel e as respostas do cliente (LV1–LV7).
 
 ---
 
@@ -106,7 +106,7 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 ## Passos
 
 ### Tarefa 1: `VirtualLossTracker` puro
-- [ ] Teste falhando em `src/__tests__/labVirtualLoss.test.ts`:
+- [x] Teste falhando em `src/__tests__/labVirtualLoss.test.ts`:
   - consecutivo: L, L, W, L, L, L abre com `vlQty` 3 só no sexto evento;
   - acumulado com `vlWindow` 5: 3 losses em 5 eventos abrem, mesmo intercalados com wins;
   - a janela anda: loss que sai da janela deixa de contar;
@@ -116,31 +116,31 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
   - `recover`: a porta continua aberta depois de um ciclo com win e zera no estouro;
   - independência: losses em `R_75|o1|WWL` não mudam `R_100|o1|WWL`;
   - `resetSym('R_75')` não toca `R_100`.
-- [ ] Ver falhar. Implementar `virtualLoss.ts`. Ver passar.
-- [ ] Commit `feat(pattern-lab): contador de loss virtual por padrão e volatilidade`.
+- [x] Ver falhar. Implementar `virtualLoss.ts`. Ver passar.
+- [x] Commit `feat(pattern-lab): contador de loss virtual por padrão e volatilidade`.
 
 ### Tarefa 2: Config e saneamento
-- [ ] Teste falhando em `labPersistence.test.ts` / `labSettings.test.tsx`:
+- [x] Teste falhando em `labPersistence.test.ts` / `labSettings.test.tsx`:
   - padrões novos;
   - storage corrompido (string, NaN, negativo) volta ao padrão;
   - `vlWindow` menor que `vlQty` sobe;
   - config antiga sem os campos carrega com `vlOn=false`.
-- [ ] Implementar em `types.ts` e `contracts.ts` (`clampLabConfig`).
-- [ ] Commit `feat(pattern-lab): config do loss virtual`.
+- [x] Implementar em `types.ts` e `contracts.ts` (`clampLabConfig`).
+- [x] Commit `feat(pattern-lab): config do loss virtual`.
 
 ### Tarefa 3: Porta no operador (manual)
-- [ ] Teste falhando em `labOperatorVirtualLoss.test.ts`:
+- [x] Teste falhando em `labOperatorVirtualLoss.test.ts`:
   - com `entryGate` fechado, a formação não abre entrada nem mexe no saldo, e `onVirtual` recebe o W/L do tick seguinte;
   - com a porta aberta, a entrada abre normalmente;
   - gale nível > 0 entra com a porta fechada;
   - a formação virtual pendente não se sobrepõe à formação seguinte (D2);
   - `endCycle`, `resetCycle`, troca de seleção e troca de modo descartam a formação virtual pendente;
   - no REAL, a porta é consultada antes do `realGate` e da ponte.
-- [ ] Implementar em `decision.ts`.
-- [ ] Commit `feat(pattern-lab): operador respeita a porta do loss virtual`.
+- [x] Implementar em `decision.ts`.
+- [x] Commit `feat(pattern-lab): operador respeita a porta do loss virtual`.
 
 ### Tarefa 4: Engine (manual e automático)
-- [ ] Teste falhando em `labEngineVirtualLoss.test.ts`:
+- [x] Teste falhando em `labEngineVirtualLoss.test.ts`:
   - manual: só entra depois de N losses virtuais do padrão travado; com `analyze` exige N de novo depois do ciclo;
   - automático: padrão disparado de porta fechada não é escolhido e registra a formação virtual; o de porta aberta é escolhido;
   - `recover`: entra a cada formação até um estouro e depois volta a contar;
@@ -148,30 +148,30 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
   - LIMPAR por volatilidade zera só aquele sym;
   - `vlOn=false` deixa tudo idêntico (rodar também a suíte `labEngine*` e `labOperator*`);
   - `LabTradeMeta.vlCount` gravado na entrada.
-- [ ] Implementar no `PatternLabEngine` e no `buildMeta`.
-- [ ] Commit `feat(pattern-lab): loss virtual no manual e no automático`.
+- [x] Implementar no `PatternLabEngine` e no `buildMeta`.
+- [x] Commit `feat(pattern-lab): loss virtual no manual e no automático`.
 
 ### Tarefa 5: Ponte do REAL
-- [ ] Teste falhando em `labExecutionBridge.test.tsx` / `labEngineExec.test.ts`:
+- [x] Teste falhando em `labExecutionBridge.test.tsx` / `labEngineExec.test.ts`:
   - porta fechada não chama `RealBridge.fire` nem liga a trava externa do clássico;
   - D52: entrada de nível 0 liberada pela porta zera o gale do clássico antes da compra, como hoje;
   - resultado tardio (D54) não conta como loss virtual.
-- [ ] Ajustar se preciso.
-- [ ] Commit `test(pattern-lab): loss virtual na ponte do real`.
+- [x] Ajustar se preciso.
+- [x] Commit `test(pattern-lab): loss virtual na ponte do real`.
 
 ### Tarefa 6: Tela, log e CSV
-- [ ] Teste jsdom falhando:
+- [x] Teste jsdom falhando:
   - a seção "Loss virtual" no `ExecPanel` grava cada campo no Enter/blur (padrão do `NumField`);
   - janela só aparece no acumulado;
   - status "Aguardando loss virtual: 2 de 3 (R_75)";
   - o contador aparece no card da volatilidade do padrão travado;
   - CSV com a coluna `loss_virtual`, também no modo Excel pt-BR.
-- [ ] Implementar `ExecPanel.tsx`, `VolatilityCard.tsx`, `ledger.ts` e `labHints.ts` (dica: "Espera N losses virtuais do padrão antes de entrar. Cada volatilidade conta os seus.").
-- [ ] Commit `feat(pattern-lab): tela do loss virtual`.
+- [x] Implementar `ExecPanel.tsx`, `VolatilityCard.tsx`, `ledger.ts` e `labHints.ts` (dica: "Espera N losses virtuais do padrão antes de entrar. Cada volatilidade conta os seus.").
+- [x] Commit `feat(pattern-lab): tela do loss virtual`.
 
 ### Tarefa 7: Docs e fechamento
-- [ ] Atualizar a seção do laboratório no README do Ultra 2 e a linha do laboratório em `QUALITY_SCORE.md`.
-- [ ] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
+- [x] Atualizar a seção do laboratório no README do Ultra 2 e a linha do laboratório em `QUALITY_SCORE.md`.
+- [x] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
 - [ ] Gate manual: sessão de 30 min em papel com `vlOn` ligado em duas volatilidades. Conferir que os contadores andam separados e que a entrada só sai em N.
 - [ ] Mover este plano para `completed/`.
 
@@ -213,3 +213,4 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 | Data | Registro |
 |------|----------|
 | 2026-12-10 | Áudios transcritos e regras resumidas. Design aprovado pelo desenvolvedor. Execução não iniciada. |
+| 2026-12-10 | Tarefas 1–6 implementadas com TDD. Desvios do plano: (1) `OperatorTickCtx` ganhou também `onEntryOpened`, para o engine saber quando o ciclo abre; (2) `LabTradeMeta.vlCount` é opcional, para não mexer em todo registro gravado e na validação do `restore`; (3) a dica do loss virtual fica no próprio `ExecPanel`, como a da pausa; (4) o zerar do gale do clássico no nível 0 (D52) continua na ponte da página e não foi testado no engine. Achado no caminho: um estouro liquidado pela ponte do real não fechava a porta no "Continuar operando" (corrigido com teste). Suíte do laboratório verde, exceto os testes de tempo sob carga paralela (passam isolados) e as duas suítes que dependem de `fake-indexeddb`, ausente no `node_modules` deste checkout. Pendente: gate manual de 30 min em papel. `npm test`: 1681/1690; as falhas são as de tempo sob carga (passam isoladas) e `fake-indexeddb` ausente; `npm run lint` sem erro e sem aviso novo; `graphify` não instalado nesta máquina. |

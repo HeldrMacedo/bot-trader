@@ -35,7 +35,7 @@ export interface VirtualLossProgress {
 
 interface Entry {
   streak: number;
-  /** true = loss. Só os últimos `window` eventos (acumulado). */
+  /** true = loss. Só os últimos `vlWindow` eventos (acumulado). */
   hist: boolean[];
   /** recover: a porta ficou aberta depois de atingir N, até um estouro. */
   latched: boolean;
@@ -58,7 +58,7 @@ export class VirtualLossTracker {
   }
 
   /** Janela efetiva: nunca menor que a quantidade (senão a porta nunca abriria). */
-  private window(): number {
+  private effectiveWindow(): number {
     return Math.max(this.cfg.vlWindow, this.cfg.vlQty);
   }
 
@@ -90,7 +90,7 @@ export class VirtualLossTracker {
     if (!e) this.map.set(id, (e = { streak: 0, hist: [], latched: false }));
     e.streak = win ? 0 : e.streak + 1;
     e.hist.push(!win);
-    const w = this.window();
+    const w = this.effectiveWindow();
     if (e.hist.length > w) e.hist.splice(0, e.hist.length - w);
   }
 
