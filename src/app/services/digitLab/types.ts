@@ -25,3 +25,17 @@ export interface ScanOptions {
   recoveryMult: number;
   z?: number;
 }
+
+/** Linha do ranking: o histórico inteiro e os três períodos (Descoberta, Seleção, Validação). */
+export interface DigitRankRow {
+  seq: string;
+  key: string;
+  total: DigitSeqStats;
+  discovery: DigitSeqStats | null;
+  selection: DigitSeqStats | null;
+  validation: DigitSeqStats | null;
+  /** Lucro > 0 nos três períodos. */
+  consistent: boolean;
+  /** Lucro > 0 na Seleção e < 0 na Validação (caso do 587 nas imagens do cliente). */
+  fellInValidation: boolean;
+}
