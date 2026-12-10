@@ -82,6 +82,16 @@ export interface LabConfig {
   /** Janela do acumulado, em formações do padrão (LV2); nunca menor que `vlQty`. */
   vlWindow: number;
   vlAfter: 'analyze' | 'recover';
+  /** Tela do laboratório: modo W/L ou modo por dígitos (plano 2026-12-10). A coleta segue nos dois. */
+  analysisMode: 'wl' | 'digits';
+  /** Ciclos mínimos no histórico para uma sequência de dígitos entrar no ranking. */
+  digitMinCycles: number;
+  /** Recalcular a análise por dígitos a cada N ticks ao vivo do sym. */
+  digitRecalcEvery: number;
+  /** Payout fixo da simulação por dígitos; null = payout real de cada contrato (DG5). */
+  digitPayout: number | null;
+  /** Multiplicador do stake da recuperação na simulação por dígitos (DG4). */
+  digitRecoveryMult: number;
 }
 
 export const DEFAULT_LAB_CONFIG: LabConfig = {
@@ -142,6 +152,11 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   vlQty: 3,
   vlWindow: 10,
   vlAfter: 'analyze',
+  analysisMode: 'wl',
+  digitMinCycles: 10,
+  digitRecalcEvery: 200,
+  digitPayout: null,
+  digitRecoveryMult: 2.1,
 };
 
 /** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */

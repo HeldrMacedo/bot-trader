@@ -174,5 +174,10 @@ export function clampLabConfig(partial: Partial<LabConfig>): LabConfig {
     // a janela nunca fica abaixo da quantidade (senão a porta do acumulado nunca abre)
     vlWindow: Math.max(vlQty, num(p.vlWindow, D.vlWindow, 1, 200, true)),
     vlAfter: p.vlAfter === 'recover' ? 'recover' : 'analyze',
+    analysisMode: p.analysisMode === 'digits' ? 'digits' : 'wl',
+    digitMinCycles: num(p.digitMinCycles, D.digitMinCycles, 1, 1000, true),
+    digitRecalcEvery: num(p.digitRecalcEvery, D.digitRecalcEvery, 50, 5000, true),
+    digitPayout: typeof p.digitPayout === 'number' && Number.isFinite(p.digitPayout) && p.digitPayout > 0 ? Math.min(p.digitPayout, 5) : null,
+    digitRecoveryMult: num(p.digitRecoveryMult, D.digitRecoveryMult, 1, 10),
   };
 }
