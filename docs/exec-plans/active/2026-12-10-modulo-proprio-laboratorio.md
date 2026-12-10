@@ -10,7 +10,7 @@ O resultado esperado é duplo:
 - o `BearBot2Engine` e o `useBearBot2` voltam a ter só o que o clássico usa;
 - o laboratório deixa de depender do estado do clássico (robô parado, Paper Trading desligado, config da tela).
 
-**Estado:** Fase 1 concluída em 2026-12-10 (sem mudança de comportamento). M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
+**Estado:** fases 1 e 2 concluídas em 2026-12-10 (a 2 com as premissas de M2 e M5). M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
 
 ---
 
@@ -87,16 +87,19 @@ Regras:
 O laboratório ganha página, mas continua operando REAL pelo Ultra 2 até a Fase 3. Nesta fase o REAL **só existe na aba do Ultra 2**. A página nova roda em papel (o selo `Operar no real` fica desabilitado com o texto "REAL disponível na aba do Bear Bot Ultra 2 até a migração terminar").
 
 ### Tarefa 2.1: página e acesso
-- [ ] Teste (jsdom): `laboratorio-wl/page.tsx` mostra "Verificando permissões..." enquanto carrega, `HasAcessComponet` sem acesso e o laboratório com acesso (mock de `useModuleAccess`, no mesmo formato do teste do Differ, se houver; senão, criar).
-- [ ] `page.tsx` com `useModuleAccess(<nome de M2>)`. `LaboratorioWL.tsx` monta `useBearPatternLab({ hasAccount })` e `PatternLabPanel` sem `actions.setRealBridge`.
-- [ ] Se M2 = módulo novo: script ou instrução de seed para o `Module` (não versionar dados de usuário).
+- [x] Teste (jsdom): `laboratorio-wl/page.tsx` mostra "Verificando permissões..." enquanto carrega, `HasAcessComponet` sem acesso e o laboratório com acesso (mock de `useModuleAccess`, no mesmo formato do teste do Differ, se houver; senão, criar).
+- [x] `page.tsx` com `useModuleAccess(<nome de M2>)`. `LaboratorioWL.tsx` monta `useBearPatternLab({ hasAccount })` e `PatternLabPanel` sem `actions.setRealBridge`.
+- [ ] (só se M2 virar módulo novo) Se M2 = módulo novo: script ou instrução de seed para o `Module` (não versionar dados de usuário).
 
 ### Tarefa 2.2: menu
-- [ ] Teste: `SideBar` lista "Laboratório W/L" com `href="/laboratorio-wl"`.
-- [ ] Entrada em `SideBar.tsx` (posição de M5).
+- [x] Teste: `SideBar` lista "Laboratório W/L" com `href="/laboratorio-wl"`.
+- [x] Entrada em `SideBar.tsx` (posição de M5).
+
+### Tarefa 2.0: ticks e conta sem o clássico (achada na execução)
+- [x] No Ultra 2 quem assina os ticks de todos os mercados e acompanha a conta é o `useBearBot2`; o laboratório só escuta `deriv.tick`. Na página própria isso fica com `hooks/useLabMarketFeed.ts` (assina `ticks` de `MARKETS` quando o canal público conecta e devolve `hasAccount` pela conta ativa). Teste: `labMarketFeed.test.ts`. O Ultra 2 não usa este hook: nada muda lá.
 
 ### Tarefa 2.3: REAL desabilitado fora do Ultra 2
-- [ ] Teste: sem ponte registrada (`setRealBridge` nunca chamado), `requestMode('REAL')` devolve `{ ok: false, reason: ... }` e a tela mostra o motivo. Conferir se o engine já se comporta assim; se sim, só o teste e o texto.
+- [x] Teste: sem ponte registrada (`setRealBridge` nunca chamado), `requestMode('REAL')` devolve `{ ok: false, reason: ... }` e a tela mostra o motivo. Conferir se o engine já se comporta assim; se sim, só o teste e o texto.
 
 ## Fase 3: execução REAL própria (pular se M1 = "só papel")
 
@@ -193,6 +196,7 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | 2026-12-10 | 1.1 | `services/derivMarkets.ts` com `Market`, `MARKETS` e `isWinCheck`; `bearbot2.types.ts` re-exporta os três (o clássico importa igual). `patternLab/` usa `derivMarkets.ts`; `autoSelect.ts` escolhe o maior score com um `reduce` local (mesma regra de empate de `topOpportunityCandidate`). Guarda nova em `architectureGuard.test.ts`: `patternLab/` e `digitLab/` não importam `bearbot2.*` nem `BearBot2Engine`. |
 | 2026-12-10 | 1.2 | `HelpTip.tsx` em `(withSidebar)/components/`; `IntelPanel` e `MarketGrid` do Ultra 2 importam de lá. |
 | 2026-12-10 | 1.3 | Tela em `(withSidebar)/laboratorio-wl/components/` (o Windows recusou o `git mv` da pasta inteira; os arquivos foram movidos um a um com `git mv`). `bearBotUltra2.tsx` e 11 testes apontam para o caminho novo. Guarda nova: a tela mora em `laboratorio-wl/` e não importa nada de `bear-bot-ultra-2/`. A pasta não tem `page.tsx`, então ainda não é rota. |
+| 2026-12-10 | Fase 2 | Rota `/laboratorio-wl` (`page.tsx` com `useModuleAccess("BearBotUltra2.0")`, premissa M2) e `LaboratorioWL.tsx`, que monta `useLabMarketFeed` + `useBearPatternLab` + `PatternLabPanel` sem o `useBearBot2` e sem ponte REAL. Entrada "Laboratório W/L" no menu logo abaixo de "Bear Bot Ultra 2.0" (premissa M5, ícone `BeakerIcon`). `PatternLabPanel`/`ExecPanel` ganham a prop opcional `realBlockedReason`: na página nova o botão "Operar no real" fica desabilitado com o motivo; no Ultra 2 a prop não é passada e nada muda. O engine já recusava REAL sem ponte (`Ponte com o engine real indisponível.`). Testes novos: `labPageAccess`, `labMarketFeed`, `labStandalone`, `sideBarLabEntry`. Clássico: os 277 testes do `main` passam (com `--testTimeout=60000`); suíte 1.765/1.774, falhas só nos testes sensíveis a carga já conhecidos. Não conferido no navegador: a página pede login. |
 | 2026-12-10 | Fase 1 | **Clássico sem mudança:** os 32 arquivos de teste do clássico que existem no `main` (277 testes, nenhum alterado na branch) rodaram contra o `main` e contra o código da Fase 1 com o mesmo resultado. A única diferença são timeouts de 5 s em `bearBot2EntryScore.test.ts`, que acontecem nas duas versões por lentidão da máquina e passam com `--testTimeout=60000`. Suíte completa: 1.750 de 1.760; as 10 falhas são timeouts ou o teste de desempenho de `labEngine`, todos sensíveis a carga (o `bearBotUltra2LabPhase4UI` passa sozinho). |
 
 ## Log de decisões

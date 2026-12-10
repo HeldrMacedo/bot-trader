@@ -13,6 +13,8 @@ interface Props {
   updateConfig: (partial: Partial<LabConfig>) => void;
   exec: ExecView;
   actions: LabActions;
+  /** REAL indisponível nesta tela (página própria sem ponte com o engine real): botão desabilitado com o motivo. */
+  realBlockedReason?: string;
 }
 
 const mmss = (ms: number) => {
@@ -23,7 +25,7 @@ const mmss = (ms: number) => {
 const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs text-[#eef2f8]';
 
 /** Modo (papel × real), execução (auto × manual), status, filtros do automático e pausa por volatilidade. */
-export default function ExecPanel({ config, updateConfig, exec, actions }: Props) {
+export default function ExecPanel({ config, updateConfig, exec, actions, realBlockedReason }: Props) {
   const [confirmReal, setConfirmReal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Texto do item 12 quando o padrão manual travado não é APROVADO com margem > 0. */
@@ -59,7 +61,7 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
           {`Modo atual: ${exec.mode}`}
         </span>
         {exec.mode === 'PAPEL' ? (
-          <button type="button" onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70">
+          <button type="button" disabled={!!realBlockedReason} onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70 disabled:opacity-40 disabled:cursor-not-allowed">
             Operar no real
           </button>
         ) : (
@@ -68,6 +70,9 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
           </button>
         )}
       </div>
+      {realBlockedReason && exec.mode === 'PAPEL' && (
+        <p data-testid="real-blocked" className="text-[11px] text-[#8593aa]">{realBlockedReason}</p>
+      )}
 
       {confirmReal && (
         <div data-testid="confirm-real" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">

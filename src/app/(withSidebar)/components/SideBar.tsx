@@ -9,6 +9,7 @@ import {
   ArrowLeftStartOnRectangleIcon,
   Bars3Icon,
   ChevronDownIcon,
+  BeakerIcon,
   CpuChipIcon,
   DocumentChartBarIcon,
   HomeIcon,
@@ -152,6 +153,12 @@ const Sidebar = ({
       name: "Bear Bot Ultra 2.0",
       icon: CpuChipIcon,
       href: "/bear-bot-ultra-2",
+      role: ["admin", "user"],
+    },
+    {
+      name: "Laboratório W/L",
+      icon: BeakerIcon,
+      href: "/laboratorio-wl",
       role: ["admin", "user"],
     },
     {

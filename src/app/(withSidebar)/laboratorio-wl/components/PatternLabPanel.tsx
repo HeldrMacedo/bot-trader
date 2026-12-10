@@ -35,6 +35,8 @@ interface Props {
   actions?: LabActions;
   /** Modo por dígitos: análise da volatilidade (null fora do modo ou sem laboratório). */
   getDigitView?: (sym: string, force?: boolean) => DigitLabView | null;
+  /** Motivo para o REAL não estar disponível nesta tela (página própria sem ponte); ausente = liberado. */
+  realBlockedReason?: string;
 }
 
 const NO_DIGITS = () => null;
@@ -62,7 +64,7 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS, realBlockedReason }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const keys = activeContractKeys(config);
@@ -113,7 +115,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
         <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
-          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
+          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} realBlockedReason={realBlockedReason} />}
           {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
           <LabSettings config={config} updateConfig={updateConfig} />
         </aside>

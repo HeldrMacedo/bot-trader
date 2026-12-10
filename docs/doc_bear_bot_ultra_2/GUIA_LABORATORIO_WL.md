@@ -15,7 +15,11 @@ As volatilidades são analisadas **separadas**: R_100, R_75, R_50, R_25, R_10, R
 
 ## 2. Ligar e desligar
 
-1. Abra o **Bear Bot Ultra 2** e clique na aba **Laboratório W/L** (ao lado de **Clássico**).
+1. Abra o laboratório por um dos dois caminhos:
+   - menu **Laboratório W/L** (página própria): opera **só em papel** por enquanto, sem precisar do bot clássico aberto;
+   - **Bear Bot Ultra 2** → aba **Laboratório W/L** (ao lado de **Clássico**): papel e REAL.
+
+   Os dois mostram os mesmos dados (histórico, padrões, saldo e log de papel ficam no navegador). Use um de cada vez: duas abas do navegador com o laboratório ligado gravam no mesmo histórico.
 2. Clique em **Ativar laboratório**.
    - O laboratório baixa o histórico das volatilidades (5.000 ticks por padrão, até 20.000) e guarda no navegador (IndexedDB). Se o IndexedDB não estiver disponível, aparece um aviso amarelo e o histórico fica só na memória da sessão.
    - Enquanto o histórico não chega, cada card mostra `Coletando X/Y`.
