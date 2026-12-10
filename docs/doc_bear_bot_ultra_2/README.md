@@ -265,6 +265,7 @@ Todo contrato **real** comprado por este robô é gravado na tabela `Operation` 
 
 Aba **Laboratório W/L** da tela do Ultra 2, módulo isolado em `src/app/services/patternLab/` (sem React, sem `window`) com ponte em `hooks/useBearPatternLab.ts`. Fica atrás da chave `labOn` (padrão **desligado**): desligado, não abre IndexedDB, não pede histórico, não escuta ticks e não coleta payout; o bot clássico não muda.
 
+- **Como usar:** [GUIA_LABORATORIO_WL.md](GUIA_LABORATORIO_WL.md).
 - **Spec do cliente:** [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md). **Plano e decisões:** [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md).
 - **Fase 1 (entregue): coleta e leitura, sem operar.**
   - Buffer da janela próprio de 508 dígitos por volatilidade (o buffer de 120 do `BearBot2Engine` não muda). A varredura da janela olha até `maxLen` dígitos antes dela: padrão que começa antes da janela conta se a entrada cair dentro (a taxa natural e a fita seguem só com os `windowSize` dígitos) e histórico longo de 5.000 (até 20.000) em IndexedDB com epoch, com fallback em memória.

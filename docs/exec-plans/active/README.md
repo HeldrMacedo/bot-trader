@@ -10,6 +10,7 @@ Mudança pequena não precisa de plano.
 | [Laboratório de Padrões W/L (Ultra 2)](2026-11-28-laboratorio-padroes-wl.md) | Fases 0–4 implementadas; nenhuma pendência com o cliente; faltam os gates manuais (sessão demo de 1 h, papel 2 h, conferência visual) |
 | [Loss virtual no laboratório W/L](2026-12-10-loss-virtual-laboratorio-wl.md) | Tarefas 1–6 implementadas; falta o gate manual em papel; decisões LV1–LV7 em aberto com o cliente |
 | [Modo de análise por dígitos no laboratório](2026-12-10-modo-digitos-laboratorio.md) | Tarefas 1–6 implementadas; falta o gate manual; decisões DG1–DG10 em aberto com o cliente |
+| [Laboratório W/L como módulo próprio](2026-12-10-modulo-proprio-laboratorio.md) | Fase 1 concluída (sem mudança de comportamento); M4 decidida (manter as correções do clássico); fases 2–4 esperam M1, M2, M3 e M5 |
 
 ## Pendências avulsas
 
