@@ -57,6 +57,15 @@ export interface OperatorTickCtx {
   fireReal?(req: RealEntryRequest): boolean;
   /** REAL: motivo para NÃO entrar agora (stop, operação em andamento, robô clássico ligado); null = liberado. */
   realGate?(): string | null;
+  /**
+   * Porta do loss virtual (plano 2026-12-10): false = o padrão formou mas não pode abrir ciclo.
+   * Só vale no nível 0; o gale nunca é bloqueado. Ausente = sempre aberta.
+   */
+  entryGate?(sel: OperatorSelection): boolean;
+  /** Resultado (no tick seguinte) de uma formação barrada pela porta. */
+  onVirtual?(sel: OperatorSelection, win: boolean): void;
+  /** Uma entrada abriu (papel pendente ou ordem real aceita pela ponte). */
+  onEntryOpened?(sel: OperatorSelection, galeLevel: number): void;
 }
 
 export interface OperatorState {
@@ -115,6 +124,8 @@ export class PaperOperator {
   /** Parâmetros congelados no início do ciclo: mudar a config no meio do gale não muda o ciclo. */
   private cycle: OperatorParams | null = null;
   private entrySeqs = new Map<string, number[]>();
+  /** Formação barrada pela porta do loss virtual, liquidada (sem entrada) no próximo tick do sym. */
+  private virtualPending = false;
 
   constructor(private ledger: PaperLedger, private realLedger: PaperLedger = new PaperLedger(0, true)) {}
 
@@ -124,6 +135,7 @@ export class PaperOperator {
   setMode(mode: LabMode): boolean {
     if (this.isLocked()) return false;
     if (mode !== this.mode) this.unfollowAborted();
+    if (mode !== this.mode) this.virtualPending = false;
     this.mode = mode;
     this.gateReason = null;
     this.stopReason = null; // o stop do papel não vale no REAL (que usa os stops do clássico) e vice-versa
@@ -170,6 +182,7 @@ export class PaperOperator {
     if (!chk.ok) return chk;
     const pattern = chk.pattern;
     this.selection = { sym: sel.sym, key: sel.key, pattern };
+    this.virtualPending = false;
     this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
     this.sinceEntry = Infinity;
     this.stopReason = null;
@@ -180,6 +193,7 @@ export class PaperOperator {
     if (this.isLocked()) return { ok: false, reason: 'Ciclo em andamento: termine o gale antes de limpar.' };
     this.selection = null;
     this.results = [];
+    this.virtualPending = false;
     return { ok: true };
   }
 
@@ -193,6 +207,7 @@ export class PaperOperator {
   endCycle(): boolean {
     if (this.pending) return false;
     this.unfollowAborted();
+    this.virtualPending = false;
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -233,6 +248,7 @@ export class PaperOperator {
     const cyc = s.cycle as Partial<OperatorParams> | null | undefined;
     const cycleOk = !!cyc && [cyc.stake, cyc.galeMult, cyc.maxGales, cyc.stopWin, cyc.stopLoss].every(v => typeof v === 'number' && Number.isFinite(v));
     this.pending = null;
+    this.virtualPending = false;
     this.mode = 'PAPEL';
     this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
     this.results = [];
@@ -252,6 +268,7 @@ export class PaperOperator {
   dropRestored(): void {
     if (this.pending) return;
     this.selection = null;
+    this.virtualPending = false;
     this.results = [];
     this.galeLevel = 0;
     this.curStake = 0;
@@ -269,6 +286,7 @@ export class PaperOperator {
   resetCycle(): void {
     this.unfollowAborted();
     this.pending = null;
+    this.virtualPending = false;
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -299,6 +317,13 @@ export class PaperOperator {
     if (this.pending) {
       if (this.pending.external) return null; // o engine clássico liquida
       return this.settle(sel, digit, win, ctx);
+    }
+    if (this.virtualPending) {
+      // formação barrada pela porta: este tick é o resultado virtual, como o tick de liquidação (D2)
+      this.virtualPending = false;
+      this.sinceEntry = 0;
+      ctx.onVirtual?.(sel, win);
+      return null;
     }
 
     if (this.sinceEntry !== Infinity) this.sinceEntry++;
@@ -417,10 +442,15 @@ export class PaperOperator {
 
   private tryOpen(sel: OperatorSelection, digit: number, ctx: OperatorTickCtx): void {
     const L = sel.pattern.length;
-    if (this.stopReason) return;
     if (this.results.length < L || this.sinceEntry < L) return;
     const tail = this.results.slice(-L);
     for (let k = 0; k < L; k++) if (tail[k] !== (sel.pattern[k] === 'W')) return;
+    // loss virtual: no nível 0 a porta fechada vira formação virtual (conta mesmo com stop, LV6)
+    if (this.galeLevel === 0 && ctx.entryGate && !ctx.entryGate(sel)) {
+      this.virtualPending = true;
+      return;
+    }
+    if (this.stopReason) return;
     this.openEntry(sel, digit, ctx);
   }
 
@@ -469,6 +499,7 @@ export class PaperOperator {
     list.push(ctx.seq);
     if (list.length > 600) list.splice(0, list.length - 600);
     this.entrySeqs.set(pair, list);
+    ctx.onEntryOpened?.(sel, this.galeLevel);
     return true;
   }
 
