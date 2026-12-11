@@ -185,7 +185,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           {!view ? (
             <p className="text-sm text-[#8593aa]">{status.phase === 'loading' ? 'Inicializando o laboratório e carregando o histórico…' : 'Inicializando…'}</p>
           ) : tab === 'ranking' ? (
-            <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
               {MARKETS.map(m => (
                 <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} mode={view.exec.mode} generated={view.generated.patterns} pauseMs={view.exec.pauses.find(p => p.sym === m.sym)?.remainingMs ?? null}
                   virtualLoss={view.exec.virtualLoss.filter(v => v.sym === m.sym).sort((a, b) => b.count - a.count)[0] ?? null} />

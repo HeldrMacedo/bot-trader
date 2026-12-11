@@ -86,11 +86,23 @@ CANDIDATO ──(primeira entrada depois do corte)──► EM PROVA ──(SPRT
 
 ### 4.4 Operar
 
+#### Como uma entrada W/L acontece
+
+Cada contrato tem a sua fita: cada tick vira W (o contrato ganharia) ou L (perderia). Um padrão como `WWL` é uma sequência dessa fita, do resultado mais antigo para o mais recente.
+
+1. **Formação (tick t).** Os últimos L resultados da fita batem com o padrão. Nesse mesmo tick o laboratório abre a entrada, com o stake do nível atual do gale.
+2. **Resultado (tick t+1).** O contrato de 1 tick é decidido pelo dígito do tick seguinte: W dá lucro = stake × payout; L dá prejuízo = stake.
+3. **Gale.** Com L, o próximo nível é stake × multiplicador (ex.: 1 → 2,1 → 4,41). A próxima entrada só sai quando o padrão se forma de novo (não é automática no tick seguinte). W zera o gale. Com L depois do último gale permitido, é estouro: o ciclo recomeça no nível 0.
+4. **Intervalo.** Depois de cada resultado, o padrão precisa de L ticks novos antes de poder formar de novo. Assim a mesma ocorrência não abre duas entradas.
+5. **Sem payout, sem entrada.** Sem payout do contrato a entrada é ignorada (contada em "entradas ignoradas por falta de payout"). Stop win/loss bloqueia novas entradas.
+
+Quando a loss virtual está ligada, a formação com a porta fechada não gera entrada: vira uma formação virtual, decidida pelo tick seguinte e contada no contador (seção 4.4, "Loss virtual").
+
 #### Papel manual (comece por aqui)
 
 1. Deixe **Execução = Manual** e o selo em `MODO PAPEL`.
 2. No card da volatilidade, clique em **Operar em papel** na linha do padrão. Isso trava volatilidade × contrato × padrão.
-3. Quando o padrão se forma, o laboratório entra no tick seguinte com o stake do papel e liquida no tick depois, com o payout real.
+3. Quando o padrão se forma (tick t), a entrada sai com o stake do papel nesse tick e o resultado vem do tick seguinte (t+1), com o payout real.
 4. Loss abre gale (stake × multiplicador). O gale **espera o padrão se formar de novo**. Passar do número de gales = estouro, e o ciclo recomeça na entrada inicial.
 5. Stop win / stop loss valem sobre o saldo de papel. **Zerar papel** limpa saldo e log de papel.
 
@@ -137,6 +149,16 @@ Ciclos da mesma sequência × contrato não se sobrepõem, e um ciclo que ficari
 
 Lucro do ciclo: win direto = +payout; recuperado = multiplicador × payout − 1; loss duplo = −(1 + multiplicador).
 
+**Exemplo** (Over 1, payout 0,80 por $1, multiplicador 2,1). A sequência `5 2 2` fecha no tick `t`:
+
+| Tick t+1 | Tick t+2 | Resultado | Lucro |
+|----------|----------|-----------|-------|
+| dígito 2–9 (Over 1 ganha) | — | win direto | +0,80 |
+| dígito 0–1 | dígito 2–9 | recuperado | 2,1 × 0,80 − 1 = +0,68 |
+| dígito 0–1 | dígito 0–1 | loss duplo | −(1 + 2,1) = −3,10 |
+
+Regra de sobreposição: enquanto um ciclo da sequência × contrato está aberto (entrada ou recuperação ainda não resolvidas), a mesma sequência não abre outro ciclo naquele contrato. Outras sequências não são afetadas. Um ciclo cujo tick de recuperação cairia depois do fim do trecho não conta.
+
 ### 5.2 Três períodos
 
 O histórico é cortado em **três partes cronológicas iguais**: **Descoberta**, **Seleção** e **Validação** (a sobra vai para a última). Cada parte é simulada em separado.
@@ -152,9 +174,9 @@ O histórico é cortado em **três partes cronológicas iguais**: **Descoberta**
 2. Escolha a **Volatilidade**.
 3. Ajuste, se quiser: **Ciclos mínimos** (10), **Recalcular a cada (ticks)** (200), **Multiplicador da recuperação** (2,1), **Payout fixo %** (0 = usa o payout real de cada contrato).
 4. Leia:
-   - **cards de destaque:** até 4 primeiros do ranking com Validação positiva;
-   - **tabela:** os 10 seguintes com Seleção positiva;
-   - **gráfico de consistência:** barras de lucro nos três períodos para os 5 primeiros;
+   - **cards de destaque:** até 4 sequências do ranking com Validação positiva. Mostram assertividade por ciclo, número de ciclos, limite de Wilson, lucro do histórico inteiro e o lucro da Validação;
+   - **tabela "Outros padrões lucrativos na amostra":** até 10 outras com Seleção positiva. Assertividade e lucro mostrados são do histórico inteiro;
+   - **consistência financeira:** barras de lucro nos três períodos para os 5 primeiros do ranking;
    - **rodapé:** a base da simulação (US$ 1, multiplicador e payout usado).
 5. **Analisar agora** força o recálculo. Ele também acontece sozinho a cada `Recalcular a cada` ticks, na carga do histórico, no LIMPAR e quando o payout aparece ou some.
 
@@ -196,4 +218,5 @@ Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 2
 | Modo Dígitos | `src/app/services/digitLab/` |
 | Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabRealExecution.ts` (REAL próprio) |
 | REAL próprio e trava entre módulos | `patternLab/realExecutor.ts`, `hooks/useLabRealExecution.ts`, `services/tradingLock.ts`, `hooks/useClassicTradingLock.ts` |
-| Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (montada como aba em `bear-bot-ultra-2/bearBotUltra2.tsx`) |
+| Página | `src/app/(withSidebar)/laboratorio-wl/LaboratorioWL.tsx` (rota `/laboratorio-wl`) |
+| Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (`PatternLabPanel.tsx` monta as abas; `digits/DigitModePanel.tsx` é o modo Dígitos) |

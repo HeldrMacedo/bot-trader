@@ -37,6 +37,7 @@ const LEFT = new Set(['#', 'Contrato', 'Padrão', 'Origem', 'Status', 'Ação'])
 
 const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string }> = [
   { label: '#', hint: null },
+  { label: 'Ação', hint: null },
   { label: 'Contrato', hint: null },
   { label: 'Padrão', hint: 'formando', tipLabel: 'Padrão' },
   { label: 'Tam.', hint: null },
@@ -55,7 +56,7 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Custo/$1', hint: 'custo', tipLabel: 'Custo por $1 do contrato' },
   { label: 'Resultado papel', hint: 'resultadoPapel', tipLabel: 'Resultado em papel' },
   { label: 'Resultado real', hint: 'resultadoReal', tipLabel: 'Resultado no real' },
-  { label: 'Ação', hint: null },
+
 ];
 
 const mmss = (ms: number) => {
@@ -122,11 +123,11 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             {view.contracts.map(c => (
-              <div key={c.key} data-testid={`contract-line-${c.key}`} className="bg-[#0e131d] border border-[#222c3f] rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+              <div key={c.key} data-testid={`contract-line-${c.key}`} className="bg-[#0e131d] border border-[#222c3f] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 min-w-0">
                 <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold whitespace-nowrap ${contractTone(c.key)}`}>{contractLabel(c.key)}</span>
-                <div className="flex items-start gap-3">
+                <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
                   <Metric value={fmtPct(c.naturalRate)} label="taxa natural" tip={tip('Taxa natural', 'taxaNatural')} />
                   <Metric
                     value={fmtRatio(c.payout)}
@@ -220,99 +221,100 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
   function renderTable(list: RankedRow[], rowTestId: string) {
     const validatedTable = rowTestId === 'validated-row';
     return (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[11px] border-collapse">
-                <thead>
-                  <tr className="text-[#8593aa] border-b border-[#222c3f]">
-                    {COLUMNS.map(col => (
-                      <th key={col.label} className={`px-2 py-1.5 text-[9px] uppercase tracking-wider font-semibold whitespace-nowrap ${LEFT.has(col.label) ? 'text-left' : 'text-right'}`}>
-                        <span className="inline-flex items-center gap-1">
-                          {col.label}
-                          {col.hint && <HelpTip label={col.tipLabel ?? col.label} hint={LAB_HINTS[col.hint]} idPrefix={`lab-${sym}-col`} />}
-                        </span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((r, i) => (
-                    <tr
-                      key={`${r.key}-${r.pattern}`}
-                      data-testid={rowTestId}
-                      className={`border-b border-[#1a2232] text-[#c3ccdb] ${i === 0 ? 'border-l-2 border-l-indigo-500 bg-indigo-500/5' : ''}`}
+      <div className="overflow-x-auto">
+        <table className="w-full text-[11px] border-collapse">
+          <thead>
+            <tr className="text-[#8593aa] border-b border-[#222c3f]">
+              {COLUMNS.map(col => (
+                <th key={col.label} className={`px-2 py-1.5 text-[9px] uppercase tracking-wider font-semibold whitespace-nowrap ${LEFT.has(col.label) ? 'text-left' : 'text-right'}`}>
+                  <span className="inline-flex items-center gap-1">
+                    {col.label}
+                    {col.hint && <HelpTip label={col.tipLabel ?? col.label} hint={LAB_HINTS[col.hint]} idPrefix={`lab-${sym}-col`} />}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r, i) => (
+              <tr
+                key={`${r.key}-${r.pattern}`}
+                data-testid={rowTestId}
+                className={`border-b border-[#1a2232] text-[#c3ccdb] ${i === 0 ? 'border-l-2 border-l-indigo-500 bg-indigo-500/5' : ''}`}
+              >
+
+                <td className="px-2 py-1.5 text-left text-[#8593aa] font-bold">{i + 1}</td>
+                <td className="px-2 py-1.5 text-left whitespace-nowrap">
+                  {sel && sel.sym === sym && sel.key === r.key && sel.pattern === r.pattern ? (
+                    <span data-testid="row-operating" className="text-[10px] font-bold text-green-300">● operando</span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="row-operate"
+                      aria-label={`${real ? 'Operar em real' : 'Operar em papel'} ${contractLabel(r.key)} ${r.pattern}`}
+                      onClick={() => operate(r.key, r.pattern)}
+                      className="text-[10px] px-2 py-0.5 rounded border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60 hover:text-[#eef2f8]"
                     >
-                      <td className="px-2 py-1.5 text-left text-[#8593aa] font-bold">{i + 1}</td>
-                      <td className="px-2 py-1.5 text-left"><span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(r.key)}`}>{contractLabel(r.key)}</span></td>
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap" title={formatPattern(r.pattern)}>
-                        <LabPatternText pattern={r.pattern} />{r.forming && <span className="ml-1 text-amber-300">●</span>}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.pattern.length}</td>
-                      <td data-testid="cell-origin" className="px-2 py-1.5 text-left whitespace-nowrap">
-                        {r.origins.map(o => (
-                          <span key={o} className={`mr-1 rounded text-[9px] px-1.5 py-0.5 ${o === 'manual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#1f2738] text-[#8593aa]'}`}>{o}</span>
-                        ))}
-                      </td>
-                      <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa] whitespace-nowrap">
-                        {r.status ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span> : '—'}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>
-                      <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.stats.advantagePts > 0 ? 'text-green-400' : r.stats.advantagePts < 0 ? 'text-red-400' : ''}`}>{fmtPts(r.stats.advantagePts)}</td>
-                      <td data-testid="cell-margin" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa]">{r.stats.margin === null ? '—' : fmtPts(r.stats.margin * 100)}</td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtCents(r.stats.expectationPer1)}</td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.maxLossStreak}</td>
-                      <td data-testid="cell-busts" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${r.stats.galeBusts > 0 ? 'text-red-400' : ''}`}>
-                        {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${validatedTable ? `${r.validationEntries} entradas` : config.windowSize}`}
-                      </td>
-                      <td data-testid="cell-proof" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">
-                        {r.proof ? `${fmtLlr(r.proof.llr)} / ${r.proof.entries}` : '—'}
-                      </td>
-                      <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
-                      <td data-testid="cell-cost" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{formatCents(r.costPer1)}</td>
-                      {(() => {
-                        const p = paperBy.get(`${r.key}|${r.pattern}`);
-                        return (
-                          <td data-testid="cell-paper" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                            {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
-                          </td>
-                        );
-                      })()}
-                      {(() => {
-                        const p = realBy.get(`${r.key}|${r.pattern}`);
-                        return (
-                          <td data-testid="cell-real" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                            {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
-                          </td>
-                        );
-                      })()}
-                      <td className="px-2 py-1.5 text-left whitespace-nowrap">
-                        {sel && sel.sym === sym && sel.key === r.key && sel.pattern === r.pattern ? (
-                          <span data-testid="row-operating" className="text-[10px] font-bold text-green-300">● operando</span>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid="row-operate"
-                            aria-label={`${real ? 'Operar em real' : 'Operar em papel'} ${contractLabel(r.key)} ${r.pattern}`}
-                            onClick={() => operate(r.key, r.pattern)}
-                            className="text-[10px] px-2 py-0.5 rounded border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60 hover:text-[#eef2f8]"
-                          >
-                            {real ? 'Operar em real' : 'Operar em papel'}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+                      {real ? 'Operar em real' : 'Operar em papel'}
+                    </button>
+                  )}
+                </td>
+                <td className="px-2 py-1.5 text-left"><span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(r.key)}`}>{contractLabel(r.key)}</span></td>
+                <td className="px-2 py-1.5 text-left whitespace-nowrap" title={formatPattern(r.pattern)}>
+                  <LabPatternText pattern={r.pattern} />{r.forming && <span className="ml-1 text-amber-300">●</span>}
+                </td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.pattern.length}</td>
+                <td data-testid="cell-origin" className="px-2 py-1.5 text-left whitespace-nowrap">
+                  {r.origins.map(o => (
+                    <span key={o} className={`mr-1 rounded text-[9px] px-1.5 py-0.5 ${o === 'manual' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-[#1f2738] text-[#8593aa]'}`}>{o}</span>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </td>
+                <td data-testid="cell-status" className="px-2 py-1.5 text-left text-[#8593aa] whitespace-nowrap">
+                  {r.status ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span> : '—'}
+                </td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>
+                <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.stats.advantagePts > 0 ? 'text-green-400' : r.stats.advantagePts < 0 ? 'text-red-400' : ''}`}>{fmtPts(r.stats.advantagePts)}</td>
+                <td data-testid="cell-margin" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa]">{r.stats.margin === null ? '—' : fmtPts(r.stats.margin * 100)}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtCents(r.stats.expectationPer1)}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.maxLossStreak}</td>
+                <td data-testid="cell-busts" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${r.stats.galeBusts > 0 ? 'text-red-400' : ''}`}>
+                  {`Gale ${config.maxGales} → ${r.stats.galeBusts}x em ${validatedTable ? `${r.validationEntries} entradas` : config.windowSize}`}
+                </td>
+                <td data-testid="cell-proof" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">
+                  {r.proof ? `${fmtLlr(r.proof.llr)} / ${r.proof.entries}` : '—'}
+                </td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtEntries(r.stats.requiredEntries)}</td>
+                <td data-testid="cell-cost" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{formatCents(r.costPer1)}</td>
+                {(() => {
+                  const p = paperBy.get(`${r.key}|${r.pattern}`);
+                  return (
+                    <td data-testid="cell-paper" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                      {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
+                    </td>
+                  );
+                })()}
+                {(() => {
+                  const p = realBy.get(`${r.key}|${r.pattern}`);
+                  return (
+                    <td data-testid="cell-real" className={`px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${!p ? 'text-[#8593aa]' : p.pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                      {p ? `${p.entries} · ${fmtUsdSigned(p.pnl)}` : '—'}
+                    </td>
+                  );
+                })()}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     );
   }
 }
 
 function Metric({ value, label, tip, warn = false }: { value: string; label: string; tip: ReactNode; warn?: boolean }) {
   return (
-    <div className="text-right">
+    <div className="text-right whitespace-nowrap">
       <div className="font-mono text-sm font-bold text-[#eef2f8] tabular-nums">{value}</div>
       <div className={`text-[9px] flex items-center justify-end gap-0.5 ${warn ? 'text-yellow-400' : 'text-[#8593aa]'}`}>{label}{tip}</div>
     </div>
