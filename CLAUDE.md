@@ -24,6 +24,7 @@ npm run lint           # ESLint em src/ (0 erros; avisos de exhaustive-deps pend
 |--------|--------|-----|
 | `bear-bot-ultra-2/` | Ativo | [docs/doc_bear_bot_ultra_2/README.md](docs/doc_bear_bot_ultra_2/README.md) |
 | `bear-bot-differ/` | Ativo | [docs/doc_bear_bot_differ/README.md](docs/doc_bear_bot_differ/README.md) |
+| `laboratorio-wl/` | Ativo (laboratório de padrões W/L, REAL próprio) | [docs/doc_laboratorio_wl/README.md](docs/doc_laboratorio_wl/README.md) |
 | `bear-bot-ultra/` | Ativo (v1) | [docs/doc_bear_bot_ultra/README.md](docs/doc_bear_bot_ultra/README.md) |
 | `bottrader/` | Ativo (Copy Trader, server-side) | [docs/BOTTRADER.md](docs/BOTTRADER.md) |
 | `home/`, `operations/`, `history/`, `reports/`, `profile/`, `users/` | Ativos (apoio) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |

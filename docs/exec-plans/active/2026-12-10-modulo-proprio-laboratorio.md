@@ -10,7 +10,7 @@ O resultado esperado é duplo:
 - o `BearBot2Engine` e o `useBearBot2` voltam a ter só o que o clássico usa;
 - o laboratório deixa de depender do estado do clássico (robô parado, Paper Trading desligado, config da tela).
 
-**Estado:** fases 1, 2 e 3 concluídas em 2026-12-10 e Fase 4 em 2026-12-11 (premissas de M1, M2, M3 e M5). **Falta o gate manual em conta demo do REAL próprio antes de usar com dinheiro.** M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
+**Estado:** fases 1, 2 e 3 concluídas em 2026-12-10, fases 4 e 5 (menos o gate e o `graphify`) em 2026-12-11 (premissas de M1, M2, M3 e M5). **Falta o gate manual em conta demo do REAL próprio antes de usar com dinheiro.** M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
 
 ---
 
@@ -160,10 +160,10 @@ Regras, cada uma com teste antes do código:
 
 ## Fase 5: documentação e fechamento
 
-- [ ] `docs/doc_laboratorio_wl/README.md` (novo módulo): mover para lá `LABORATORIO_PADROES.md`, `LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md` e `GUIA_LABORATORIO_WL.md`, e deixar no README do Ultra 2 só um parágrafo com link. Atualizar `docs/index.md`, a tabela de módulos do `CLAUDE.md`, `ARCHITECTURE.md` e `QUALITY_SCORE.md`. `docsHarness.test.ts` cobre os links.
-- [ ] Guia: o REAL usa stake, gale e stops do próprio laboratório; o requisito "clássico parado" sai e entra a trava de trading.
-- [ ] Tech-debt: fechar os itens 42–45 que a migração pagou.
-- [ ] `graphify update .`.
+- [x] `docs/doc_laboratorio_wl/README.md` (novo módulo): mover para lá `LABORATORIO_PADROES.md`, `LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md` e `GUIA_LABORATORIO_WL.md`, e deixar no README do Ultra 2 só um parágrafo com link. Atualizar `docs/index.md`, a tabela de módulos do `CLAUDE.md`, `ARCHITECTURE.md` e `QUALITY_SCORE.md`. `docsHarness.test.ts` cobre os links.
+- [x] Guia: o REAL usa stake, gale e stops do próprio laboratório; o requisito "clássico parado" sai e entra a trava de trading.
+- [x] Tech-debt: fechar os itens 42–45 que a migração pagou. (Só a parte do 45 foi paga; 42–44 são da lógica do laboratório e seguem abertos.)
+- [ ] `graphify update .` (o `graphify` não está instalado nesta máquina).
 - [ ] Gate manual: sessão em conta demo com o laboratório em REAL e o clássico aberto em outra rota, conferindo a trava, a ordem com stake próprio, o resultado tardio (forçar timeout) e o registro em `/operations`.
 - [ ] Mover este plano para `completed/`.
 
@@ -193,6 +193,7 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | Data | Fase/Tarefa | O que aconteceu |
 |------|-------------|-----------------|
 | 2026-12-10 | — | Plano escrito a partir do code review da branch `feat/laboratorio-padroes-wl`. |
+| 2026-12-11 | Fase 5 | Docs do laboratório em `docs/doc_laboratorio_wl/` (README novo com a seção que estava no README do Ultra 2; `GUIA_LABORATORIO_WL.md`, `LABORATORIO_PADROES.md` e `LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md` movidos com `git mv`); o README do Ultra 2 ficou com um parágrafo e o link. `docs/index.md`, tabela de módulos do `CLAUDE.md`, `ARCHITECTURE.md` e `QUALITY_SCORE.md` atualizados. Guia sem os requisitos do REAL pelo clássico. Tela: saíram `RealVia`, a prop `realVia` e a prop `paperMode` (paper do clássico); ficam só os textos do REAL próprio (`labRealTexts` e `labStandalone` reescritos). Mapa kind → contrato Deriv único no laboratório (`DERIV_CONTRACT_TYPE` em `contracts.ts`, usado pelo executor). Dívida 45 reduzida ao que sobrou (montador de views e runner da descoberta); 42–44 não são da migração e seguem abertas. Falta: `graphify update .` (ferramenta não instalada), gate manual em demo e mover o plano para `completed/`. |
 | 2026-12-11 | Fase 4 | **4.1:** o Ultra 2 não monta mais `useBearPatternLab`, `useLabExecution` nem o `PatternLabPanel`; no lugar das abas fica um aviso com link para `/laboratorio-wl` (`bearBotUltra2LabTab.test.tsx` reescrito). A trava entre módulos continua (`useClassicTradingLock`), agora só com a fonte de outra aba; o toast da troca de conta fala do laboratório em outra aba. **4.2:** apagados `useLabExecution.ts`, `labExecutionBridge.test.tsx` e `bearBot2ResetGale.test.ts`. `BearBot2Engine` sem `fireExternal`, `externalOrder` e `resetGale`; `finishTrade` sem o argumento `late`: o núcleo comum (TradeLog, PnL, gale, pós-loss) virou `applyResult`, chamado pelo `finishTrade` (trade em andamento: consome stake e score, solta o lock) e pelo `settleLateContract` (tardio, sempre real, não toca no lock); `settleLateContract` perdeu o campo `order`. `useBearBot2` sem `ExternalOrder`, `executeExternal`, `resetGale`, `getLiveState` e `getLiveConfig`. Os testes do contrato tardio (M4) foram mantidos e passaram a comprar pelo `executeTrade` do clássico: `bearBot2LateContract.test.ts` (engine) e `bearBot2LateContractHook.test.tsx` (hook), renomeados com `git mv`. Guarda nova em `architectureGuard.test.ts`: nenhum arquivo de `src/` cita `fireExternal`, `externalOrder`, `ExternalOrder`, `executeExternal`, `useLabExecution`, `getLiveState` ou `getLiveConfig`. Achados do review que sumiram com a remoção: formato `{ sym; kind; barrier }` duplicado, mapa kind → `DIGIT*` da ponte, limpeza de `externalOrder` repetida 4 vezes. Suíte: 1.762/1.764; as 2 falhas são os testes de desempenho (`digitLabAnalyzer`, `labEngine`) sob carga, que passam sozinhos. |
 | 2026-12-10 | 1.1 | `services/derivMarkets.ts` com `Market`, `MARKETS` e `isWinCheck`; `bearbot2.types.ts` re-exporta os três (o clássico importa igual). `patternLab/` usa `derivMarkets.ts`; `autoSelect.ts` escolhe o maior score com um `reduce` local (mesma regra de empate de `topOpportunityCandidate`). Guarda nova em `architectureGuard.test.ts`: `patternLab/` e `digitLab/` não importam `bearbot2.*` nem `BearBot2Engine`. |
 | 2026-12-10 | 1.2 | `HelpTip.tsx` em `(withSidebar)/components/`; `IntelPanel` e `MarketGrid` do Ultra 2 importam de lá. |

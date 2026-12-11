@@ -1,4 +1,4 @@
-> Especificação do cliente, convertida de `Laboratorio_Padroes_Bear_Bot.docx` (recebida em 2026-11-28). Substitui [NOVA_TASK.md](NOVA_TASK.md). Plano: [../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md).
+> Especificação do cliente, convertida de `Laboratorio_Padroes_Bear_Bot.docx` (recebida em 2026-11-28). Substitui [NOVA_TASK.md](../doc_bear_bot_ultra_2/NOVA_TASK.md). Plano: [../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](../exec-plans/active/2026-11-28-laboratorio-padroes-wl.md).
 
 # Bear Bot Ultra 2 — Módulo “Laboratório de Padrões W/L por Volatilidade”
 

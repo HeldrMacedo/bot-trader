@@ -31,10 +31,12 @@ Regra: todo doc vivo em `docs/` precisa estar listado aqui (validado por `src/__
 | [doc_bear_bot_ultra_2/README.md](doc_bear_bot_ultra_2/README.md) | Bear Bot Ultra 2 (referência técnica) |
 | [doc_bear_bot_ultra_2/SCORE_E_SELECAO_DE_DIGITO.md](doc_bear_bot_ultra_2/SCORE_E_SELECAO_DE_DIGITO.md) | Ultra 2: Score de Oportunidade, radar e dígito automático |
 | [doc_bear_bot_ultra_2/RISCO_E_EXECUCAO.md](doc_bear_bot_ultra_2/RISCO_E_EXECUCAO.md) | Ultra 2: Loss Virtual, capital, PropKeeper e travas |
-| [doc_bear_bot_ultra_2/LABORATORIO_PADROES.md](doc_bear_bot_ultra_2/LABORATORIO_PADROES.md) | Spec do Laboratório de Padrões W/L (em andamento) |
-| [doc_bear_bot_ultra_2/GUIA_LABORATORIO_WL.md](doc_bear_bot_ultra_2/GUIA_LABORATORIO_WL.md) | Guia de uso do Laboratório W/L (modos W/L e Dígitos) |
 | [doc_bear_bot_ultra_2/NOVA_TASK.md](doc_bear_bot_ultra_2/NOVA_TASK.md) | Spec antiga do Ranking de Padrões W/L (substituída) |
 | [doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md](doc_bear_bot_ultra_2/PROPOSTA_FUNCIONALIDADES_IA.md) | Proposta de funcionalidades com IA (não implementada) |
+| [doc_laboratorio_wl/README.md](doc_laboratorio_wl/README.md) | Laboratório de Padrões W/L (módulo próprio, `/laboratorio-wl`) |
+| [doc_laboratorio_wl/GUIA_LABORATORIO_WL.md](doc_laboratorio_wl/GUIA_LABORATORIO_WL.md) | Guia de uso do Laboratório W/L (modos W/L e Dígitos) |
+| [doc_laboratorio_wl/LABORATORIO_PADROES.md](doc_laboratorio_wl/LABORATORIO_PADROES.md) | Spec do cliente do Laboratório de Padrões W/L |
+| [doc_laboratorio_wl/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](doc_laboratorio_wl/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md) | Loss virtual e modo por dígitos do laboratório W/L |
 | [doc_bear_bot_differ/README.md](doc_bear_bot_differ/README.md) | Bear Bot Differ (referência técnica) |
 | [doc_bear_bot_differ/MATEMATICA.md](doc_bear_bot_differ/MATEMATICA.md) | Differ: funções estatísticas de `BearDifferMath.ts` |
 | [doc_bear_bot_differ/MOTOR_E_LOGICAS.md](doc_bear_bot_differ/MOTOR_E_LOGICAS.md) | Differ: Motor 2.0, 17 lógicas e caminhos de entrada |
@@ -49,7 +51,6 @@ Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oport
 | [exec-plans/active/README.md](exec-plans/active/README.md) | Planos ativos |
 | [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](exec-plans/active/2026-11-28-laboratorio-padroes-wl.md) | Exec-plan do Laboratório de Padrões W/L |
 | [exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md](exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md) | Exec-plan: laboratório W/L fora do Ultra 2, como módulo próprio |
-| [doc_bear_bot_ultra_2/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](doc_bear_bot_ultra_2/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md) | Loss virtual e modo por dígitos do laboratório W/L |
 | [exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md](exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md) | Exec-plan do loss virtual no laboratório W/L |
 | [exec-plans/active/2026-12-10-modo-digitos-laboratorio.md](exec-plans/active/2026-12-10-modo-digitos-laboratorio.md) | Exec-plan do modo de análise por dígitos no laboratório |
 | [exec-plans/completed/README.md](exec-plans/completed/README.md) | Planos e revisões concluídos |

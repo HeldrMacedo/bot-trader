@@ -1,6 +1,6 @@
 # Laboratório W/L — loss virtual e modo de análise por dígitos
 
-Extensões do [Laboratório de Padrões W/L](README.md#laboratório-de-padrões-wl-em-desenvolvimento) entregues em 2026-12-10. Planos e decisões em aberto com o cliente:
+Extensões do [Laboratório de Padrões W/L](README.md) entregues em 2026-12-10. Planos e decisões em aberto com o cliente:
 - [loss virtual](../exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md) (LV1–LV7);
 - [modo por dígitos](../exec-plans/active/2026-12-10-modo-digitos-laboratorio.md) (DG1–DG10).
 

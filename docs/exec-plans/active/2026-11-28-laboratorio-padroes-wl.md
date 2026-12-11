@@ -10,7 +10,7 @@
 
 Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde do RNG.
 
-**Spec:** [docs/doc_bear_bot_ultra_2/LABORATORIO_PADROES.md](../../doc_bear_bot_ultra_2/LABORATORIO_PADROES.md) (cliente, 2026-11-28). Substitui [NOVA_TASK.md](../../doc_bear_bot_ultra_2/NOVA_TASK.md). O plano anterior ([2026-11-14-ranking-padroes-wl](../completed/2026-11-14-ranking-padroes-wl.md)) foi substituído por este; as partes reaproveitáveis foram absorvidas aqui.
+**Spec:** [docs/doc_laboratorio_wl/LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md) (cliente, 2026-11-28). Substitui [NOVA_TASK.md](../../doc_bear_bot_ultra_2/NOVA_TASK.md). O plano anterior ([2026-11-14-ranking-padroes-wl](../completed/2026-11-14-ranking-padroes-wl.md)) foi substituído por este; as partes reaproveitáveis foram absorvidas aqui.
 
 **Arquitetura:**
 - **Núcleo puro e testável** em `src/app/services/patternLab/`: estatística, contratos, matemática de padrões, descoberta, SPRT, ciclo de vida, ledgers, controle, custo, saúde do RNG, decisão e persistência. Sem React, sem WebSocket, sem `window`.

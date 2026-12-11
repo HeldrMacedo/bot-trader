@@ -1,6 +1,6 @@
 # Guia do Laboratório W/L (Bear Bot Ultra 2): como funciona e como usar
 
-Guia de uso para quem opera. A spec do cliente está em [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md); o histórico de entregas por fase, no [README do Ultra 2](README.md#laboratório-de-padrões-wl-em-desenvolvimento); loss virtual e modo por dígitos em detalhe, em [LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md).
+Guia de uso para quem opera. A spec do cliente está em [LABORATORIO_PADROES.md](LABORATORIO_PADROES.md); o histórico de entregas por fase, no [README do Ultra 2](README.md); loss virtual e modo por dígitos em detalhe, em [LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md).
 
 ## 1. O que é, em uma frase
 
@@ -170,7 +170,7 @@ Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 2
 
 **"Quero o automático no papel."** Execução = Automático, Top 1, máximo de estouros 0. Compare o resultado com a aba **Controle** depois de algumas centenas de entradas.
 
-**"Quero ir para o real."** Só com padrão **APROVADO** e margem validada positiva. Pare o robô clássico, desligue o Paper Trading dele, revise o stake, o gale e os stops **do clássico**, e então clique em **Operar no real**.
+**"Quero ir para o real."** Só com padrão **APROVADO** e margem validada positiva. Revise o stake, o gale e os stops do painel **Operação (papel e REAL)**, confira que o bot clássico não está operando real em outra aba (a trava de REAL recusa e mostra o motivo) e então clique em **Operar no real**.
 
 ## 7. Perguntas frequentes
 
