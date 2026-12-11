@@ -196,3 +196,18 @@ describe('automático: filtro "Máx. loss seguido" com a sequência da validaç�
     expect(internals.autoCandidates().find(c => c.id === p.id)!.maxLossStreak).toBe(5);
   });
 });
+
+describe('buildSymRanking — padrões de dígito ficam fora do card W/L', () => {
+  it('APROVADO de dígito não entra nos Validados', () => {
+    const e = engineWith([]);
+    const v = e.getView().syms.R_100;
+    const validation = { entries: 6, wins: 3, losses: 3, llr: 3, busts: 0, unitPnl: 0.1, discarded: 0, lossRun: 0, lossRuns: 0, lossRunTotal: 0, maxLossRun: 0, minLossRun: 0 };
+    const g = {
+      id: 'R_100|over:1|587', sym: 'R_100', key: 'over:1', pattern: '587', origin: 'digitos' as const, status: 'aprovado' as const,
+      pinned: false, cutEpoch: 0, createdAt: 0, pValue: null, discovery: null,
+      validation, sprt: { llr: 3, A: 2.77, B: -1.56, entries: 6 },
+      validatedAccuracy: 0.9, validatedWilson: 0.5, validatedMargin: 0.01, validatedExpectation: 0.01, rejections: 0,
+    };
+    expect(buildSymRanking(v, { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2 }, [g as never]).validated).toEqual([]);
+  });
+});

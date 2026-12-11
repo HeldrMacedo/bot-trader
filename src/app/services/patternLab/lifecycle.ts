@@ -60,7 +60,7 @@ export interface LabPattern {
   sym: string;
   key: string;
   pattern: string;
-  origin: Extract<PatternOrigin, 'gerado' | 'manual'>;
+  origin: Extract<PatternOrigin, 'gerado' | 'manual' | 'digitos'>;
   status: LabStatus;
   pinned: boolean;
   /** Epoch (s) do ponto de corte: só ticks com `epoch > cutEpoch` validam. */
@@ -193,6 +193,24 @@ export class PatternBook {
     this.map.set(id, p);
     this.structVersion++;
     return true;
+  }
+
+  /** Sequência de dígitos indicada pelo ranking (spec dígitos 4.3): CANDIDATO com corte agora. */
+  addDigit(sym: string, key: string, seq: string, ctx: IngestCtx): boolean {
+    const id = patternId(sym, key, seq);
+    if (this.map.has(id)) return false;
+    this.map.set(id, this.fresh(id, sym, key, seq, 'digitos', ctx, null));
+    this.structVersion++;
+    return true;
+  }
+
+  /** Padrões de dígito que ocupam a cota (`digitMaxActive`). */
+  digitActiveCount(): number {
+    let n = 0;
+    for (const p of this.map.values()) {
+      if (p.origin === 'digitos' && (p.status === 'candidato' || p.status === 'em_prova' || p.status === 'aprovado' || p.status === 'em_queda')) n++;
+    }
+    return n;
   }
 
   pin(id: string, on: boolean): void {
@@ -360,7 +378,7 @@ export class PatternBook {
       discovery, validation: emptyValidation(), rolling: [], approval: null,
       postApproval: { entries: 0, wins: 0 }, fallingStreak: 0, sinceReeval: 0,
       rejectedAtEpoch: null, lastP0: null,
-      log: [{ t: ctx.now, text: origin === 'gerado' ? 'descoberto: candidato' : 'adicionado à validação (manual)' }],
+      log: [{ t: ctx.now, text: origin === 'gerado' ? 'descoberto: candidato' : origin === 'digitos' ? 'indicado pelo ranking de dígitos: candidato' : 'adicionado à validação (manual)' }],
     };
   }
 
@@ -457,7 +475,7 @@ function normalizePattern(raw: unknown): LabPattern | null {
   const x = raw as Partial<LabPattern> | null;
   if (!x || typeof x !== 'object') return null;
   if (typeof x.sym !== 'string' || typeof x.key !== 'string' || typeof x.pattern !== 'string') return null;
-  if (!/^[WL]+$/.test(x.pattern) || x.id !== patternId(x.sym, x.key, x.pattern)) return null;
+  if (!/^([WL]+|\d{3})$/.test(x.pattern) || x.id !== patternId(x.sym, x.key, x.pattern)) return null;
   if (typeof x.status !== 'string' || !(x.status in TRANSITIONS)) return null;
   const v = (x.validation && typeof x.validation === 'object' ? x.validation : {}) as Partial<ValidationStats>;
   const pa = (x.postApproval && typeof x.postApproval === 'object' ? x.postApproval : {}) as Partial<LabPattern['postApproval']>;
@@ -465,7 +483,7 @@ function normalizePattern(raw: unknown): LabPattern | null {
   const d = x.discovery as Partial<NonNullable<LabPattern['discovery']>> | null | undefined;
   return {
     id: x.id, sym: x.sym, key: x.key, pattern: x.pattern,
-    origin: x.origin === 'manual' ? 'manual' : 'gerado',
+    origin: x.origin === 'manual' ? 'manual' : x.origin === 'digitos' ? 'digitos' : 'gerado',
     status: x.status,
     pinned: x.pinned === true,
     cutEpoch: finite(x.cutEpoch),

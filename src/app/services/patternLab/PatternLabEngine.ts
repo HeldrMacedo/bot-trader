@@ -131,7 +131,7 @@ export interface GeneratedPatternView {
   sym: string;
   key: string;
   pattern: string;
-  origin: 'gerado' | 'manual';
+  origin: LabPattern['origin'];
   status: LabStatus;
   pinned: boolean;
   cutEpoch: number;
@@ -527,7 +527,7 @@ export class PatternLabEngine {
   }
 
   exportPatterns(): string {
-    return serializePatterns(this.book.list());
+    return serializePatterns(this.book.list().filter((p): p is LabPattern & { origin: 'gerado' | 'manual' } => p.origin !== 'digitos'));
   }
 
   /** Importa um JSON exportado: todo padrão entra como CANDIDATO com corte novo. Nunca lança. */

@@ -1,7 +1,7 @@
 /** Tipos do Laboratório de Padrões W/L. Módulo isolado: não toca PatternState/patReps/Combo. */
 
 export type LabKind = 'over' | 'under' | 'differ';
-export type PatternOrigin = 'janela' | 'gerado' | 'manual';
+export type PatternOrigin = 'janela' | 'gerado' | 'manual' | 'digitos';
 export type LabStatus = 'candidato' | 'em_prova' | 'aprovado' | 'em_queda' | 'suspenso' | 'reprovado';
 
 export interface ContractSpec { id: string; kind: LabKind; digit: number; enabled: boolean }

@@ -481,3 +481,33 @@ describe('sequência de losses fora da amostra', () => {
   });
 
 });
+
+describe('PatternBook — padrões de dígito (spec dígitos 4.3 e 5.5)', () => {
+  const ctx = { epochOf: () => 500, seqOf: () => 0, now: 1 };
+
+  it('addDigit cria CANDIDATO com origem digitos, corte agora e sem duplicar', () => {
+    const b = new PatternBook();
+    expect(b.addDigit('R_100', 'over:1', '587', ctx)).toBe(true);
+    expect(b.addDigit('R_100', 'over:1', '587', ctx)).toBe(false);
+    const p = b.get(patternId('R_100', 'over:1', '587'))!;
+    expect(p).toMatchObject({ origin: 'digitos', status: 'candidato', cutEpoch: 500, discovery: null });
+    expect(p.log[0].text).toMatch(/ranking de dígitos/);
+    expect(b.digitActiveCount()).toBe(1);
+  });
+
+  it('snapshot → restore mantém a origem digitos e a sequência', () => {
+    const b = new PatternBook();
+    b.addDigit('R_100', 'over:1', '090', ctx);
+    const b2 = new PatternBook();
+    b2.restore(JSON.parse(JSON.stringify(b.snapshot())));
+    expect(b2.get(patternId('R_100', 'over:1', '090'))).toMatchObject({ origin: 'digitos', pattern: '090' });
+  });
+
+  it('padrão de dígito não ocupa o limite de ativos da descoberta W/L', () => {
+    const b = new PatternBook();
+    b.addDigit('R_100', 'over:1', '587', ctx);
+    const st: PatternStats = { occurrences: 40, wins: 38, losses: 2, rawAccuracy: 0.95, maxLossStreak: 1, minLossStreak: 1, avgLossStreak: 1, galeBusts: 0 };
+    const r = b.ingest({ N: 10, candidates: [{ sym: 'R_100', key: 'over:1', pattern: 'WWLL', pValue: 0.001, stats: st }] }, ctx, { ...DEFAULT_LAB_CONFIG, maxActivePatterns: 1 });
+    expect(r.added).toBe(1);
+  });
+});

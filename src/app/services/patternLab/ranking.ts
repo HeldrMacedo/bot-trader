@@ -1,6 +1,7 @@
 import { costRow } from './cost';
 import { theoreticalP } from './contracts';
 import { validationStreaks } from './lifecycle';
+import { patternFamily } from './patternKind';
 import type { GeneratedPatternView, SymView } from './PatternLabEngine';
 import type { LabStatus, PatternOrigin, ScoredStats } from './types';
 
@@ -22,7 +23,7 @@ export interface RankedRow {
   proof?: { llr: number; A: number; B: number; entries: number } | null;
 }
 
-const ORIGIN_ORDER: PatternOrigin[] = ['janela', 'gerado', 'manual'];
+const ORIGIN_ORDER: PatternOrigin[] = ['janela', 'gerado', 'manual', 'digitos'];
 
 /** Une origens sem duplicar, sempre em ordem fixa (janela, gerado, manual). */
 export function mergeOrigins(a: PatternOrigin[], b: PatternOrigin[]): PatternOrigin[] {
@@ -87,7 +88,8 @@ export function buildSymRanking(view: SymView, opts: RankingOptions, book: Gener
     costByKey.set(c.key, costRow({ sym: view.sym, key: c.key, payout: c.payout, measured: null, n: 0 }, opts).costPer1);
   }
   const inFilter = (key: string) => opts.contractFilter === null || key === opts.contractFilter;
-  const mine = book.filter(g => g.sym === view.sym && costByKey.has(g.key));
+  // padrões de dígito têm a própria tabela no modo Dígitos (spec dígitos 6)
+  const mine = book.filter(g => g.sym === view.sym && costByKey.has(g.key) && patternFamily(g.pattern) === 'wl');
   const byId = new Map(mine.map(g => [`${g.key}|${g.pattern}`, g]));
 
   const rows: RankedRow[] = view.windowPatterns
