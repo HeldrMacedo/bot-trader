@@ -148,7 +148,7 @@ function renderCard(e: PatternLabEngine) {
   render(<PatternLabPanel
     config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()}
     status={{ phase: 'ready', storeFallback: false, pollerOn: true }}
-    getRngHealth={(s: string) => e.getRngHealth(s)} paperMode={false} hasAccount actions={actions}
+    getRngHealth={(s: string) => e.getRngHealth(s)} hasAccount actions={actions}
   />);
   return { card: screen.getByTestId(`vol-card-${SYM}`), actions };
 }

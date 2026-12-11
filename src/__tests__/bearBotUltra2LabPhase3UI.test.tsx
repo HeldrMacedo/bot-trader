@@ -60,7 +60,7 @@ function setup(engine: PatternLabEngine, patchView?: (v: LabView) => LabView) {
   const view = patchView ? patchView(engine.getView()) : engine.getView();
   render(<PatternLabPanel
     config={engine.getConfig()} updateConfig={updateConfig} view={view} status={READY}
-    getRngHealth={(s: string) => engine.getRngHealth(s)} paperMode hasAccount actions={actions}
+    getRngHealth={(s: string) => engine.getRngHealth(s)} hasAccount actions={actions}
   />);
   fireEvent.click(screen.getByRole('tab', { name: /Gerados/ }));
   return { updateConfig, actions, engine };
@@ -227,7 +227,7 @@ describe('padrões manuais — validar', () => {
   it('a caixa "validar" do item grava validate na config', () => {
     const e = new PatternLabEngine(clampLabConfig({ labOn: true, manualPatterns: [{ id: 'm1', pattern: 'WWWL', contractKey: 'all', validate: false }] }), { store: memoryTickStore(), now: () => 0, seed: 1 });
     const updateConfig = vi.fn();
-    render(<PatternLabPanel config={e.getConfig()} updateConfig={updateConfig} view={e.getView()} status={READY} getRngHealth={() => null} paperMode hasAccount />);
+    render(<PatternLabPanel config={e.getConfig()} updateConfig={updateConfig} view={e.getView()} status={READY} getRngHealth={() => null} hasAccount />);
     const box = screen.getByLabelText('Validar WWWL') as HTMLInputElement;
     expect(box.disabled).toBe(false);
     fireEvent.click(box);
@@ -237,7 +237,7 @@ describe('padrões manuais — validar', () => {
   it('adicionar com "validar" marcado grava validate: true', () => {
     const e = new PatternLabEngine(clampLabConfig({ labOn: true }), { store: memoryTickStore(), now: () => 0, seed: 1 });
     const updateConfig = vi.fn();
-    render(<PatternLabPanel config={e.getConfig()} updateConfig={updateConfig} view={e.getView()} status={READY} getRngHealth={() => null} paperMode hasAccount />);
+    render(<PatternLabPanel config={e.getConfig()} updateConfig={updateConfig} view={e.getView()} status={READY} getRngHealth={() => null} hasAccount />);
     fireEvent.change(screen.getByLabelText('Padrão manual'), { target: { value: 'wwwl' } });
     fireEvent.click(screen.getByLabelText('Validar este padrão'));
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
@@ -251,7 +251,7 @@ describe('faixa Melhores padrões', () => {
     const e = await engineWithCandidate();
     const view = e.getView();
     const patched = { ...view, generated: { ...view.generated, patterns: view.generated.patterns.map(p => (p.id === id ? { ...p, status: 'aprovado' as const, validatedMargin: 0.02 } : p)) } };
-    render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={patched} status={READY} getRngHealth={() => null} paperMode hasAccount />);
+    render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={patched} status={READY} getRngHealth={() => null} hasAccount />);
     const best = screen.getByTestId('best-R_100');
     expect(best.textContent).toMatch(/WWWW/);
     expect(best.textContent).toMatch(/Over 1/);
@@ -261,7 +261,7 @@ describe('faixa Melhores padrões', () => {
 
   it('candidato (não validado) nunca aparece na faixa', async () => {
     const e = await engineWithCandidate();
-    render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()} status={READY} getRngHealth={() => null} paperMode hasAccount />);
+    render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()} status={READY} getRngHealth={() => null} hasAccount />);
     expect(screen.getByTestId('best-R_100').textContent).toMatch(/Nenhum padrão validado/);
   });
 });

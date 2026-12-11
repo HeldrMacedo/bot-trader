@@ -7,7 +7,6 @@ import type { ExecView } from '../../../services/patternLab/PatternLabEngine';
 import type { LabConfig } from '../../../services/patternLab/types';
 import HelpTip from '../../components/HelpTip';
 import NumField from './NumField';
-import type { RealVia } from './labFormat';
 
 interface Props {
   config: LabConfig;
@@ -15,7 +14,6 @@ interface Props {
   exec: ExecView;
   actions: LabActions;
   /** Quem executa o REAL (muda só os textos). */
-  realVia?: RealVia;
 }
 
 const mmss = (ms: number) => {
@@ -26,7 +24,7 @@ const mmss = (ms: number) => {
 const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs text-[#eef2f8]';
 
 /** Modo (papel × real), execução (auto × manual), status, filtros do automático e pausa por volatilidade. */
-export default function ExecPanel({ config, updateConfig, exec, actions, realVia = 'classico' }: Props) {
+export default function ExecPanel({ config, updateConfig, exec, actions }: Props) {
   const [confirmReal, setConfirmReal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Texto do item 12 quando o padrão manual travado não é APROVADO com margem > 0. */
@@ -103,9 +101,7 @@ export default function ExecPanel({ config, updateConfig, exec, actions, realVia
         </div>
       )}
       {exec.mode === 'REAL' && (
-        <p className="text-[10px] text-[#8593aa]">{realVia === 'proprio'
-          ? 'No REAL valem o stake, o gale e os stops do painel Operação desta página (stops sobre o resultado REAL do dia).'
-          : 'No real, stake, gale, stop win e stop loss são os do bot clássico (painel da aba Clássico). O stake da aba Papel vale só para o papel.'}</p>
+        <p className="text-[10px] text-[#8593aa]">No REAL valem o stake, o gale e os stops do painel Operação desta página (stops sobre o resultado REAL do dia).</p>
       )}
       {exec.pendingMode && (
         <p data-testid="exec-pending" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">

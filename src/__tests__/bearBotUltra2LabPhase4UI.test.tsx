@@ -54,13 +54,13 @@ function setup(e: PatternLabEngine, hasAccount = true) {
   const view = e.getView();
   const utils = render(<PatternLabPanel
     config={e.getConfig()} updateConfig={updateConfig} view={view} status={READY}
-    getRngHealth={(s: string) => e.getRngHealth(s)} paperMode={false} hasAccount={hasAccount} actions={actions}
+    getRngHealth={(s: string) => e.getRngHealth(s)} hasAccount={hasAccount} actions={actions}
   />);
   return { updateConfig, actions, ...utils };
 }
 const rerenderFrom = (e: PatternLabEngine, actions: LabActions, updateConfig = vi.fn()) => render(
   <PatternLabPanel config={e.getConfig()} updateConfig={updateConfig} view={e.getView()} status={READY}
-    getRngHealth={(s: string) => e.getRngHealth(s)} paperMode={false} hasAccount actions={actions} />);
+    getRngHealth={(s: string) => e.getRngHealth(s)} hasAccount actions={actions} />);
 
 describe('selo e troca de modo', () => {
   it('nasce em MODO PAPEL e o botão "Operar no real" pede confirmação com o texto exato', () => {

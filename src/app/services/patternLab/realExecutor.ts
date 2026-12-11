@@ -1,5 +1,6 @@
 import type { ExternalResult, RealEntryRequest } from './decision';
 import type { RealBridge } from './PatternLabEngine';
+import { DERIV_CONTRACT_TYPE } from './contracts';
 
 /**
  * Executor REAL próprio do laboratório (exec-plan 2026-12-10, módulo próprio, Tarefa 3.1).
@@ -59,8 +60,6 @@ export interface ExecutorDeps {
   limits(): { stopWin: number; stopLoss: number; pnlToday: number };
 }
 
-const CONTRACT_TYPE = { over: 'DIGITOVER', under: 'DIGITUNDER', differ: 'DIGITDIFF' } as const;
-
 interface Entry {
   req: RealEntryRequest;
   account: unknown;
@@ -101,7 +100,7 @@ export class LabRealExecutor implements RealBridge {
     this.open = e;
     this.lastError = null;
     e.timer = setTimeout(() => this.onTimeout(e), REAL_TIMEOUT_MS);
-    this.deps.port.buy({ sym: req.sym, contractType: CONTRACT_TYPE[req.kind], barrier: req.barrier, stake: req.stake })
+    this.deps.port.buy({ sym: req.sym, contractType: DERIV_CONTRACT_TYPE[req.kind], barrier: req.barrier, stake: req.stake })
       .then((r) => this.onBought(e, r), (err: unknown) => this.onBought(e, { error: err instanceof Error ? err.message : String(err) }));
     return true;
   }

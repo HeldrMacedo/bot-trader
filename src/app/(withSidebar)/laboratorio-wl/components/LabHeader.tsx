@@ -5,20 +5,17 @@ import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
 import type { LabConfig } from '../../../services/patternLab/types';
 import HelpTip from '../../components/HelpTip';
 import { LAB_HINTS } from './labHints';
-import type { RealVia } from './labFormat';
 
 interface Props {
   config: LabConfig;
   updateConfig: (partial: Partial<LabConfig>) => void;
   status: LabRuntimeStatus;
-  paperMode: boolean;
   hasAccount: boolean;
-  /** Modo do laboratório (próprio, efêmero): independente do paper do clássico. */
+  /** Modo do laboratório (próprio, efêmero: toda carga volta para PAPEL). */
   mode?: 'PAPEL' | 'REAL';
-  realVia?: RealVia;
 }
 
-export default function LabHeader({ config, updateConfig, status, paperMode, hasAccount, mode = 'PAPEL', realVia = 'classico' }: Props) {
+export default function LabHeader({ config, updateConfig, status, hasAccount, mode = 'PAPEL' }: Props) {
   const [draft, setDraft] = useState(String(config.windowSize));
   const editing = useRef(false);
   // Só sincroniza com a config quando o usuário não está digitando (não atropela o rascunho).
@@ -40,7 +37,7 @@ export default function LabHeader({ config, updateConfig, status, paperMode, has
         <span
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider ${mode === 'REAL'
             ? 'bg-red-500/10 text-red-200 border-red-500/50' : 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'}`}
-          title={mode === 'REAL' ? (realVia === 'proprio' ? 'Entradas com dinheiro real, pelo executor do próprio laboratório.' : 'Entradas com dinheiro real, pelo engine do bot clássico.') : paperMode ? undefined : 'O laboratório opera em papel mesmo com o clássico em modo real.'}
+          title={mode === 'REAL' ? 'Entradas com dinheiro real, pelo executor do próprio laboratório.' : undefined}
         >
           <span aria-hidden="true">●</span>
           <span>{mode === 'REAL' ? 'MODO REAL' : 'MODO PAPEL'}</span>

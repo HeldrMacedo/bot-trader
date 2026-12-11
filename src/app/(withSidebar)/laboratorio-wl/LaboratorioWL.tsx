@@ -32,10 +32,8 @@ export default function LaboratorioWL() {
         status={lab.status}
         getRngHealth={lab.getRngHealth}
         getDigitView={lab.getDigitView}
-        paperMode
         hasAccount={hasAccount}
         actions={lab.actions}
-        realVia="proprio"
       />
     </div>
   );

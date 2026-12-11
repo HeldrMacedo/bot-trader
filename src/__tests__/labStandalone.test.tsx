@@ -61,7 +61,7 @@ describe('página do laboratório fora do Ultra 2', () => {
       enabled: true, accountInfo: ACC, actions, mode: 'PAPEL',
       limits: { stopWin: 7, stopLoss: 4, pnlToday: 0 },
     });
-    expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true, realVia: 'proprio' });
+    expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true });
   });
 
   it('"Operar no real" fica habilitado', () => {
@@ -77,11 +77,13 @@ describe('página do laboratório fora do Ultra 2', () => {
   });
 });
 
-describe('PatternLabPanel na aba do Ultra 2 (REAL pelo clássico)', () => {
-  it('mantém o aviso de que o REAL usa o stake do bot clássico', () => {
+// Fase 5 do módulo próprio: o REAL pelo clássico não existe mais, então a tela não tem variante "clássico".
+describe('PatternLabPanel sem variante do bot clássico', () => {
+  it('por padrão diz que o REAL usa o stake, o gale e os stops do próprio laboratório', () => {
     const e = engine(true);
     render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()} status={READY}
-      getRngHealth={() => null} paperMode hasAccount actions={{ requestMode: vi.fn() } as unknown as LabActions} />);
-    expect(screen.getByText(/No real, stake, gale, stop win e stop loss são os do bot clássico/)).toBeInTheDocument();
+      getRngHealth={() => null} hasAccount actions={{ requestMode: vi.fn() } as unknown as LabActions} />);
+    expect(screen.getByText(/No REAL valem o stake, o gale e os stops do painel Operação desta página/)).toBeInTheDocument();
+    expect(screen.queryByText(/stake, gale e stops do bot clássico|são os do bot clássico/)).toBeNull();
   });
 });

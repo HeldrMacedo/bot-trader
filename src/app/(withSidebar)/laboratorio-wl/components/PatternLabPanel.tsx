@@ -8,7 +8,6 @@ import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
 import type { LabView } from '../../../services/patternLab/PatternLabEngine';
 import type { RngHealth } from '../../../services/patternLab/rngHealth';
 import type { LabConfig } from '../../../services/patternLab/types';
-import type { RealVia } from './labFormat';
 import BestStrip from './BestStrip';
 import ContractsPanel from './ContractsPanel';
 import ControlTab from './ControlTab';
@@ -31,13 +30,10 @@ interface Props {
   view: LabView | null;
   status: LabRuntimeStatus;
   getRngHealth: (sym: string) => RngHealth | null;
-  paperMode: boolean;
   hasAccount: boolean;
   actions?: LabActions;
   /** Modo por dígitos: análise da volatilidade (null fora do modo ou sem laboratório). */
   getDigitView?: (sym: string, force?: boolean) => DigitLabView | null;
-  /** Quem executa o REAL: o engine do bot clássico (aba do Ultra 2, padrão) ou o executor próprio (página do laboratório). */
-  realVia?: RealVia;
 }
 
 const NO_DIGITS = () => null;
@@ -65,7 +61,7 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, paperMode, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS, realVia = 'classico' }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const keys = activeContractKeys(config);
@@ -109,15 +105,15 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   return (
     <div className="w-full p-4 flex flex-col gap-4">
-      <LabHeader config={config} updateConfig={updateConfig} status={status} paperMode={paperMode} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} realVia={realVia} />
+      <LabHeader config={config} updateConfig={updateConfig} status={status} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} />
       {view && <BestStrip view={view} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
-          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} realVia={realVia} />}
-          {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} realVia={realVia} />}
+          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
+          {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
           <LabSettings config={config} updateConfig={updateConfig} />
         </aside>
 

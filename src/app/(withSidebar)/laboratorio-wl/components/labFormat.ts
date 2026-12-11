@@ -75,5 +75,3 @@ export const STATUS: Record<LabStatus, { label: string; tone: string }> = {
   reprovado: { label: 'REPROVADO', tone: 'bg-red-900/30 text-red-400 border-red-800/60' },
 };
 
-/** Quem executa o REAL do laboratório: o engine do bot clássico (aba do Ultra 2) ou o executor próprio (página /laboratorio-wl). */
-export type RealVia = 'classico' | 'proprio';

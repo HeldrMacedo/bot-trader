@@ -70,7 +70,7 @@ describe('card da volatilidade — contador do padrão travado', () => {
     for (const d of [5, 5, 5, 0, 0]) e.onTick({ sym: 'R_100', epoch: ep++, digit: d });
     const READY: LabRuntimeStatus = { phase: 'ready', storeFallback: false, pollerOn: true };
     render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} view={e.getView()} status={READY}
-      getRngHealth={(s: string) => e.getRngHealth(s)} paperMode={false} hasAccount actions={{ releasePause: vi.fn() } as unknown as LabActions} />);
+      getRngHealth={(s: string) => e.getRngHealth(s)} hasAccount actions={{ releasePause: vi.fn() } as unknown as LabActions} />);
     expect(screen.getByTestId('card-vl-R_100').textContent).toContain('Loss virtual 1/3');
     expect(screen.queryByTestId('card-vl-R_75')).toBeNull();
     expect(screen.getByTestId('exec-status').textContent).toBe('Aguardando loss virtual: 1 de 3 (R_100)');

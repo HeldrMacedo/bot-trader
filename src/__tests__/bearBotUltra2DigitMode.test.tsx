@@ -34,7 +34,7 @@ function setup(cfg: Partial<LabConfig>, getDigitView = vi.fn((_s: string, _f?: b
   const e = new PatternLabEngine(config, { store: memoryTickStore(), now: () => 0, seed: 1 });
   const updateConfig = vi.fn();
   render(<PatternLabPanel config={config} updateConfig={updateConfig} view={e.getView()} status={READY}
-    getRngHealth={() => null} getDigitView={getDigitView} paperMode={false} hasAccount />);
+    getRngHealth={() => null} getDigitView={getDigitView} hasAccount />);
   return { updateConfig, getDigitView };
 }
 

@@ -25,7 +25,7 @@ describe('LabSettings — parâmetros configuráveis da spec (#39)', () => {
     render(<PatternLabPanel
       config={clampLabConfig({ labOn: true })} updateConfig={vi.fn()} view={e.getView()}
       status={{ phase: 'ready', storeFallback: false, pollerOn: true }} getRngHealth={() => null}
-      paperMode={false} hasAccount
+      hasAccount
     />);
     expect(within(screen.getByTestId('lab-aside')).getByText('Configurações avançadas')).toBeDefined();
   });

@@ -69,10 +69,12 @@ export function theoreticalP(key: string): number {
   return 0.9;
 }
 
-export function toDerivContract(key: string): { ct: 'DIGITOVER' | 'DIGITUNDER' | 'DIGITDIFF'; barrier: number; kind: LabKind } {
+/** Tipo de contrato da Deriv de cada kind do laboratório (único mapa do laboratório). */
+export const DERIV_CONTRACT_TYPE = { over: 'DIGITOVER', under: 'DIGITUNDER', differ: 'DIGITDIFF' } as const satisfies Record<LabKind, string>;
+
+export function toDerivContract(key: string): { ct: (typeof DERIV_CONTRACT_TYPE)[LabKind]; barrier: number; kind: LabKind } {
   const { kind, digit } = parseKey(key);
-  const ct = kind === 'over' ? 'DIGITOVER' : kind === 'under' ? 'DIGITUNDER' : 'DIGITDIFF';
-  return { ct, barrier: digit, kind };
+  return { ct: DERIV_CONTRACT_TYPE[kind], barrier: digit, kind };
 }
 
 // ── Config ──
