@@ -37,6 +37,7 @@ Regra: todo doc vivo em `docs/` precisa estar listado aqui (validado por `src/__
 | [doc_laboratorio_wl/GUIA_LABORATORIO_WL.md](doc_laboratorio_wl/GUIA_LABORATORIO_WL.md) | Guia de uso do Laboratório W/L (modos W/L e Dígitos) |
 | [doc_laboratorio_wl/LABORATORIO_PADROES.md](doc_laboratorio_wl/LABORATORIO_PADROES.md) | Spec do cliente do Laboratório de Padrões W/L |
 | [doc_laboratorio_wl/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](doc_laboratorio_wl/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md) | Loss virtual e modo por dígitos do laboratório W/L |
+| [doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md](doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) | Spec: modo Dígitos com entradas nas 7 volatilidades (em revisão) |
 | [doc_bear_bot_differ/README.md](doc_bear_bot_differ/README.md) | Bear Bot Differ (referência técnica) |
 | [doc_bear_bot_differ/MATEMATICA.md](doc_bear_bot_differ/MATEMATICA.md) | Differ: funções estatísticas de `BearDifferMath.ts` |
 | [doc_bear_bot_differ/MOTOR_E_LOGICAS.md](doc_bear_bot_differ/MOTOR_E_LOGICAS.md) | Differ: Motor 2.0, 17 lógicas e caminhos de entrada |
