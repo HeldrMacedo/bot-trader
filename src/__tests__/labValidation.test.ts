@@ -179,3 +179,47 @@ describe('ShadowValidator: contrato desativado', () => {
     expect(t.book.get(t.id('LLLL'))!.validation.entries).toBe(1);
   });
 });
+
+describe('ShadowValidator — sequência de dígitos (spec dígitos 5.3)', () => {
+  function digitSetup() {
+    const cfgT = { ...cfg };
+    const book = new PatternBook();
+    book.addDigit('R_100', 'over:1', '587', { epochOf: () => CUT, seqOf: () => 0, now: NOW });
+    const v = new ShadowValidator();
+    let epoch = CUT, seq = 0;
+    const feed = (digits: number[]) => digits.forEach(d => {
+      seq++; epoch++;
+      v.onTick('R_100', epoch, d, { book, cfg: cfgT, payoutFor: () => 0.2, seq, now: NOW + seq });
+    });
+    return { book, feed, id: patternId('R_100', 'over:1', '587') };
+  }
+
+  it('dispara na formação depois do corte e liquida no tick seguinte', () => {
+    const t = digitSetup();
+    t.feed([5, 8, 7]);
+    expect(t.book.get(t.id)!.validation.entries).toBe(0); // entrada aberta
+    t.feed([9]);
+    expect(t.book.get(t.id)!.validation).toMatchObject({ entries: 1, wins: 1 });
+  });
+
+  it('LOSS: o gale espera a próxima formação', () => {
+    const t = digitSetup();
+    t.feed([5, 8, 7, 0]);           // LOSS no nível 0
+    t.feed([3, 3, 3]);              // sem formação: nada
+    expect(t.book.get(t.id)!.validation.entries).toBe(1);
+    t.feed([5, 8, 7, 9]);           // forma de novo: WIN no gale
+    expect(t.book.get(t.id)!.validation).toMatchObject({ entries: 2, wins: 1, busts: 0 });
+  });
+
+  it('dígitos antes do corte não formam a sequência', () => {
+    const book = new PatternBook();
+    book.addDigit('R_100', 'over:1', '587', { epochOf: () => CUT, seqOf: () => 0, now: NOW });
+    const v = new ShadowValidator();
+    const ctx = (seq: number) => ({ book, cfg, payoutFor: () => 0.2, seq, now: NOW + seq });
+    v.onTick('R_100', CUT - 1, 5, ctx(1));
+    v.onTick('R_100', CUT, 8, ctx(2));
+    v.onTick('R_100', CUT + 1, 7, ctx(3)); // só o 7 é pós-corte: não forma
+    v.onTick('R_100', CUT + 2, 9, ctx(4));
+    expect(book.get(patternId('R_100', 'over:1', '587'))!.validation.entries).toBe(0);
+  });
+});

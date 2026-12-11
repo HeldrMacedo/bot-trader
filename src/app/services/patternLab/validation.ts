@@ -1,6 +1,7 @@
 import { outcomeOf } from './contracts';
 import { PatternBook, type BookCfg, type LabPattern } from './lifecycle';
 import { breakEven } from './patternMath';
+import { formsNow } from './patternKind';
 import type { LabConfig } from './types';
 
 /**
@@ -32,6 +33,8 @@ interface Runtime {
   cutEpoch: number;
   /** Resultados (W/L) pós-corte, no máximo os últimos 8. */
   tail: boolean[];
+  /** Dígitos crus pós-corte, no máximo os últimos 8 (padrões de dígito). */
+  digits: number[];
   sinceEntry: number;
   level: number;
   /** Parâmetros congelados no início do ciclo (D29). */
@@ -94,16 +97,18 @@ export class ShadowValidator {
   private state(p: LabPattern): Runtime {
     let r = this.rt.get(p.id);
     if (!r || r.cutEpoch !== p.cutEpoch) {
-      r = { cutEpoch: p.cutEpoch, tail: [], sinceEntry: Infinity, level: 0, cycle: null, pending: null };
+      r = { cutEpoch: p.cutEpoch, tail: [], digits: [], sinceEntry: Infinity, level: 0, cycle: null, pending: null };
       this.rt.set(p.id, r);
     }
     return r;
   }
 
-  private step(p: LabPattern, epoch: number, _digit: number, win: boolean, ctx: ValidatorCtx): boolean {
+  private step(p: LabPattern, epoch: number, digit: number, win: boolean, ctx: ValidatorCtx): boolean {
     const r = this.state(p);
     r.tail.push(win);
     if (r.tail.length > MAX_TAIL) r.tail.shift();
+    r.digits.push(digit);
+    if (r.digits.length > MAX_TAIL) r.digits.shift();
 
     if (r.pending) {
       this.settle(p, r, win, epoch, ctx);
@@ -115,10 +120,7 @@ export class ShadowValidator {
   }
 
   private tryOpen(p: LabPattern, r: Runtime, ctx: ValidatorCtx): void {
-    const L = p.pattern.length;
-    if (r.tail.length < L || r.sinceEntry < L) return;
-    const off = r.tail.length - L;
-    for (let k = 0; k < L; k++) if (r.tail[off + k] !== (p.pattern.charCodeAt(k) === 87)) return; // 87 = 'W'
+    if (r.sinceEntry < p.pattern.length || !formsNow(p.pattern, r.tail, r.digits)) return;
 
     if (r.level === 0 || !r.cycle) r.cycle = { galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
     const payout = ctx.payoutFor(p.key);
