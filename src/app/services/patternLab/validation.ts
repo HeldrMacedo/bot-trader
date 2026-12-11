@@ -15,7 +15,7 @@ export interface ValidatorCtx {
   cfg: BookCfg & Pick<LabConfig, 'maxGales' | 'galeMult'>;
   /** Lucro por $1 deste contrato agora; null = indisponível. */
   payoutFor(key: string): number | null;
-  /** Contratos ativos: padrão de contrato desativado fica pausado (sem entrada e sem descarte). Ausente = todos. */
+  /** Contratos ativos: padrão de contrato desativado fica pausado (sem entrada e sem descarte no livro). Ausente = todos. */
   activeKeys?: Set<string>;
   /** Contador monotônico de ticks do sym. */
   seq: number;
@@ -77,7 +77,8 @@ export class ShadowValidator {
     // o W/L do dígito é o mesmo para todos os padrões do contrato: calcula uma vez por tick
     const wins = new Map<string, boolean>();
     for (const p of ctx.book.validating(sym)) {
-      if (ctx.activeKeys && !ctx.activeKeys.has(p.key)) continue;
+      // contrato desativado: entrada aberta e ciclo caem (liquidar na volta usaria um tick distante e o p0 antigo)
+      if (ctx.activeKeys && !ctx.activeKeys.has(p.key)) { this.rt.delete(p.id); continue; }
       if (epoch <= p.cutEpoch) continue; // fora da amostra: só vale o que veio DEPOIS do corte
       let win = wins.get(p.key);
       if (win === undefined) { win = outcomeOf(digit, p.key); wins.set(p.key, win); }

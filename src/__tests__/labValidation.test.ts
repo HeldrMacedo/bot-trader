@@ -18,11 +18,11 @@ function setup(patterns: string[] = ['LLLL'], key = 'over:1', over: Partial<type
   let epoch = CUT;
   let seq = 0;
   let payout: number | null = 0.2;
-  const feed = (digits: number[], opts: { epochs?: number[] } = {}) => {
+  const feed = (digits: number[], opts: { epochs?: number[]; active?: Set<string> } = {}) => {
     digits.forEach((d, i) => {
       seq++;
       epoch = opts.epochs ? opts.epochs[i] : epoch + 1;
-      const ctx: ValidatorCtx = { book, cfg: cfgT, payoutFor: () => payout, seq, now: NOW + seq };
+      const ctx: ValidatorCtx = { book, cfg: cfgT, payoutFor: () => payout, seq, now: NOW + seq, activeKeys: opts.active };
       v.onTick('R_100', epoch, d, ctx);
     });
   };
@@ -162,5 +162,20 @@ describe('ShadowValidator.prune (#29)', () => {
     expect(t.book.get(id)!.validation.entries).toBe(0);
     t.feed([L, L, L, W]);
     expect(t.book.get(id)!.validation.entries).toBe(1);
+  });
+});
+
+// Dívida 44: contrato desativado não deixa entrada aberta para liquidar muito depois, com o p0 antigo.
+describe('ShadowValidator: contrato desativado', () => {
+  it('descarta a entrada aberta e o ciclo; na volta o padrão precisa se formar de novo', () => {
+    const t = setup();
+    t.feed([L, L, L, L]);                          // padrão formado: entrada aberta no próximo tick
+    t.feed([W, W, W], { active: new Set() });      // contrato desativado
+    t.feed([W]);                                   // volta: a entrada antiga não liquida aqui
+    const v = t.book.get(t.id('LLLL'))!.validation;
+    expect(v.entries).toBe(0);
+    expect(v.discarded).toBe(0);
+    t.feed([L, L, L, L, W]);                       // nova formação depois da volta: entrada normal
+    expect(t.book.get(t.id('LLLL'))!.validation.entries).toBe(1);
   });
 });
