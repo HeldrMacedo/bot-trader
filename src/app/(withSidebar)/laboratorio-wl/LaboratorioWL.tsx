@@ -31,7 +31,6 @@ export default function LaboratorioWL() {
         view={lab.view}
         status={lab.status}
         getRngHealth={lab.getRngHealth}
-        getDigitView={lab.getDigitView}
         hasAccount={hasAccount}
         actions={lab.actions}
       />

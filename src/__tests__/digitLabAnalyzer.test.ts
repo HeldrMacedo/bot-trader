@@ -82,15 +82,9 @@ describe('DigitLabAnalyzer', () => {
     expect(v.reason).toMatch(/payout/i);
   });
 
-  it('interessantes = até 4 primeiros com Validação > 0; outros = até 10 seguintes com Seleção > 0', () => {
+  it('ranking com 20.000 ticks: ticks e histórico necessário', () => {
     const { deps: dp } = deps(random(20000, 4), 0.25);
     const v = new DigitLabAnalyzer(dp, SET).view('R_100');
-    expect(v.interesting.length).toBeLessThanOrEqual(4);
-    expect(v.interesting.every(r => (r.validation?.profit ?? 0) > 0)).toBe(true);
-    expect(v.others.length).toBeLessThanOrEqual(10);
-    expect(v.others.every(r => (r.selection?.profit ?? 0) > 0)).toBe(true);
-    const shown = new Set(v.interesting.map(r => `${r.seq}|${r.key}`));
-    expect(v.others.some(r => shown.has(`${r.seq}|${r.key}`))).toBe(false);
     expect(v.ticks).toBe(20000);
     expect(v.neededTicks).toBe(1300);
   });

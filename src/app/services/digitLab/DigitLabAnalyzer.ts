@@ -32,10 +32,6 @@ export interface DigitLabView {
   ticks: number;
   /** Ranking completo pela Seleção. */
   rows: DigitRankRow[];
-  /** Até 4 primeiros com Validação > 0 (DG7). */
-  interesting: DigitRankRow[];
-  /** Até 10 seguintes com Seleção > 0. */
-  others: DigitRankRow[];
   periodTicks: [number, number, number];
   payouts: Record<string, number | null>;
   payoutSource: 'real' | 'fixo';
@@ -43,8 +39,6 @@ export interface DigitLabView {
   maxGales: number;
   /** Ticks de histórico para `minCycles` ciclos por sequência (aviso de histórico curto). */
   neededTicks: number;
-  /** Ciclos esperados por sequência no histórico (cerca de ticks ÷ 1.000). */
-  expectedCyclesPerSeq: number;
   /** Motivo de não haver ranking; null = normal. */
   reason: string | null;
 }
@@ -57,8 +51,6 @@ export function digitSettingsOf(cfg: LabConfig): DigitLabSettings {
   };
 }
 
-const INTERESTING = 4;
-const OTHERS = 10;
 
 /**
  * Ticks por ciclo de gale de uma sequência: uma formação a cada ~1.000 ticks e ~1,3 formação por ciclo.
@@ -108,15 +100,11 @@ export class DigitLabAnalyzer {
     const payouts: Record<string, number | null> = {};
     for (const k of s.keys) payouts[k] = s.payout ?? this.deps.getPayout(sym, k);
     const a = analyzeDigitPeriods(digits, s.keys, { payoutFor: (k) => payouts[k] ?? null, galeMult: s.galeMult, maxGales: s.maxGales, z: s.z, minCycles: s.minCycles });
-    const interesting = a.rows.filter(r => (r.validation?.profit ?? 0) > 0).slice(0, INTERESTING);
-    const shown = new Set(interesting);
-    const others = a.rows.filter(r => !shown.has(r) && (r.selection?.profit ?? 0) > 0).slice(0, OTHERS);
     const noPayout = s.keys.length > 0 && s.keys.every(k => payouts[k] === null);
     return {
-      sym, ticks: digits.length, rows: a.rows, interesting, others, periodTicks: a.periodTicks, payouts,
+      sym, ticks: digits.length, rows: a.rows, periodTicks: a.periodTicks, payouts,
       payoutSource: s.payout === null ? 'real' : 'fixo', galeMult: s.galeMult, maxGales: s.maxGales,
       neededTicks: Math.ceil(s.minCycles * TICKS_PER_CYCLE),
-      expectedCyclesPerSeq: Math.round(digits.length / 1000),
       reason: noPayout ? 'Sem payout dos contratos: conecte a conta ou fixe um payout para calcular o lucro.'
         : s.keys.length === 0 ? 'Nenhum contrato ativo.' : null,
     };

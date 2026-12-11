@@ -47,6 +47,15 @@ export const LAB_HINTS = {
   custo: 'Quanto a casa cobra, em média, por $1 apostado neste contrato (taxa teórica × payout − perda). Vale para qualquer padrão do contrato; sem payout aparece “—”.',
   resultadoReal: 'Entradas e lucro deste padrão no REAL. “—” = ainda não operado no real.',
   resultadoPapel: 'Entradas e lucro deste padrão no papel operacional (cumulativo, desde o último ZERAR PAPEL). “—” = ainda não operado.',
+
+  sequenciaDigito:
+    'Sequência de 3 dígitos crus. A entrada sai no tick em que os 3 últimos dígitos formam a sequência; o resultado vem do tick seguinte. '
+    + 'O gale espera a sequência se formar de novo (cerca de uma vez a cada 1.000 ticks).',
+  lucroPeriodos:
+    'Lucro simulado (stake base $1, gale do laboratório) em cada terço do histórico: Descoberta, Seleção e Validação. '
+    + 'Só entra no livro quem tem lucro nos três. Ainda é dentro da amostra: quem decide é a validação depois do corte.',
+  cotaDigitos:
+    'Máximo de padrões de dígito ativos no livro (candidato, em prova, aprovado, em queda). Com a cota cheia, nenhuma sequência nova entra.',
 } as const;
 
 export type LabHintKey = keyof typeof LAB_HINTS;

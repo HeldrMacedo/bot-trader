@@ -48,7 +48,7 @@ function mountWith(e: PatternLabEngine) {
   const actions = { setRealBridge: vi.fn(), requestMode: vi.fn((m) => e.requestMode(m)) } as unknown as LabActions;
   labHook.mockReturnValue({
     config: e.getConfig(), updateConfig: vi.fn(), view: e.getView(), status: READY,
-    getRngHealth: () => null, getDigitView: () => null, actions,
+    getRngHealth: () => null, actions,
   });
   return { actions, ...render(<LaboratorioWL />) };
 }

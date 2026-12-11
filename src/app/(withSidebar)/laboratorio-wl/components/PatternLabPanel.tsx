@@ -21,8 +21,7 @@ import LabHeader from './LabHeader';
 import LabSettings from './LabSettings';
 import RngHealthTab from './RngHealthTab';
 import VolatilityCard from './VolatilityCard';
-import DigitModePanel from './digits/DigitModePanel';
-import type { DigitLabView } from '../../../services/digitLab/DigitLabAnalyzer';
+import DigitToolbar from './digits/DigitToolbar';
 
 interface Props {
   config: LabConfig;
@@ -32,11 +31,7 @@ interface Props {
   getRngHealth: (sym: string) => RngHealth | null;
   hasAccount: boolean;
   actions?: LabActions;
-  /** Modo por dígitos: análise da volatilidade (null fora do modo ou sem laboratório). */
-  getDigitView?: (sym: string, force?: boolean) => DigitLabView | null;
 }
-
-const NO_DIGITS = () => null;
 
 type Tab = 'ranking' | 'generated' | 'cost' | 'control' | 'log' | 'rng';
 
@@ -63,9 +58,10 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, actions = NO_ACTIONS, getDigitView = NO_DIGITS }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, actions = NO_ACTIONS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
+  const [modeError, setModeError] = useState<string | null>(null);
   const keys = activeContractKeys(config);
   const filter = contractFilter !== null && keys.includes(contractFilter) ? contractFilter : null;
 
@@ -127,7 +123,11 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
                 role="tab"
                 type="button"
                 aria-selected={config.analysisMode === id}
-                onClick={() => { if (config.analysisMode !== id) updateConfig({ analysisMode: id }); }}
+                onClick={() => {
+                  if (config.analysisMode === id) return;
+                  const r = actions.requestAnalysisMode(id);
+                  setModeError('reason' in r ? r.reason : null);
+                }}
                 className={`px-3 py-1.5 rounded-md border text-xs font-bold ${config.analysisMode === id
                   ? 'border-teal-500/60 bg-teal-500/10 text-[#eef2f8]'
                   : 'border-[#222c3f] text-[#8593aa] hover:text-[#eef2f8]'}`}
@@ -136,8 +136,26 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
               </button>
             ))}
           </div>
+          {modeError && (
+            <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">
+              <span aria-hidden="true">▲ </span><span>{modeError}</span>
+            </p>
+          )}
           {config.analysisMode === 'digits' ? (
-            <DigitModePanel config={config} updateConfig={updateConfig} getDigitView={getDigitView} />
+            !view ? (
+              <p className="text-sm text-[#8593aa]">{status.phase === 'loading' ? 'Inicializando o laboratório e carregando o histórico…' : 'Inicializando…'}</p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <DigitToolbar config={config} updateConfig={updateConfig} digits={view.digits} actions={actions} />
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+                  {MARKETS.map(m => (
+                    <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={null} mode={view.exec.mode} generated={view.generated.patterns} pauseMs={view.exec.pauses.find(p => p.sym === m.sym)?.remainingMs ?? null}
+                      virtualLoss={view.exec.virtualLoss.filter(v => v.sym === m.sym).sort((a, b) => b.count - a.count)[0] ?? null}
+                      digit={view.digits[m.sym]} vlItems={view.exec.virtualLoss} />
+                  ))}
+                </div>
+              </div>
+            )
           ) : (<>
           <div className="flex flex-wrap items-center gap-2">
             <div role="tablist" aria-label="Laboratório" className="flex gap-2">

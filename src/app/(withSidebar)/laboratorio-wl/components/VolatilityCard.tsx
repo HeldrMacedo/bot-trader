@@ -3,12 +3,13 @@
 import { useState, type ReactNode } from 'react';
 import { contractLabel } from '../../../services/patternLab/contracts';
 import { formatPattern } from '../../../services/patternLab/patternMath';
-import type { GeneratedPatternView, PaperView, SymView, VirtualLossItem } from '../../../services/patternLab/PatternLabEngine';
+import type { DigitSymView, GeneratedPatternView, PaperView, SymView, VirtualLossItem } from '../../../services/patternLab/PatternLabEngine';
 import { buildSymRanking, type RankedRow } from '../../../services/patternLab/ranking';
 import type { LabActions } from '../../../hooks/useBearPatternLab';
 import type { LabConfig } from '../../../services/patternLab/types';
 import HelpTip from '../../components/HelpTip';
 import LabPatternText from './LabPatternText';
+import DigitPatternTable from './digits/DigitPatternTable';
 import { LAB_HINTS, type LabHintKey } from './labHints';
 import { WINDOW_BUFFER } from '../../../services/patternLab/types';
 import { STATUS, contractTone, fmtCents, fmtEntries, fmtLlr, fmtPct, fmtPts, fmtRatio, fmtUsdSigned } from './labFormat';
@@ -30,6 +31,10 @@ interface Props {
   pauseMs?: number | null;
   /** Loss virtual do padrão travado (ou o mais adiantado no automático) desta volatilidade. */
   virtualLoss?: VirtualLossItem | null;
+  /** Modo Dígitos: a tabela de sequências do livro substitui as tabelas W/L. */
+  digit?: DigitSymView;
+  /** Loss virtual de todos os padrões contados (coluna da tabela de dígitos). */
+  vlItems?: VirtualLossItem[];
 }
 
 /** Colunas de texto ficam à esquerda; números à direita. */
@@ -64,7 +69,7 @@ const mmss = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
 
-export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated, pauseMs = null, virtualLoss = null }: Props) {
+export default function VolatilityCard({ sym, name, view, config, paper, actions, contractFilter, mode = 'PAPEL', generated, pauseMs = null, virtualLoss = null, digit, vlItems = [] }: Props) {
   const [error, setError] = useState<string | null>(null);
   const ranking = buildSymRanking(view, {
     topN: config.topN, contractFilter, maxGales: config.maxGales, galeMult: config.galeMult,
@@ -114,7 +119,7 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
         </span>
       </header>
 
-      {view.collecting ? (
+      {view.collecting && !digit ? (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-[#8593aa]">{`Coletando ${view.collecting.have}/${view.collecting.need}`}</p>
           <div className="h-1.5 rounded bg-[#0e131d] overflow-hidden">
@@ -155,22 +160,6 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
             <span className="self-start">{tip('Fita W/L', 'fita')}</span>
           </div>
 
-          {formingRow && (
-            <div data-testid="forming-banner" className="border border-dashed border-amber-500/50 bg-amber-500/5 rounded-lg px-3 py-2 text-xs text-amber-200 flex flex-wrap items-center gap-2">
-              <span className="font-bold">⚡ PADRÃO FORMANDO:</span>
-              <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(formingRow.key)}`}>{contractLabel(formingRow.key)}</span>
-              <span className="font-mono font-bold tracking-wider">
-                <LabPatternText pattern={formingRow.pattern.slice(0, -1)} /> <span className="text-[#8593aa]">_</span>
-              </span>
-              <span>
-                {'· falta '}
-                <span className={formingRow.pattern.endsWith('W') ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}>{formingRow.pattern.slice(-1)}</span>
-                {` para disparar o ${formingLabel}`}
-              </span>
-              {tip('Padrão formando', 'formando')}
-            </div>
-          )}
-
           {confirm && (
             <div data-testid="confirm-unvalidated" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
               <span>{confirm.reason}</span>
@@ -186,33 +175,53 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
             </p>
           )}
 
-          <div data-testid={`validated-${sym}`} className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
-              <span className="px-1.5 py-0.5 rounded border border-green-500/40 bg-green-500/5 text-green-300">
-                Validados · margem validada (fora da amostra)
-              </span>
+          {digit ? (
+            <DigitPatternTable sym={sym} digit={digit} paper={paper} vlItems={vlItems} vlOn={config.vlOn} onOperate={(key, pattern) => operate(key, pattern)} />
+          ) : (<>
+            {formingRow && (
+              <div data-testid="forming-banner" className="border border-dashed border-amber-500/50 bg-amber-500/5 rounded-lg px-3 py-2 text-xs text-amber-200 flex flex-wrap items-center gap-2">
+                <span className="font-bold">⚡ PADRÃO FORMANDO:</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(formingRow.key)}`}>{contractLabel(formingRow.key)}</span>
+                <span className="font-mono font-bold tracking-wider">
+                  <LabPatternText pattern={formingRow.pattern.slice(0, -1)} /> <span className="text-[#8593aa]">_</span>
+                </span>
+                <span>
+                  {'· falta '}
+                  <span className={formingRow.pattern.endsWith('W') ? 'text-green-400 font-bold' : 'text-red-400 font-bold'}>{formingRow.pattern.slice(-1)}</span>
+                  {` para disparar o ${formingLabel}`}
+                </span>
+                {tip('Padrão formando', 'formando')}
+              </div>
+            )}
+
+            <div data-testid={`validated-${sym}`} className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
+                <span className="px-1.5 py-0.5 rounded border border-green-500/40 bg-green-500/5 text-green-300">
+                  Validados · margem validada (fora da amostra)
+                </span>
+              </div>
+              {validated.length === 0
+                ? <p className="text-xs text-[#8593aa]">Nenhum padrão validado nesta volatilidade.</p>
+                : renderTable(validated, 'validated-row')}
             </div>
-            {validated.length === 0
-              ? <p className="text-xs text-[#8593aa]">Nenhum padrão validado nesta volatilidade.</p>
-              : renderTable(validated, 'validated-row')}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
-            <span className="px-1.5 py-0.5 rounded border border-[#2e3a52] bg-[#0e131d]">
-              {`Exploratório · janela de ${config.windowSize} dígitos — margem estimada (não validada)`}
-            </span>
-            <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
-          </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8593aa]">
+              <span className="px-1.5 py-0.5 rounded border border-[#2e3a52] bg-[#0e131d]">
+                {`Exploratório · janela de ${config.windowSize} dígitos — margem estimada (não validada)`}
+              </span>
+              <HelpTip label="Dentro × fora da amostra" hint={LAB_HINTS.amostra} idPrefix={`lab-${sym}`} wide />
+            </div>
 
-          {rows.length === 0 ? (
-            <p className="text-xs text-[#8593aa]">Nenhum padrão com ocorrências suficientes na janela.</p>
-          ) : renderTable(rows, 'pattern-row')}
+            {rows.length === 0 ? (
+              <p className="text-xs text-[#8593aa]">Nenhum padrão com ocorrências suficientes na janela.</p>
+            ) : renderTable(rows, 'pattern-row')}
 
-          <p className="text-[10px] text-[#8593aa]">
-            {'Ordem: margem (validada nos Validados, estimada no Exploratório), vantagem, estouros, loss máx., tamanho, custo. Maior sequência crua de L na janela: '}
-            {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
-            {'.'}
-          </p>
+            <p className="text-[10px] text-[#8593aa]">
+              {'Ordem: margem (validada nos Validados, estimada no Exploratório), vantagem, estouros, loss máx., tamanho, custo. Maior sequência crua de L na janela: '}
+              {view.contracts.map(c => `${contractLabel(c.key)} = ${c.maxRawLossRun}`).join(' · ')}
+              {'.'}
+            </p>
+          </>)}
         </>
       )}
     </section>
