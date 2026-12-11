@@ -1,5 +1,6 @@
 import { costRow } from './cost';
 import { theoreticalP } from './contracts';
+import { validationStreaks } from './lifecycle';
 import type { GeneratedPatternView, SymView } from './PatternLabEngine';
 import type { LabStatus, PatternOrigin, ScoredStats } from './types';
 
@@ -113,12 +114,12 @@ export function buildSymRanking(view: SymView, opts: RankingOptions, book: Gener
 function validatedRow(view: SymView, g: GeneratedPatternView, costPer1: number | null, forming: boolean): RankedRow {
   const c = view.contracts.find(x => x.key === g.key);
   const v = g.validation;
-  const disc = g.discovery?.stats;
+  const streak = validationStreaks(v);
   return {
     sym: view.sym, key: g.key, pattern: g.pattern, origins: [g.origin], status: g.status,
     stats: {
       occurrences: v.entries, wins: v.wins, losses: v.losses, rawAccuracy: g.validatedAccuracy ?? 0,
-      maxLossStreak: disc?.maxLossStreak ?? 0, minLossStreak: disc?.minLossStreak ?? 0, avgLossStreak: disc?.avgLossStreak ?? 0,
+      maxLossStreak: streak.max, minLossStreak: streak.min, avgLossStreak: streak.avg,
       galeBusts: v.busts, wilson: g.validatedWilson ?? 0, naturalRate: c?.naturalRate ?? theoreticalP(g.key),
       advantagePts: g.validatedAccuracy === null ? 0 : (g.validatedAccuracy - theoreticalP(g.key)) * 100,
       breakEven: c?.breakEven ?? null, margin: g.validatedMargin, expectationPer1: g.validatedExpectation, requiredEntries: null,

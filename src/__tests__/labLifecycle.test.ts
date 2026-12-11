@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PatternBook, TRANSITIONS, canTransition, patternId,
+  PatternBook, TRANSITIONS, canTransition, patternId, validationStreaks,
   type BookCfg, type EntryInput,
 } from '../app/services/patternLab/lifecycle';
 import type { DiscoveryResult } from '../app/services/patternLab/discovery';
@@ -453,4 +453,31 @@ describe('LIMPAR respeita o cadeado e manuais não ocupam vaga (#28)', () => {
     b.clear({});
     expect(b.get(id)).toBeUndefined();
   });
+});
+
+// Dívida 42: a sequência de losses do filtro e da linha validada vem da validação sombra, nunca da descoberta.
+describe('sequência de losses fora da amostra', () => {
+  it('conta máximo, mínimo e média das sequências de losses das entradas de validação', () => {
+    const { b, id } = bookWith();
+    for (const e of [loss(), loss(), win(), loss()]) b.recordEntry(id, e, ENT, cfg);
+    expect(validationStreaks(b.get(id)!.validation)).toEqual({ max: 2, min: 1, avg: 1.5 });
+  });
+
+  it('sem losses tudo é zero', () => {
+    const { b, id } = bookWith();
+    b.recordEntry(id, win(), ENT, cfg);
+    expect(validationStreaks(b.get(id)!.validation)).toEqual({ max: 0, min: 0, avg: 0 });
+  });
+
+  it('snapshot antigo, sem os campos novos, restaura com zero e segue contando', () => {
+    const { b, id } = bookWith();
+    const snap = b.snapshot() as { patterns: Array<{ validation: Record<string, unknown> }> };
+    for (const p of snap.patterns) for (const k of Object.keys(p.validation)) if (/[Rr]un/.test(k)) delete p.validation[k];
+    const r = new PatternBook();
+    r.restore(snap);
+    expect(validationStreaks(r.get(id)!.validation)).toEqual({ max: 0, min: 0, avg: 0 });
+    r.recordEntry(id, loss(), ENT, cfg);
+    expect(validationStreaks(r.get(id)!.validation).max).toBe(1);
+  });
+
 });

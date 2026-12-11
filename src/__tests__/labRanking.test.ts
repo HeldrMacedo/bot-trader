@@ -149,3 +149,35 @@ describe('buildSymRanking', () => {
     expect(r.exploratory[0].costPer1).toBeCloseTo(-0.04, 10); // 0,8·0,2 − 0,2
   });
 });
+
+// Dívida 42: a linha validada usa só métricas fora da amostra, inclusive a sequência de losses.
+describe('linha validada: sequência de losses da validação sombra', () => {
+  it('não usa a sequência da descoberta; padrão sem descoberta não fica com zero', () => {
+    const e = engineWith([]);
+    const v = e.getView().syms.R_100;
+    const validation = { entries: 6, wins: 3, losses: 3, llr: 3, busts: 0, unitPnl: 0.1, discarded: 0,
+      lossRun: 0, lossRuns: 2, lossRunTotal: 3, maxLossRun: 2, minLossRun: 1 };
+    const g = {
+      id: 'R_100|over:1|WWWL', sym: 'R_100', key: 'over:1', pattern: 'WWWL', origin: 'manual' as const, status: 'aprovado' as const,
+      pinned: false, cutEpoch: 0, createdAt: 0, pValue: null,
+      discovery: { pValue: 0.01, N: 100, stats: { occurrences: 9, wins: 0, losses: 9, rawAccuracy: 0, maxLossStreak: 9, minLossStreak: 9, avgLossStreak: 9, galeBusts: 3 } },
+      validation, sprt: { llr: 3, A: 2.77, B: -1.56, entries: 6 },
+      validatedAccuracy: 0.5, validatedWilson: 0.2, validatedMargin: 0.01, validatedExpectation: 0.01, rejections: 0,
+    };
+    const r = buildSymRanking(v, { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2 }, [g as never]);
+    expect(r.validated[0].stats).toMatchObject({ maxLossStreak: 2, minLossStreak: 1, avgLossStreak: 1.5 });
+  });
+});
+
+describe('automático: filtro "Máx. loss seguido" com a sequência da validação', () => {
+  it('padrão manual (sem descoberta) leva a sequência de losses validada, e não zero', () => {
+    const manual = [{ id: 'm1', pattern: 'WWWL', contractKey: 'over:1', validate: true }];
+    const e = engineWith([]);
+    e.updateConfig({ manualPatterns: manual }); // a caixa "validar" põe o padrão manual no livro
+    const internals = e as unknown as { book: { list(): { id: string; validation: { lossRun: number } }[] }; autoCandidates(): { id: string; maxLossStreak: number }[] };
+    const p = internals.book.list().find(x => x.id === 'R_100|over:1|WWWL')!;
+    expect(p).toBeDefined();
+    p.validation.lossRun = 5;
+    expect(internals.autoCandidates().find(c => c.id === p.id)!.maxLossStreak).toBe(5);
+  });
+});

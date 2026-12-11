@@ -39,6 +39,20 @@ export interface ValidationStats {
   unitPnl: number;
   /** Disparos descartados por falta de payout (D17): não entram no LLR. */
   discarded: number;
+  /** Sequência de losses em andamento e as já encerradas (máx., mín., quantas e soma), só fora da amostra. */
+  lossRun: number;
+  lossRuns: number;
+  lossRunTotal: number;
+  maxLossRun: number;
+  minLossRun: number;
+}
+
+/** Sequências de losses da validação (a em andamento conta, como em `streakStats` da descoberta). */
+export function validationStreaks(v: ValidationStats): { max: number; min: number; avg: number } {
+  const runs = v.lossRuns + (v.lossRun > 0 ? 1 : 0);
+  if (!runs) return { max: 0, min: 0, avg: 0 };
+  const min = v.lossRuns === 0 ? v.lossRun : v.lossRun > 0 ? Math.min(v.minLossRun, v.lossRun) : v.minLossRun;
+  return { max: Math.max(v.maxLossRun, v.lossRun), min, avg: (v.lossRunTotal + v.lossRun) / runs };
 }
 
 export interface LabPattern {
@@ -85,7 +99,10 @@ export interface ReleaseCtx {
 const LOG_MAX = 20;
 const activeStatus = (s: LabStatus) => s === 'candidato' || s === 'em_prova';
 
-const emptyValidation = (): ValidationStats => ({ entries: 0, wins: 0, losses: 0, llr: 0, busts: 0, unitPnl: 0, discarded: 0 });
+const emptyValidation = (): ValidationStats => ({
+  entries: 0, wins: 0, losses: 0, llr: 0, busts: 0, unitPnl: 0, discarded: 0,
+  lossRun: 0, lossRuns: 0, lossRunTotal: 0, maxLossRun: 0, minLossRun: 0,
+});
 
 export class PatternBook {
   private map = new Map<string, LabPattern>();
@@ -251,6 +268,14 @@ export class PatternBook {
     const v = p.validation;
     v.entries++;
     if (e.win) v.wins++; else v.losses++;
+    if (!e.win) v.lossRun++;
+    else if (v.lossRun > 0) {
+      v.minLossRun = v.lossRuns === 0 ? v.lossRun : Math.min(v.minLossRun, v.lossRun);
+      v.maxLossRun = Math.max(v.maxLossRun, v.lossRun);
+      v.lossRuns++;
+      v.lossRunTotal += v.lossRun;
+      v.lossRun = 0;
+    }
     v.llr = sprtStep(v.llr, e.win, e.p0, cfg.sprtDelta);
     if (e.bust) v.busts++;
     v.unitPnl = +(v.unitPnl + e.profit).toFixed(4);
@@ -452,6 +477,8 @@ function normalizePattern(raw: unknown): LabPattern | null {
     validation: {
       entries: finite(v.entries), wins: finite(v.wins), losses: finite(v.losses), llr: finite(v.llr),
       busts: finite(v.busts), unitPnl: finite(v.unitPnl), discarded: finite(v.discarded),
+      lossRun: finite(v.lossRun), lossRuns: finite(v.lossRuns), lossRunTotal: finite(v.lossRunTotal),
+      maxLossRun: finite(v.maxLossRun), minLossRun: finite(v.minLossRun),
     },
     rolling: Array.isArray(x.rolling) ? x.rolling.map(w => w === true) : [],
     approval: ap && typeof ap === 'object' && Number.isFinite(ap.accuracy)

@@ -9,7 +9,7 @@ import { PaperLedger, exportLabTradesCSV, type LabCsvOptions, type DaySummary, t
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY } from './discovery';
 import { isDiscoveryWorkerBroken, runDiscovery } from './discoveryRunner';
-import { PatternBook, patternId, type LabPattern, type ValidationStats } from './lifecycle';
+import { PatternBook, patternId, validationStreaks, type LabPattern, type ValidationStats } from './lifecycle';
 import { parseImport, serializePatterns } from './persistence';
 import { ShadowValidator } from './validation';
 import { sprtBounds, wilsonLowerBound } from './stats';
@@ -906,7 +906,7 @@ export class PatternLabEngine {
       return {
         id: p.id, sym: p.sym, key: p.key, pattern: p.pattern, status: p.status,
         validatedMargin: m.margin, advantagePts: m.accuracy === null ? 0 : (m.accuracy - theoreticalP(p.key)) * 100,
-        busts: p.validation.busts, maxLossStreak: p.discovery?.stats.maxLossStreak ?? 0,
+        busts: p.validation.busts, maxLossStreak: validationStreaks(p.validation).max,
         costPer1: this.costFor(p.sym, p.key), payout: this.payouts[p.sym]?.[p.key] ?? null,
       };
     });
