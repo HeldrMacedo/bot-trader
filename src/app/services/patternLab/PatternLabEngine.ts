@@ -534,7 +534,8 @@ export class PatternLabEngine {
       // checado aqui: no automático o abandonStaleCycle solta o ciclo de padrão que saiu dele.
       const sel = this.operator.selection;
       if (sel && (!MARKETS.some(m => m.sym === sel.sym) || !activeContractKeys(this.cfg).includes(sel.key)
-        || validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen))) this.operator.dropRestored();
+        || patternFamily(sel.pattern) !== this.cfg.analysisMode
+        || (patternFamily(sel.pattern) === 'wl' && validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen)))) this.operator.dropRestored();
     }
     this.touchPaper();
   }

@@ -115,3 +115,17 @@ describe('engine — REAL na fase 1 (spec dígitos D8)', () => {
     expect(e.analysisModeBlock('digits')).toBe(DIGITS_PAPER_ONLY);
   });
 });
+
+describe('engine — recarga da página com sequência de dígito travada (Foco da revisão 2)', () => {
+  it('a seleção de dígito volta no modo Dígitos; no modo W/L é solta', () => {
+    const e = make({ analysisMode: 'digits' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: '587' })).toEqual({ ok: true });
+    const snap = JSON.parse(JSON.stringify(e.snapshotPaper()));
+    const back = make({ analysisMode: 'digits' });
+    back.restorePaper(snap);
+    expect(back.getView().paper.selection).toMatchObject({ pattern: '587' });
+    const wl = make();
+    wl.restorePaper(snap);
+    expect(wl.getView().paper.selection).toBeNull();
+  });
+});
