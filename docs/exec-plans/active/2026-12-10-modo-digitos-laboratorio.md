@@ -203,11 +203,11 @@ O que as imagens mostram:
 |---|--------|-------------------------------------|
 | DG1 | "Esquecida" muda alguma regra? Por exemplo: só entrar quando a sequência ou o dígito está há muitos ticks sem sair. As imagens não mostram atraso. | É só o nome do modo; não há regra de atraso. |
 | DG2 | O tamanho da sequência é sempre 3? | Fixo em 3 (todas as imagens). Se mudar, vira campo `digitSeqLen` com teste. |
-| DG3 | A recuperação sai **no tick seguinte** ou espera a sequência **se formar de novo** (como o gale do W/L, D1)? | No tick seguinte. "Wins diretos + recuperações + loss duplo" por ciclo sugere ciclo fechado em dois ticks. |
-| DG4 | Qual stake na recuperação? As imagens não dizem, e os lucros mostrados não fecham sem essa regra. | `digitRecoveryMult` com o padrão do `galeMult` do laboratório (2,1). |
+| DG3 | A recuperação sai **no tick seguinte** ou espera a sequência **se formar de novo** (como o gale do W/L, D1)? | No tick seguinte. "Wins diretos + recuperações + loss duplo" por ciclo sugere ciclo fechado em dois ticks. Substituída por [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) (2026-12-11). |
+| DG4 | Qual stake na recuperação? As imagens não dizem, e os lucros mostrados não fecham sem essa regra. | `digitRecoveryMult` com o padrão do `galeMult` do laboratório (2,1). Substituída por [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) (2026-12-11). |
 | DG5 | Payout: o real da Deriv por contrato ou o hipotético de 23% das imagens (o real varia: Over 1 ≈ 20%, Over 0 bem menos)? | Payout real (`digitPayout = null`), com opção de fixar um valor para comparar com o relatório do cliente. |
 | DG6 | Proporção dos períodos Descoberta/Seleção/Validação? | Três partes iguais em número de ticks. |
-| DG7 | Critério de "resultados interessantes" × "outros lucrativos"? | Interessantes = 4 primeiros pela Seleção com Validação > 0; outros = os 10 seguintes com lucro > 0 na Seleção. |
+| DG7 | Critério de "resultados interessantes" × "outros lucrativos"? | Interessantes = 4 primeiros pela Seleção com Validação > 0; outros = os 10 seguintes com lucro > 0 na Seleção. Substituída por [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) (2026-12-11). |
 | DG8 | Por volatilidade ou somando todas? As imagens não citam a volatilidade. | Por volatilidade, como no W/L (independência por volatilidade, pedido também no plano do loss virtual). |
 | DG9 | O cliente vai querer **operar** as sequências (papel/real)? | Fora deste plano; vira plano novo. |
 | DG10 | Amostra: com 20.000 ticks, cada sequência tem perto de 20 ciclos, longe dos cerca de 1.000 das imagens. O cliente aceita a amostra menor? | Aceito pelo desenvolvedor (2026-12-10), com aviso na tela e `digitMinCycles`. |

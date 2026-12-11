@@ -109,6 +109,20 @@ describe('DigitLabAnalyzer', () => {
     expect(v).toMatchObject({ galeMult: 3, maxGales: 2 });
     expect(v.rows).toEqual([]); // 9 ticks: períodos de 3, nenhum ciclo completo na Descoberta
   });
+
+  it('20.000 ticks × 19 contratos: recálculo de uma volatilidade < 300 ms', () => {
+    const keys = [...Array.from({ length: 9 }, (_, d) => `over:${d}`), ...Array.from({ length: 9 }, (_, d) => `under:${d + 1}`), 'differ:5'];
+    const { deps: dp } = deps(random(20000, 11));
+    const a = new DigitLabAnalyzer(dp, { ...SET, keys });
+    a.view('R_100'); // aquece o JIT
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      a.view('R_100', true);
+      best = Math.min(best, performance.now() - t0);
+    }
+    expect(best).toBeLessThan(300);
+  });
 });
 
 describe('PatternLabEngine — acessores usados pelo modo por dígitos', () => {

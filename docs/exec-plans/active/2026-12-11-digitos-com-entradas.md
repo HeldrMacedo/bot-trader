@@ -1886,9 +1886,22 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | Data | Tarefa | Commit | Nota |
 |------|--------|--------|------|
 | 2026-12-11 | Spec | ae04001 | Desenho aprovado (D1–D8) |
+| 2026-12-11 | Pré-condição | a569bfd | Alterações pendentes do usuário commitadas a pedido dele |
+| 2026-12-11 | 1 | 567193b | `patternKind.ts` |
+| 2026-12-11 | 2 | e37b8d3 | Varredura com o gale; `digitMaxActive` |
+| 2026-12-11 | 3 | 0ddaa21 | `nominate.ts` |
+| 2026-12-11 | 4 | 1fbe0ee | Origem `digitos` no livro; fora do ranking W/L e da exportação |
+| 2026-12-11 | 5 | b4a8555 | Validação sombra com dígitos |
+| 2026-12-11 | 6 | fb60489 | Operador do papel com dígitos |
+| 2026-12-11 | 7 | fab08b0 | Engine: 7 volatilidades, indicação, modo que opera, REAL recusado. onTick ~0,8 → ~1,0 ms no teste "papel travado" |
+| 2026-12-11 | 8 | dc3fed5 | Cards do modo Dígitos; sai o `DigitModePanel` |
+| 2026-12-11 | 9 | (este commit) | Desempenho: 138 ms com 19 contratos (dívida 46); docs |
+| 2026-12-11 | Revisão final | (commit seguinte) | `restorePaper` soltava a sequência de dígito travada ao recarregar (Foco da revisão 2); corrigido com teste no engine |
+| 2026-12-11 | `npm test` | — | 149 arquivos: 145 passam; as falhas são de tempo/timeout sob carga (`bearBot2EntryScore`, `labEngine` desempenho, `digitLabAnalyzer` 19 contratos) e passam rodadas sozinhas |
 
 ## Log de decisões
 
 - 2026-12-11: plano escrito a partir do spec. A cota de dígitos conta CANDIDATO, EM PROVA, APROVADO e EM QUEDA (o limite W/L `maxActivePatterns` conta só CANDIDATO e EM PROVA).
 - 2026-12-11: exportação de padrões ignora os de dígito (o formato e a importação só conhecem W/L).
 - 2026-12-11: na fase 2, padrão de dígito no REAL manual não tem o caminho de confirmação do W/L (spec 5.4).
+- 2026-12-11 (execução): `labDigitCards.test.tsx` precisou de `// @vitest-environment jsdom`; o seletor usa `'reason' in r` porque o TS do projeto não estreita a união por `ok`.

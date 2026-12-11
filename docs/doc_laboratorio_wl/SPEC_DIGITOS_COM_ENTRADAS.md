@@ -1,6 +1,6 @@
 # Spec — modo Dígitos com entradas (Laboratório W/L)
 
-Data: 2026-12-11. Estado: desenho aprovado em conversa; aguarda revisão deste texto antes do plano.
+Data: 2026-12-11. Estado: fase 1 implementada ([plano](../exec-plans/active/2026-12-11-digitos-com-entradas.md)); gate em papel pendente; fase 2 (REAL) não iniciada.
 Plano de execução (a escrever): `docs/exec-plans/active/2026-12-11-digitos-com-entradas.md`.
 Contexto do modo atual: [LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md) e [guia](GUIA_LABORATORIO_WL.md), seções 4 e 5.
 

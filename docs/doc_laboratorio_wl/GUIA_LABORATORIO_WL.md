@@ -9,7 +9,7 @@ O laboratório transforma cada dígito de cada volatilidade em **W** (o contrato
 | Modo | O que analisa | Opera? |
 |------|---------------|--------|
 | **W/L** | Padrões de 4 a 8 resultados W/L por volatilidade × contrato | Sim: papel (simulado) ou REAL |
-| **Dígitos** | Sequências de 3 dígitos crus (ex.: `5 2 2`) seguidas de entrada num contrato | Não: só análise |
+| **Dígitos** | Sequências de 3 dígitos crus (ex.: `5 2 2`) seguidas de entrada num contrato | Sim: só papel nesta versão (REAL na fase 2) |
 
 As volatilidades são analisadas **separadas**: R_100, R_75, R_50, R_25, R_10, RDBEAR e RDBULL têm, cada uma, seus padrões e seu ranking, também separados por contrato.
 
@@ -48,7 +48,7 @@ Cada `?` da tela explica o campo ao lado. O essencial:
   - **Execução:** papel × real, manual × automático, filtros do automático, loss virtual e pausa (seção 4.4).
   - **Papel operacional:** stake, gales, multiplicador do gale, stop win/loss e saldo inicial do papel (US$ 100 por padrão). Valem **só para o papel**.
   - **Configurações avançadas:** tamanho mínimo/máximo do padrão, ocorrências mínimas, z, parâmetros do SPRT (δ, α, β, entradas mínimas/máximas), reavaliação e suspensão, tamanho do histórico. Os valores padrão servem para a maioria dos casos.
-- **Seletor W/L | Dígitos** no topo da área principal (seção 5). Trocar o modo muda só a tela: a coleta, a validação e o operador W/L continuam rodando.
+- **Seletor W/L | Dígitos** no topo da área principal (seção 5). Escolhe a família de padrões que opera; a coleta, a análise e a validação das duas famílias continuam rodando. A troca é recusada com ciclo de gale aberto.
 - **Abas do modo W/L:**
 
 | Aba | Para que serve |
@@ -98,6 +98,8 @@ Cada contrato tem a sua fita: cada tick vira W (o contrato ganharia) ou L (perde
 
 Quando a loss virtual está ligada, a formação com a porta fechada não gera entrada: vira uma formação virtual, decidida pelo tick seguinte e contada no contador (seção 4.4, "Loss virtual").
 
+No modo Dígitos as entradas seguem o mesmo fluxo, com a sequência de 3 dígitos no lugar do padrão W/L (seção 5).
+
 #### Papel manual (comece por aqui)
 
 1. Deixe **Execução = Manual** e o selo em `MODO PAPEL`.
@@ -137,52 +139,53 @@ Na seção **Pausar volatilidade depois de**. Gatilho: estouro do gale ou N loss
 
 ## 5. Modo Dígitos
 
+Especificação: [SPEC_DIGITOS_COM_ENTRADAS.md](SPEC_DIGITOS_COM_ENTRADAS.md). Estado: fase 1 (entradas só em papel).
+
 ### 5.1 O que mede
 
-Em vez de W/L, o modo testa as **1.000 sequências de 3 dígitos crus** (`000` a `999`) × cada contrato ativo, no histórico do laboratório. Para cada par sequência → contrato simula um **ciclo**:
+Em vez de W/L, o modo testa as **1.000 sequências de 3 dígitos crus** (`000` a `999`) × cada contrato ativo, nas **7 volatilidades**. A análise roda sempre, nos dois modos; o seletor só decide qual família opera.
 
-1. A sequência fecha no tick `t`.
-2. **Entrada** de US$ 1 no tick `t+1`. Ganhou: **win direto**.
-3. Perdeu: **recuperação** no tick `t+2` com stake US$ 1 × multiplicador (2,1 por padrão). Ganhou: **recuperado**. Perdeu: **loss duplo**.
+Cada par sequência × contrato é simulado com o **gale do laboratório** (o mesmo do W/L):
 
-Ciclos da mesma sequência × contrato não se sobrepõem, e um ciclo que ficaria sem os ticks de que precisa (fim do trecho) não conta.
+1. **Formação (tick t).** Os 3 últimos dígitos formam a sequência. A entrada sai nesse tick, com o stake do nível atual (US$ 1 × multiplicador^nível).
+2. **Resultado (tick t+1).** WIN fecha o ciclo. LOSS sobe um nível e **espera a sequência se formar de novo** (cerca de uma vez a cada 1.000 ticks). LOSS no último gale (`maxGales`) é estouro.
+3. **Intervalo.** Depois do resultado a sequência precisa de 3 ticks novos antes de poder disparar outra vez.
+4. Ciclo ainda aberto no fim do trecho não conta.
 
-Lucro do ciclo: win direto = +payout; recuperado = multiplicador × payout − 1; loss duplo = −(1 + multiplicador).
+**Exemplo** (Over 1, gale 2×, 1 gale). Dígitos `5 2 2 7 5 2 2 0 1 5 2 2 9`: `522` forma no 3º tick e o 7 ganha (ciclo 1, WIN). Forma de novo no 7º tick e o 0 perde (nível 1). Forma no 12º tick e o 9 ganha no gale (ciclo 2). São 2 ciclos, 3 entradas e 2 wins.
 
-**Exemplo** (Over 1, payout 0,80 por $1, multiplicador 2,1). A sequência `5 2 2` fecha no tick `t`:
+### 5.2 Três períodos e indicação
 
-| Tick t+1 | Tick t+2 | Resultado | Lucro |
-|----------|----------|-----------|-------|
-| dígito 2–9 (Over 1 ganha) | — | win direto | +0,80 |
-| dígito 0–1 | dígito 2–9 | recuperado | 2,1 × 0,80 − 1 = +0,68 |
-| dígito 0–1 | dígito 0–1 | loss duplo | −(1 + 2,1) = −3,10 |
+O histórico inteiro (`historyMax`) é cortado em **três partes cronológicas iguais**: **Descoberta**, **Seleção** e **Validação**. Cada parte é simulada em separado; a ordem é o lucro na Seleção.
 
-Regra de sobreposição: enquanto um ciclo da sequência × contrato está aberto (entrada ou recuperação ainda não resolvidas), a mesma sequência não abre outro ciclo naquele contrato. Outras sequências não são afetadas. Um ciclo cujo tick de recuperação cairia depois do fim do trecho não conta.
+A cada recálculo, até **4 sequências por volatilidade** são indicadas como **CANDIDATO** no livro de padrões, se:
 
-### 5.2 Três períodos
+- forem **consistentes** (lucro > 0 nos três períodos);
+- tiverem pelo menos `Ciclos mínimos` ciclos no histórico inteiro;
+- o payout for o real (com payout fixo a indicação fica desligada);
+- houver vaga na cota **Máx. padrões de dígito no livro** (40 por padrão).
 
-O histórico é cortado em **três partes cronológicas iguais**: **Descoberta**, **Seleção** e **Validação** (a sobra vai para a última). Cada parte é simulada em separado.
+Isso ainda é dentro da amostra. Quem decide é a **validação sombra** (SPRT só com ticks depois do corte), a mesma do W/L: CANDIDATO → EM PROVA → APROVADO, ou REPROVADO.
 
-- Entra no ranking quem tem pelo menos `Ciclos mínimos` ciclos no histórico inteiro **e** lucro > 0 na Descoberta.
-- A **ordem** é o lucro na Seleção.
-- A **Validação** é o resultado decisivo: é o único trecho que a escolha não viu.
-- Etiquetas: **consistente** (lucro nos três) e **caiu na validação** (lucro na Seleção, prejuízo na Validação).
+### 5.3 Operar
 
-### 5.3 Tela
+- O seletor **W/L | Dígitos** escolhe a família que opera. A troca é recusada com ciclo de gale aberto ("Ciclo em andamento: termine o gale antes de trocar de modo.") e, na fase 1, com o REAL ligado.
+- **Papel manual:** botão **Operar em papel** na linha da sequência. A entrada sai na próxima formação.
+- **Automático:** escolhe só entre os padrões da família do modo ativo, pelas mesmas regras do W/L.
+- **Loss virtual e pausa por volatilidade** valem igual ao W/L.
+- **REAL:** recusado no modo Dígitos ("Padrões de dígito operam só em papel nesta versão."). A fase 2 libera o REAL para sequência APROVADA, depois do gate em papel.
+
+### 5.4 Tela
 
 1. Clique em **Dígitos** no seletor do topo.
-2. Escolha a **Volatilidade**.
-3. Ajuste, se quiser: **Ciclos mínimos** (10), **Recalcular a cada (ticks)** (200), **Multiplicador da recuperação** (2,1), **Payout fixo %** (0 = usa o payout real de cada contrato).
-4. Leia:
-   - **cards de destaque:** até 4 sequências do ranking com Validação positiva. Mostram assertividade por ciclo, número de ciclos, limite de Wilson, lucro do histórico inteiro e o lucro da Validação;
-   - **tabela "Outros padrões lucrativos na amostra":** até 10 outras com Seleção positiva. Assertividade e lucro mostrados são do histórico inteiro;
-   - **consistência financeira:** barras de lucro nos três períodos para os 5 primeiros do ranking;
-   - **rodapé:** a base da simulação (US$ 1, multiplicador e payout usado).
-5. **Analisar agora** força o recálculo. Ele também acontece sozinho a cada `Recalcular a cada` ticks, na carga do histórico, no LIMPAR e quando o payout aparece ou some.
+2. Ajuste, se quiser: **Ciclos mínimos** (10), **Recalcular a cada (ticks)** (200), **Payout fixo %** (0 = payout real) e **Máx. padrões de dígito no livro** (40). O stake base, o multiplicador e o número de gales vêm da configuração do laboratório.
+3. Cada card de volatilidade mostra os padrões de dígito do livro: **Ação**, **Contrato**, **Sequência** (● = falta 1 dígito para formar), **Status**, **Ciclos**, **Lucro D / S / V**, **Validação** (entradas · assertividade), **Loss virtual** (com ela ligada) e **Resultado papel**.
+4. Card sem padrões diz o motivo: aguardando a primeira análise, payout fixo, histórico curto, cota cheia ou nenhuma sequência consistente.
+5. **Analisar agora** recalcula as 7 volatilidades. O recálculo também acontece sozinho a cada `Recalcular a cada` ticks, na carga do histórico, no LIMPAR e quando o payout aparece ou some.
 
-### 5.4 Cuidado com a amostra
+### 5.5 Cuidado com a amostra
 
-Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 20.000 ticks de histórico são **uns 20 ciclos por sequência no total**, e uns 7 por período. Com 1.000 sequências × vários contratos testados, dezenas vão parecer lucrativas **por sorte**. O que vale é a coluna da Validação e a etiqueta **consistente**. Mesmo assim, este modo é um filtro de ideias, não uma prova. Para provar, cadastre a ideia equivalente como padrão manual com "validar" no modo W/L, quando fizer sentido.
+Cada sequência aparece cerca de uma vez a cada 1.000 ticks e um ciclo de gale leva cerca de 1.300 ticks. Com 20.000 ticks são uns 15 ciclos por sequência no total. Com 1.000 sequências × vários contratos, dezenas parecem lucrativas **por sorte**: o ranking só indica candidatos. A prova é a validação sombra, e mesmo ela leva horas ou dias para aprovar uma sequência de dígitos.
 
 ## 6. Receitas rápidas
 
@@ -219,4 +222,4 @@ Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 2
 | Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabRealExecution.ts` (REAL próprio) |
 | REAL próprio e trava entre módulos | `patternLab/realExecutor.ts`, `hooks/useLabRealExecution.ts`, `services/tradingLock.ts`, `hooks/useClassicTradingLock.ts` |
 | Página | `src/app/(withSidebar)/laboratorio-wl/LaboratorioWL.tsx` (rota `/laboratorio-wl`) |
-| Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (`PatternLabPanel.tsx` monta as abas; `digits/DigitModePanel.tsx` é o modo Dígitos) |
+| Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (`PatternLabPanel.tsx` monta as abas; `digits/DigitToolbar.tsx` e `digits/DigitPatternTable.tsx` são o modo Dígitos nos cards) |
