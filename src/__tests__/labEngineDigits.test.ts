@@ -1,0 +1,117 @@
+import { describe, it, expect } from 'vitest';
+import { PatternLabEngine, DIGITS_PAPER_ONLY, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { memoryTickStore } from '../app/services/patternLab/tickStore';
+import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
+
+const SYM = 'R_100', KEY = 'over:1';
+// Over 1 ganha com 5, 8, 7 e 9: 587, 879, 795 e 958 são lucrativos nos três períodos
+const BLOCK = [5, 8, 7, 9];
+const ONLY_OVER1: LabConfig['contracts'] = [{ id: 'c1', kind: 'over', digit: 1, enabled: true }];
+let epoch = 1000;
+
+function make(over: Partial<LabConfig> = {}, blocks = 300) {
+  epoch = 1000;
+  const e = new PatternLabEngine(
+    { ...DEFAULT_LAB_CONFIG, labOn: true, contracts: ONLY_OVER1, digitMinCycles: 1, ...over },
+    { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 11, 12), seed: 7 },
+  );
+  const seed = Array.from({ length: blocks }, () => BLOCK).flat();
+  e.seed(SYM, seed.map(d => ({ sym: SYM, epoch: epoch++, digit: d })));
+  e.setPayout(SYM, KEY, 0.2);
+  return e;
+}
+const feed = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => e.onTick({ sym: SYM, epoch: epoch++, digit: d }));
+const digitPatterns = (e: PatternLabEngine) => e.getView().generated.patterns.filter(p => p.origin === 'digitos').map(p => p.pattern).sort();
+const BRIDGE = { fire: () => true, gate: () => null, available: () => null, resetGale: () => {}, holdClassic: () => {} } as RealBridge;
+
+describe('engine — indicação de dígitos', () => {
+  it('o primeiro tick analisa a volatilidade e indica as consistentes como CANDIDATO', () => {
+    const e = make();
+    feed(e, [5]);
+    expect(digitPatterns(e)).toEqual(['587', '795', '879', '958']);
+    const d = e.getView().digits[SYM];
+    expect(d.patterns).toHaveLength(4);
+    expect(d.patterns.every(p => p.status === 'candidato' && (p.profit[2] ?? 0) > 0)).toBe(true);
+    expect(d.reason).toBeNull();
+    expect(e.getView().digits.R_75.reason).toBe('Aguardando a primeira análise.');
+  });
+
+  it('cota cheia limita as indicações', () => {
+    const e = make({ digitMaxActive: 2 });
+    feed(e, [5]);
+    expect(digitPatterns(e)).toHaveLength(2);
+    e.analyzeDigitsNow();
+    expect(digitPatterns(e)).toHaveLength(2);
+  });
+
+  it('payout fixo não indica e o card diz por quê', () => {
+    const e = make({ digitPayout: 0.2 });
+    feed(e, [5]);
+    expect(digitPatterns(e)).toEqual([]);
+    expect(e.getView().digits[SYM].reason).toBe('Payout fixo: indicação desligada.');
+  });
+
+  it('a validação sombra conta as entradas depois do corte', () => {
+    const e = make();
+    feed(e, [5]);
+    feed(e, Array.from({ length: 20 }, () => BLOCK).flat().slice(1).concat([5]));
+    const p = e.getView().generated.patterns.find(x => x.pattern === '587')!;
+    expect(p.validation.entries).toBeGreaterThan(0);
+  });
+});
+
+describe('engine — modo que opera (spec dígitos D5)', () => {
+  it('manual: no W/L recusa sequência; no Dígitos opera 587 em papel', () => {
+    const e = make();
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: '587' })).toEqual({ ok: false, reason: 'Padrão de dígito: troque para o modo Dígitos.' });
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' })).toEqual({ ok: false, reason: 'Padrão W/L: troque para o modo W/L.' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: '587' })).toEqual({ ok: true });
+    feed(e, [5, 8, 7]);
+    expect(e.getView().paper.phase).toBe('pending');
+    feed(e, [9]);
+    expect(e.getView().paper.records[0]).toMatchObject({ pattern: '587', result: 'WIN' });
+  });
+
+  it('troca de modo recusada com ciclo aberto', () => {
+    const e = make();
+    e.updateConfig({ analysisMode: 'digits' });
+    e.selectManual({ sym: SYM, key: KEY, pattern: '587' });
+    feed(e, [5, 8, 7]);
+    expect(e.analysisModeBlock('wl')).toBe('Ciclo em andamento: termine o gale antes de trocar de modo.');
+    expect(e.analysisModeBlock('digits')).toBeNull(); // o mesmo modo nunca é recusado
+  });
+
+  it('trocar de modo solta a seleção manual da outra família', () => {
+    const e = make();
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' }).ok).toBe(true);
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(e.getView().paper.selection).toBeNull();
+  });
+
+  it('automático: candidatos só da família do modo ativo', () => {
+    const e = make();
+    feed(e, [5]);
+    const fams = () => (e as unknown as { autoCandidates(): { pattern: string }[] }).autoCandidates().map(c => c.pattern);
+    expect(fams().some(p => /^\d{3}$/.test(p))).toBe(false);
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(fams().length).toBe(4);
+    expect(fams().every(p => /^\d{3}$/.test(p))).toBe(true);
+  });
+});
+
+describe('engine — REAL na fase 1 (spec dígitos D8)', () => {
+  it('REAL recusado no modo Dígitos', () => {
+    const e = make();
+    e.setRealBridge(BRIDGE);
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(e.requestMode('REAL')).toEqual({ ok: false, reason: DIGITS_PAPER_ONLY });
+  });
+
+  it('com REAL ligado, trocar para Dígitos é recusado', () => {
+    const e = make();
+    e.setRealBridge(BRIDGE);
+    expect(e.requestMode('REAL').ok).toBe(true);
+    expect(e.analysisModeBlock('digits')).toBe(DIGITS_PAPER_ONLY);
+  });
+});

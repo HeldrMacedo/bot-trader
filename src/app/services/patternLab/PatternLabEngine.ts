@@ -17,6 +17,9 @@ import { rngHealth, type RngHealth } from './rngHealth';
 import { buildSymRanking, compareRanked, mergeOrigins } from './ranking';
 import { breakEven, isForming, naturalRate, normalizePattern, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
+import { DigitLabAnalyzer, digitSettingsOf, type DigitLabView } from '../digitLab/DigitLabAnalyzer';
+import { nominate, DIGIT_PICKS_PER_SYM } from '../digitLab/nominate';
+import { patternFamily } from './patternKind';
 import { validatePattern } from './patternMath';
 import { WINDOW_BUFFER, type LabMode, type LabConfig, type LabStatus, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type PatternStats, type ScoredStats } from './types';
 
@@ -98,6 +101,35 @@ export interface VirtualLossItem {
   count: number; need: number; seen: number; open: boolean;
 }
 
+/** Recusa do REAL para padrões de dígito na fase 1 (spec dígitos D8). */
+export const DIGITS_PAPER_ONLY = 'Padrões de dígito operam só em papel nesta versão.';
+
+/** Linha de um padrão de dígito do livro no card da volatilidade (spec dígitos 6). */
+export interface DigitPatternRow {
+  id: string;
+  key: string;
+  seq: string;
+  status: LabStatus;
+  /** Ciclos no histórico inteiro, do último ranking; null se a sequência saiu do ranking. */
+  cycles: number | null;
+  /** Lucro na Descoberta, na Seleção e na Validação, do último ranking. */
+  profit: [number | null, number | null, number | null];
+  validationEntries: number;
+  validatedAccuracy: number | null;
+  /** Os 2 últimos dígitos batem com o começo da sequência: falta 1 tick para formar. */
+  forming: boolean;
+}
+
+export interface DigitSymView {
+  sym: string;
+  ticks: number;
+  neededTicks: number;
+  payoutSource: 'real' | 'fixo';
+  patterns: DigitPatternRow[];
+  /** Por que não há padrão de dígito desta volatilidade no livro; null quando há. */
+  reason: string | null;
+}
+
 export interface PaperView {
   balance: number;
   start: number;
@@ -170,6 +202,8 @@ export interface GeneratedView {
 
 export interface LabView {
   syms: Record<string, SymView>;
+  /** Modo Dígitos: padrões de dígito do livro e o estado da análise, por volatilidade. */
+  digits: Record<string, DigitSymView>;
   keys: string[];
   windowSize: number;
   paper: PaperView;
@@ -238,6 +272,10 @@ export class PatternLabEngine {
   private vl: VirtualLossTracker;
   /** Automático: padrões que dispararam com a porta fechada, liquidados no próximo tick do sym. */
   private vlPending: Record<string, string[]> = {};
+  /** Análise de dígitos das 7 volatilidades (spec dígitos 4.4); roda nos dois modos. */
+  private digitAnalyzer: DigitLabAnalyzer;
+  /** Último ranking de dígitos de cada sym (a identidade muda só quando recalcula). */
+  private digitViews: Record<string, DigitLabView> = {};
 
   constructor(cfg: LabConfig, private deps: LabDeps) {
     this.cfg = clampLabConfig(cfg);
@@ -247,16 +285,24 @@ export class PatternLabEngine {
     this.operator.setAuto(this.cfg.exec === 'auto');
     this.control = new ControlGroup(deps.seed ?? (Math.floor(deps.now()) >>> 0));
     this.vl = new VirtualLossTracker(vlConfigOf(this.cfg));
+    this.digitAnalyzer = new DigitLabAnalyzer(this, digitSettingsOf(this.cfg));
   }
 
   getConfig(): LabConfig { return this.cfg; }
 
   updateConfig(partial: Partial<LabConfig>): void {
     const prevKeys = activeContractKeys(this.cfg);
+    const prevMode = this.cfg.analysisMode;
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
     this.operator.setAuto(this.cfg.exec === 'auto');
     this.vl.configure(vlConfigOf(this.cfg));
+    this.digitAnalyzer.configure(digitSettingsOf(this.cfg));
+    // o modo que opera mudou: a seleção manual da outra família não pode mais operar (sem ciclo aberto)
+    if (prevMode !== this.cfg.analysisMode) {
+      const sel = this.operator.selection;
+      if (sel && patternFamily(sel.pattern) !== this.cfg.analysisMode && this.operator.clear().ok) this.touchPaper();
+    }
     if (this.cfg.exec !== 'auto' || !this.cfg.vlOn) this.vlPending = {};
     // contrato desativado: o payout guardado dele envelhece; some (volta a ser coletado se reativar)
     const nowKeys = new Set(activeContractKeys(this.cfg));
@@ -337,6 +383,7 @@ export class PatternLabEngine {
     } catch {
       // a ponte do real chama código da página: falha nela nunca pode parar a gravação dos ticks
     }
+    this.runDigits(t.sym);
 
     this.pending.push(t);
     this.ticksSinceTrim++;
@@ -422,7 +469,7 @@ export class PatternLabEngine {
     if (this.viewCache && this.viewCache.sig === sig) return { ...this.viewCache.view, exec: this.buildExecView() };
     const out: Record<string, SymView> = {};
     for (const s of syms) out[s] = this.symView(s);
-    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), cost: this.buildCostRows(), generated: this.buildGeneratedView(), exec: this.buildExecView() };
+    const view: LabView = { syms: out, keys: activeContractKeys(this.cfg), windowSize: this.cfg.windowSize, paper: this.buildPaperView(), digits: Object.fromEntries(MARKETS.map(m => [m.sym, this.buildDigitSymView(m.sym)])), cost: this.buildCostRows(), generated: this.buildGeneratedView(), exec: this.buildExecView() };
     this.viewCache = { sig, view };
     return view;
   }
@@ -433,9 +480,15 @@ export class PatternLabEngine {
   selectManual(sel: OperatorSelection, opts: { confirmUnvalidated?: boolean } = {}): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean } {
     if (!MARKETS.some(m => m.sym === sel.sym)) return { ok: false, reason: 'Volatilidade desconhecida.' };
     if (!activeContractKeys(this.cfg).includes(sel.key)) return { ok: false, reason: 'Contrato fora dos contratos ativos.' };
-    const bad = validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen);
-    if (bad) return { ok: false, reason: bad };
-    const pat = normalizePattern(sel.pattern);
+    const fam = patternFamily(sel.pattern);
+    if (fam !== this.cfg.analysisMode) {
+      return { ok: false, reason: fam === 'digits' ? 'Padrão de dígito: troque para o modo Dígitos.' : 'Padrão W/L: troque para o modo W/L.' };
+    }
+    if (fam === 'wl') {
+      const bad = validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen);
+      if (bad) return { ok: false, reason: bad };
+    }
+    const pat = fam === 'digits' ? sel.pattern : normalizePattern(sel.pattern);
     const id = patternId(sel.sym, sel.key, pat);
     if (this.operator.mode === 'REAL' && !this.realSafe(id)) {
       if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
@@ -497,6 +550,12 @@ export class PatternLabEngine {
   // ── laboratório: descoberta, validação e padrões gerados ──
 
   /** GERAR AGORA: roda a descoberta já. Descarta se uma rodada estiver ocupada. */
+  /** "Analisar agora" do modo Dígitos: recalcula as 7 volatilidades e indica. */
+  analyzeDigitsNow(): void {
+    for (const m of MARKETS) this.runDigits(m.sym, true);
+    this.notify();
+  }
+
   async generateNow(): Promise<void> {
     await this.runDiscoveryRound();
   }
@@ -586,6 +645,62 @@ export class PatternLabEngine {
   }
 
   // ── interno ──
+
+  /** Recalcula o ranking de dígitos do sym quando o analisador decide e indica os candidatos. */
+  private runDigits(sym: string, force = false): void {
+    try {
+      const v = this.digitAnalyzer.view(sym, force);
+      if (v === this.digitViews[sym]) return;
+      this.digitViews[sym] = v;
+      this.bump(sym);
+      const picks = nominate(v.rows, {
+        minCycles: this.cfg.digitMinCycles, perSym: DIGIT_PICKS_PER_SYM,
+        quotaLeft: this.cfg.digitMaxActive - this.book.digitActiveCount(),
+        payoutSource: v.payoutSource,
+        inBook: (key, seq) => this.book.get(patternId(sym, key, seq)) !== undefined,
+      });
+      const ctx = this.ingestCtx();
+      let added = 0;
+      for (const r of picks) if (this.book.addDigit(sym, r.key, r.seq, ctx)) added++;
+      if (added) this.touchLab(false);
+    } catch {
+      // a análise de dígitos nunca pode parar a gravação dos ticks
+    }
+  }
+
+  private buildDigitSymView(sym: string): DigitSymView {
+    const v = this.digitViews[sym];
+    const byPair = new Map((v?.rows ?? []).map(r => [`${r.key}|${r.seq}`, r]));
+    const last = (this.history[sym] ?? []).slice(-2).map(t => t.digit);
+    const patterns: DigitPatternRow[] = this.book.list()
+      .filter(p => p.sym === sym && p.origin === 'digitos' && (p.status === 'candidato' || p.status === 'em_prova' || p.status === 'aprovado' || p.status === 'em_queda'))
+      .map((p): DigitPatternRow => {
+        const r = byPair.get(`${p.key}|${p.pattern}`);
+        const e = p.validation.entries;
+        return {
+          id: p.id, key: p.key, seq: p.pattern, status: p.status,
+          cycles: r?.total.cycles ?? null,
+          profit: [r?.discovery?.profit ?? null, r?.selection?.profit ?? null, r?.validation?.profit ?? null],
+          validationEntries: e, validatedAccuracy: e ? p.validation.wins / e : null,
+          forming: last.length === 2 && last[0] === p.pattern.charCodeAt(0) - 48 && last[1] === p.pattern.charCodeAt(1) - 48,
+        };
+      });
+    const ORDER: Record<string, number> = { aprovado: 0, em_queda: 1, em_prova: 2, candidato: 3 };
+    patterns.sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || ((b.profit[1] ?? -Infinity) - (a.profit[1] ?? -Infinity)));
+    const ticks = v?.ticks ?? 0;
+    const neededTicks = v?.neededTicks ?? 0;
+    let reason: string | null = null;
+    if (!patterns.length) {
+      if (!v) reason = 'Aguardando a primeira análise.';
+      else if (v.reason) reason = v.reason;
+      else if (v.payoutSource === 'fixo') reason = 'Payout fixo: indicação desligada.';
+      else if (ticks < neededTicks) reason = `Histórico curto: ${ticks} ticks; para ${this.cfg.digitMinCycles} ciclos por sequência são precisos cerca de ${neededTicks}.`;
+      else if (this.book.digitActiveCount() >= this.cfg.digitMaxActive) reason = 'Cota de padrões de dígito cheia.';
+      else reason = 'Nenhuma sequência consistente nos três períodos.';
+    }
+    return { sym, ticks, neededTicks, payoutSource: v?.payoutSource ?? (this.cfg.digitPayout === null ? 'real' : 'fixo'), patterns, reason };
+  }
+
 
   private epochOf(sym: string): number {
     const e = this.lastEpoch[sym];
@@ -901,7 +1016,7 @@ export class PatternLabEngine {
 
   /** Candidatos do automático: todo padrão do livro com as métricas VALIDADAS (D48). */
   private autoCandidates(): AutoCandidate[] {
-    return this.book.list().map((p): AutoCandidate => {
+    return this.book.list().filter(p => patternFamily(p.pattern) === this.cfg.analysisMode).map((p): AutoCandidate => {
       const m = this.validatedMetrics(p);
       return {
         id: p.id, sym: p.sym, key: p.key, pattern: p.pattern, status: p.status,
@@ -989,7 +1104,17 @@ export class PatternLabEngine {
   }
 
   /** Troca PAPEL × REAL. REAL exige a ponte disponível; no meio de um ciclo só vale quando ele termina. */
+  /** Por que não trocar o modo que opera agora; null = pode (spec dígitos D5 e D8). */
+  analysisModeBlock(mode: LabConfig['analysisMode']): string | null {
+    if (mode === this.cfg.analysisMode) return null;
+    const op = this.operator;
+    if (op.hasPending() || op.galeLevel > 0) return 'Ciclo em andamento: termine o gale antes de trocar de modo.';
+    if (mode === 'digits' && (op.mode === 'REAL' || this.pendingMode === 'REAL')) return DIGITS_PAPER_ONLY;
+    return null;
+  }
+
   requestMode(mode: LabMode, opts: { confirmUnvalidated?: boolean } = {}): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean } {
+    if (mode === 'REAL' && this.cfg.analysisMode === 'digits') return { ok: false, reason: DIGITS_PAPER_ONLY };
     const op = this.operator;
     if (mode === 'REAL') {
       if (!this.bridge) return { ok: false, reason: 'Ponte com o engine real indisponível.' };
@@ -1141,7 +1266,7 @@ export class PatternLabEngine {
     // As métricas são sempre da janela atual (com o tick que completou o padrão); só a posição
     // e a origem vêm do ranking, que pode estar alguns ticks atrás (#21).
     const stats = this.windowStats(sel.sym, sel.key, sel.pattern);
-    const origins: PatternOrigin[] = row?.origins
+    const origins: PatternOrigin[] = patternFamily(sel.pattern) === 'digits' ? ['digitos'] : row?.origins
       ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
     return {
       kind: 'padrao',
@@ -1307,7 +1432,7 @@ export class PatternLabEngine {
     const contracts: ContractView[] = [];
     const rows: WindowPatternView[] = [];
     const formingBook: string[] = [];
-    const book = this.book.list().filter(p => p.sym === sym && p.status !== 'reprovado');
+    const book = this.book.list().filter(p => p.sym === sym && p.status !== 'reprovado' && patternFamily(p.pattern) === 'wl');
 
     for (const key of keys) {
       const payout = this.payouts[sym]?.[key] ?? null;

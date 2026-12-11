@@ -54,6 +54,10 @@ export interface LabActions {
   resetPaper(): void;
   exportCsv(opts?: LabCsvOptions): string;
   generateNow(): Promise<void>;
+  /** Troca o modo que opera (W/L | Dígitos); recusa com ciclo aberto ou com REAL na fase 1. */
+  requestAnalysisMode(mode: LabConfig['analysisMode']): { ok: true } | { ok: false; reason: string };
+  /** "Analisar agora" do modo Dígitos. */
+  analyzeDigitsNow(): void;
   pinPattern(id: string, on: boolean): void;
   removePattern(id: string): boolean;
   reactivatePattern(id: string): boolean;
@@ -197,6 +201,13 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     resetPaper: () => { runtimeRef.current?.engine?.resetPaper(); },
     exportCsv: (opts?: LabCsvOptions) => runtimeRef.current?.engine?.exportTradesCSV(opts) ?? '',
     generateNow: async () => { await runtimeRef.current?.engine?.generateNow(); },
+    requestAnalysisMode: (mode) => {
+      const why = runtimeRef.current?.engine?.analysisModeBlock(mode) ?? null;
+      if (why) return { ok: false, reason: why };
+      updateConfig({ analysisMode: mode }); // sem engine (laboratório desligado) não há ciclo: troca direto
+      return { ok: true };
+    },
+    analyzeDigitsNow: () => { runtimeRef.current?.engine?.analyzeDigitsNow(); },
     pinPattern: (id, on) => { runtimeRef.current?.engine?.pinPattern(id, on); },
     removePattern: (id) => runtimeRef.current?.engine?.removePattern(id) ?? false,
     reactivatePattern: (id) => runtimeRef.current?.engine?.reactivatePattern(id) ?? false,
