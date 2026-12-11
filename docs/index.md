@@ -54,6 +54,7 @@ Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oport
 | [exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md](exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md) | Exec-plan: laboratório W/L fora do Ultra 2, como módulo próprio |
 | [exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md](exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md) | Exec-plan do loss virtual no laboratório W/L |
 | [exec-plans/active/2026-12-10-modo-digitos-laboratorio.md](exec-plans/active/2026-12-10-modo-digitos-laboratorio.md) | Exec-plan do modo de análise por dígitos no laboratório |
+| [exec-plans/active/2026-12-11-digitos-com-entradas.md](exec-plans/active/2026-12-11-digitos-com-entradas.md) | Exec-plan: modo Dígitos com entradas nas 7 volatilidades |
 | [exec-plans/completed/README.md](exec-plans/completed/README.md) | Planos e revisões concluídos |
 | [exec-plans/tech-debt-tracker.md](exec-plans/tech-debt-tracker.md) | Dívida técnica priorizada |
 
