@@ -51,17 +51,6 @@ describe('useClassicTradingLock', () => {
     expect(setExternalHold).not.toHaveBeenCalled();
   });
 
-  it('a trava da aba do laboratório no próprio Ultra 2 tem prioridade e, solta, volta a valer a de outra aba', () => {
-    const { result, setExternalHold } = mount();
-    act(() => result.current('Ciclo REAL do laboratório em andamento: espere terminar.'));
-    expect(setExternalHold).toHaveBeenLastCalledWith('Ciclo REAL do laboratório em andamento: espere terminar.');
-    labLock();
-    act(() => { vi.advanceTimersByTime(CLASSIC_LOCK_POLL_MS); });
-    expect(setExternalHold).toHaveBeenLastCalledWith('Ciclo REAL do laboratório em andamento: espere terminar.');
-    act(() => result.current(null));
-    expect(setExternalHold).toHaveBeenLastCalledWith(LAB_REASON);
-  });
-
   it('desmontar solta a trava do clássico e para de olhar', () => {
     const { unmount, setExternalHold } = mount({ realActive: true });
     unmount();

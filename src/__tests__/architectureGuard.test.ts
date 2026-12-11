@@ -115,6 +115,13 @@ describe('estrutura do código', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('ponte antiga laboratório ↔ clássico não volta (plano 2026-12-10, módulo próprio, Fase 4)', () => {
+    const offenders = sourceFiles().filter((f) =>
+      /\b(fireExternal|externalOrder|ExternalOrder|executeExternal|useLabExecution|getLiveState|getLiveConfig)\b/.test(stripComments(read(f))));
+    // O REAL do laboratório é o executor próprio (patternLab/realExecutor.ts + hooks/useLabRealExecution.ts).
+    expect(offenders).toEqual([]);
+  });
+
   it('npm run lint varre src/ inteiro', () => {
     const lint: string = JSON.parse(read('package.json')).scripts.lint;
     // Lint apontado para pasta que não existe passa em silêncio sem olhar nada.

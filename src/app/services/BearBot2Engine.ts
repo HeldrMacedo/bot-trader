@@ -1508,27 +1508,11 @@ export class BearBotEngine {
         currency: 'USD',
         duration: 1,
         duration_unit: 't',
-        underlying_symbol: this.externalOrder?.sym ?? this.config.activeSym,
+        underlying_symbol: this.config.activeSym,
         barrier: String(barrier),
       },
     };
   }
-
-  /**
-   * Ordem externa (laboratório W/L, #30/#31): compra de um contrato REAL de outro sym/contrato sem
-   * mexer em `activeSym`/`mode`/`digit` da tela do clássico. Passa pelas mesmas travas do
-   * `prepareTrade` (lock, taxa, stops) e usa o stake do gale do clássico. Nunca usa proposal do
-   * clássico (a dele é do `activeSym`). A ordem vale até a liquidação ou o aborto.
-   */
-  fireExternal(order: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }): TradePrep | null {
-    if (this.config.paperMode) return null;
-    this.externalOrder = { sym: order.sym, kind: order.kind, barrier: order.barrier };
-    const prep = this.prepareTrade(order.kind);
-    if (!prep) this.externalOrder = null;
-    return prep;
-  }
-
-  private externalOrder: { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number } | null = null;
 
   prepareTrade(kind: string, proposals?: Map<string, string> | Record<string, string>): TradePrep | null {
     if (this.state.tradeLock) return null;
@@ -1539,7 +1523,7 @@ export class BearBotEngine {
     // Paper and real both lock until settle/abort
     this.state.tradeLock = true;
     this.tradeEntryScore = this.pendingEntryScore
-      ?? this.computeMarketIntelligence(this.externalOrder?.sym ?? this.config.activeSym).opportunityScore;
+      ?? this.computeMarketIntelligence(this.config.activeSym).opportunityScore;
     this.pendingEntryScore = null;
     this.tradeStake = +this.state.curStake.toFixed(2);
 
@@ -1553,14 +1537,14 @@ export class BearBotEngine {
 
     if (kind === 'combo') return this.prepareCombo(proposals);
 
-    if (kind === 'differ' && this.config.differDynamicDigit && !this.externalOrder) {
+    if (kind === 'differ' && this.config.differDynamicDigit) {
       this.config.digit = this.resolveDynamicBarrier();
     }
 
     const ct = kind === 'over' ? 'DIGITOVER' : kind === 'under' ? 'DIGITUNDER' : 'DIGITDIFF';
-    const barrier = this.externalOrder?.barrier ?? this.config.digit;
+    const barrier = this.config.digit;
     const proposalKey = `${ct}|${barrier}`;
-    const proposalId = this.externalOrder ? undefined : proposals instanceof Map ? proposals.get(proposalKey) : proposals?.[proposalKey];
+    const proposalId = proposals instanceof Map ? proposals.get(proposalKey) : proposals?.[proposalKey];
     const usedProposal = Boolean(proposalId);
     const payload = proposalId
       ? this.buildQuickBuyPayload(proposalId)
@@ -1599,7 +1583,6 @@ export class BearBotEngine {
    * Used on API errors, safety timeout, and cancelled prepares.
    */
   abortPendingTrade(reason?: string) {
-    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.tradeEntryScore = null;
@@ -1730,17 +1713,22 @@ export class BearBotEngine {
       this.finishTrade(profit, isLoss, 'COMBO', exitDig, audit, this.comboAlvo());
       return;
     }
-    this.finishTrade(profit, isLoss, kind.toUpperCase(), exitDig, audit, undefined, undefined, contractId);
+    this.finishTrade(profit, isLoss, kind.toUpperCase(), exitDig, audit, undefined, contractId);
   }
 
   /**
    * Contrato que liquidou DEPOIS do timeout de segurança (o lock já tinha sido solto sem contar
    * nada): entra no PnL, no log e no gale, sem tocar no lock nem na operação em andamento.
    */
-  settleLateContract(r: { profit: number; isLoss: boolean; kind: string; exitDig: number | string | null; audit: any; stake: number; order: { sym: string; barrier: number } | null; contractId?: number }) {
+  settleLateContract(r: { profit: number; isLoss: boolean; kind: string; exitDig: number | string | null; audit: any; stake: number; contractId?: number }) {
     this.addLog('⏳ Contrato liquidou depois do timeout · resultado contabilizado agora', 'info');
-    const alvo = r.kind === 'combo' ? this.comboAlvo() : undefined;
-    this.finishTrade(r.profit, r.isLoss, r.kind.toUpperCase(), r.exitDig, r.audit, alvo, { stake: r.stake, order: r.order }, r.contractId);
+    const alvo = r.kind === 'combo' ? this.comboAlvo() : this.config.digit;
+    // contrato tardio é sempre real (o Paper pode ter sido ligado durante a espera) e não é o trade em
+    // andamento: não consome o stake, o score nem o lock dele.
+    const trade = this.applyResult(r.profit, r.isLoss, r.kind.toUpperCase(), r.exitDig, r.audit, alvo,
+      { stake: r.stake, paper: false, score: undefined, late: true, contractId: r.contractId });
+    this.notify();
+    this.tradeFinishedListeners.forEach(cb => cb(trade));
   }
 
   private comboAlvo(): string {
@@ -1749,28 +1737,36 @@ export class BearBotEngine {
     return `<${Math.min(u, o)} >${Math.max(u, o)}`;
   }
 
-  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.externalOrder?.barrier ?? this.config.digit, late?: { stake: number; order: { sym: string; barrier: number } | null }, contractId?: number) {
-    // Liquidação tardia (contrato que passou do timeout): não é o trade em andamento, então não
-    // consome nem solta a ordem, o stake, o score e o lock dele.
-    const order = late ? late.order : this.externalOrder;
-    if (late) { if (late.order) alvo = late.order.barrier; } else this.externalOrder = null;
+  private finishTrade(profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string = this.config.digit, contractId?: number) {
+    const stake = this.tradeStake ?? this.state.curStake;
+    const score = this.tradeEntryScore ?? undefined;
+    this.tradeStake = null;
+    this.tradeEntryScore = null;
+    const trade = this.applyResult(profit, isLoss, label, exitDig, audit, alvo, { stake, paper: this.config.paperMode, score, contractId });
+    this.state.tradeLock = false;
+    this.clearDigitLock();
+    this.notify();
+    this.tradeFinishedListeners.forEach(cb => cb(trade));
+  }
+
+  /** Grava o TradeLog e aplica PnL, gale e pós-loss. Não toca no lock nem no trade em andamento. */
+  private applyResult(
+    profit: number, isLoss: boolean, label: string, exitDig: number | string | null, audit: any, alvo: number | string,
+    rec: { stake: number; paper: boolean; score: number | undefined; late?: boolean; contractId?: number },
+  ): TradeLog {
     this.state.pnl = +(this.state.pnl + profit).toFixed(2);
-    const stakeUsed = late ? late.stake : (this.tradeStake ?? this.state.curStake);
-    if (!late) this.tradeStake = null;
-    // contrato tardio é sempre real (o Paper pode ter sido ligado durante a espera)
-    const isPaper = late ? false : this.config.paperMode;
+    const stakeUsed = rec.stake;
 
     const newTrade: TradeLog = {
-      t: new Date().toISOString(), mercado: order?.sym ?? this.settlingSym ?? this.config.activeSym, modo: label, alvo,
+      t: new Date().toISOString(), mercado: this.settlingSym ?? this.config.activeSym, modo: label, alvo,
       audit: audit || { tick_previous: '—', tick_start: '—', tick_end: '—' },
       saiu: exitDig !== null ? exitDig : '—', stake: stakeUsed.toFixed(2),
       resultado: isLoss ? 'LOSS' : 'WIN', lucro: profit.toFixed(2),
-      acumulado: this.state.pnl.toFixed(2), paper: isPaper,
-      score: late ? undefined : (this.tradeEntryScore ?? undefined),
-      ...(late ? { late: true } : {}),
-      ...(contractId != null ? { contractId } : {}),
+      acumulado: this.state.pnl.toFixed(2), paper: rec.paper,
+      score: rec.score,
+      ...(rec.late ? { late: true } : {}),
+      ...(rec.contractId != null ? { contractId: rec.contractId } : {}),
     };
-    if (!late) this.tradeEntryScore = null;
     this.state.trades = [newTrade, ...this.state.trades].slice(0, 2000);
     this.recordTrade();
 
@@ -1822,19 +1818,13 @@ export class BearBotEngine {
       }
       this.addLog(`✔ WIN ${label} +${profit.toFixed(2)}`, 'win');
     }
-    if (!late) {
-      this.state.tradeLock = false;
-      this.clearDigitLock();
-    }
-    this.notify();
-    this.tradeFinishedListeners.forEach(cb => cb(newTrade));
+    return newTrade;
   }
 
   // ── Controles ──
   /**
-   * Trava externa (laboratório W/L com ciclo REAL aberto): impede ligar o robô, o disparo manual, o
-   * abortar e a troca de Paper do clássico, que mexeriam em `activeSym`/`mode`/`digit`, no gale e no
-   * lock no meio do ciclo. Não bloqueia o `prepareTrade` (é por ele que a ordem do laboratório passa).
+   * Trava externa (laboratório W/L operando REAL em outra aba, `useClassicTradingLock`): impede ligar o
+   * robô, o disparo manual, o abortar e a troca de Paper do clássico. Não bloqueia o `prepareTrade`.
    */
   setExternalHold(reason: string | null) { this.externalHold = reason; }
   getExternalHold(): string | null { return this.externalHold; }
@@ -1861,7 +1851,6 @@ export class BearBotEngine {
     this.config.autoOn = false; this.state.galeLevel = 0; this.state.curStake = this.config.stake;
     this.state.lossAcum = 0; this.state.parcelsLeft = 0;
     this.state.tradeLock = false; this.clearRecovery();
-    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.clearDigitLock();
@@ -1870,25 +1859,12 @@ export class BearBotEngine {
     return true;
   }
 
-  /**
-   * Zera só o ciclo de gale (nível, stake, perda acumulada). Usado pelo laboratório W/L quando o
-   * padrão estoura o gale: não desliga o robô, não mexe no PnL e não solta operação em andamento.
-   */
-  resetGale() {
-    this.state.galeLevel = 0;
-    this.state.lossAcum = 0;
-    this.state.parcelsLeft = 0;
-    this.state.curStake = this.config.stake;
-    this.notify();
-  }
-
   resetStats() {
     this.state.wins = 0; this.state.loss = 0; this.state.pnl = 0; this.state.trades = []; this.state.logLines = [];
     this.state.galeLevel = 0; this.state.curStake = this.config.stake; this.state.tradeLock = false;
     this.state.tradesThisHour = [];
     this.state.lastTradeTime = 0;
     this.clearRecovery();
-    this.externalOrder = null;
     this.comboPending = null;
     this.paperPending = null;
     this.clearDigitLock();

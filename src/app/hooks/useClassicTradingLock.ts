@@ -19,14 +19,11 @@ interface Args {
  * Lado do clássico na trava de REAL entre módulos (exec-plan 2026-12-10, módulo próprio, Tarefa 3.4).
  * - Enquanto o clássico opera real, segura a trava (o laboratório em outra aba não liga o REAL).
  * - Se o laboratório está em REAL em outra aba, trava o clássico com o motivo dele.
- * Devolve o setter da trava da aba do laboratório dentro do próprio Ultra 2 (`useLabExecution`), que
- * tem prioridade: as duas fontes dividem a única trava do engine.
  * Sem laboratório em REAL e sem real no clássico, não chama nada: o clássico segue como antes.
  */
-export function useClassicTradingLock({ realActive, setExternalHold }: Args): (reason: string | null) => void {
+export function useClassicTradingLock({ realActive, setExternalHold }: Args): void {
   const setHoldRef = useRef(setExternalHold);
   setHoldRef.current = setExternalHold;
-  const labTab = useRef<string | null>(null);
   const crossTab = useRef<string | null>(null);
   const applied = useRef<string | null>(null);
   const lockRef = useRef<TradingLock | null>(null);
@@ -35,7 +32,7 @@ export function useClassicTradingLock({ realActive, setExternalHold }: Args): (r
   }
 
   const apply = useCallback(() => {
-    const want = labTab.current ?? crossTab.current;
+    const want = crossTab.current;
     if (want === applied.current) return;
     applied.current = want;
     setHoldRef.current(want);
@@ -64,9 +61,4 @@ export function useClassicTradingLock({ realActive, setExternalHold }: Args): (r
     const id = setInterval(() => lock.acquire('classico', CLASSIC_LOCK_REASON), LOCK_HEARTBEAT_MS);
     return () => { clearInterval(id); lock.release('classico'); };
   }, [realActive]);
-
-  return useCallback((reason: string | null) => {
-    labTab.current = reason;
-    apply();
-  }, [apply]);
 }

@@ -10,9 +10,6 @@ const SAFETY_TIMEOUT_MS = 30_000;
 /** Quanto tempo esperamos o POC de um contrato que passou do timeout de segurança. */
 const LATE_CONTRACT_TTL_MS = 10 * 60_000;
 
-/** Ordem real pedida de fora (laboratório W/L), sem mexer na config da tela do clássico. */
-export interface ExternalOrder { sym: string; kind: 'over' | 'under' | 'differ'; barrier: number }
-
 // extractLastDigit vive em bearbot2.types (puro); reexportado aqui para quem já importava do hook
 export { extractLastDigit };
 
@@ -39,13 +36,13 @@ export function useBearBot() {
   /** contract_id → leg kind for partial combo demotion tracking */
   const openContractsRef = useRef<Map<number, string>>(new Map());
   const settledIdsRef = useRef<Set<number>>(new Set());
-  /** Dados de cada contrato real aberto (ordem externa e stake), para a liquidação tardia. */
-  const contractInfoRef = useRef<Map<number, { order: ExternalOrder | null; stake: number }>>(new Map());
+  /** Stake de cada contrato real aberto, para a liquidação tardia. */
+  const contractInfoRef = useRef<Map<number, { stake: number }>>(new Map());
   /**
    * Contratos que passaram do timeout de segurança: o lock foi solto sem contar nada, mas o contrato
    * pode ainda estar aberto na Deriv. Quando o POC terminal chega, o resultado é contabilizado (#33).
    */
-  const lateContractsRef = useRef<Map<number, { kind: string; order: ExternalOrder | null; stake: number; expires: number; group?: number }>>(new Map());
+  const lateContractsRef = useRef<Map<number, { kind: string; stake: number; expires: number; group?: number }>>(new Map());
   /** Combo que passou do timeout: as pernas tardias somam num só trade (um passo de gale). */
   const lateCombosRef = useRef<Map<number, { legs: number; profit: number; stake: number; exits: number[] }>>(new Map());
   const proposalsRef = useRef<Record<string, ProposalEntry>>({});
@@ -72,7 +69,7 @@ export function useBearBot() {
           const info = contractInfoRef.current.get(id);
           contractInfoRef.current.delete(id);
           lateContractsRef.current.set(id, {
-            kind: combo ? 'combo' : kind, order: info?.order ?? null, stake: info?.stake ?? engine.getState().curStake,
+            kind: combo ? 'combo' : kind, stake: info?.stake ?? engine.getState().curStake,
             expires: now + LATE_CONTRACT_TTL_MS, group,
           });
         }
@@ -171,10 +168,9 @@ export function useBearBot() {
   }, [getProp]);
 
   // ── Trade Execution ──
-  const executeTrade = useCallback(async (kind: string, order?: ExternalOrder): Promise<number | null> => {
+  const executeTrade = useCallback(async (kind: string): Promise<number | null> => {
     const engine = engineRef.current;
-    // Ordem externa (laboratório W/L): contrato próprio, sem proposals do clássico e sem mexer na tela
-    const prep = order ? engine.fireExternal(order) : engine.prepareTrade(kind, buildProposalMap());
+    const prep = engine.prepareTrade(kind, buildProposalMap());
     if (!prep) return null;
 
     pendingKindRef.current = prep.kind;
@@ -261,11 +257,11 @@ export function useBearBot() {
       if (response?.buy?.contract_id != null) {
         const contractId = Number(response.buy.contract_id);
         openContractsRef.current.set(contractId, prep.kind);
-        contractInfoRef.current.set(contractId, { order: order ?? null, stake: stakeVal });
+        contractInfoRef.current.set(contractId, { stake: stakeVal });
 
         const sym = prep.kind === 'differ' ? '≠' : prep.kind === 'over' ? '>' : '<';
         const isFast = prep.usedProposal;
-        engine.addLog(`▶ ${prep.kind.toUpperCase()} ${sym}${order?.barrier ?? cfg.digit} · $${stakeVal} · ${order?.sym ?? cfg.activeSym}${isFast ? ' ⚡' : ''}`, 'info');
+        engine.addLog(`▶ ${prep.kind.toUpperCase()} ${sym}${cfg.digit} · $${stakeVal} · ${cfg.activeSym}${isFast ? ' ⚡' : ''}`, 'info');
 
         if (prep.usedProposal) {
           invalidateConsumedProposals();
@@ -321,10 +317,10 @@ export function useBearBot() {
         const net = +g.profit.toFixed(2);
         const exits = [...new Set(g.exits)];
         // como no combo normal: WIN só com ganho líquido
-        engineRef.current.settleLateContract({ profit: net, isLoss: net <= 0, kind: 'combo', exitDig: exits.length > 1 ? exits.join('/') : (exits[0] ?? null), audit: null, stake: +g.stake.toFixed(2), order: null });
+        engineRef.current.settleLateContract({ profit: net, isLoss: net <= 0, kind: 'combo', exitDig: exits.length > 1 ? exits.join('/') : (exits[0] ?? null), audit: null, stake: +g.stake.toFixed(2) });
         return;
       }
-      engineRef.current.settleLateContract({ profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null, stake, order: late.order, contractId });
+      engineRef.current.settleLateContract({ profit, isLoss: profit < 0, kind: late.kind, exitDig: exit, audit: null, stake, contractId });
       return;
     }
     if (contractId == null || !openContractsRef.current.has(contractId)) return;
@@ -656,15 +652,11 @@ export function useBearBot() {
     updateConfig,
     hasLateContract,
     executeTrade,
-    executeExternal: (order: ExternalOrder) => executeTrade(order.kind, order),
     startBot,
     stopBot,
     abortOp,
     resetStats,
     manualFire,
-    resetGale: () => engineRef.current.resetGale(),
-    getLiveState: () => engineRef.current.getState(),
-    getLiveConfig: () => engineRef.current.getConfig(),
     setExternalHold: (reason: string | null) => engineRef.current.setExternalHold(reason),
     exportCSV,
     isConnected,

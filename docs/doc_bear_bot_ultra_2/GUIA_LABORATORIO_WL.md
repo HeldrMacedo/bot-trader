@@ -15,11 +15,9 @@ As volatilidades são analisadas **separadas**: R_100, R_75, R_50, R_25, R_10, R
 
 ## 2. Ligar e desligar
 
-1. Abra o laboratório por um dos dois caminhos:
-   - menu **Laboratório W/L** (página própria): papel e REAL, sem o bot clássico; no REAL valem o stake, o gale e os stops do próprio laboratório;
-   - **Bear Bot Ultra 2** → aba **Laboratório W/L** (ao lado de **Clássico**): papel e REAL, com o REAL pelo engine do clássico (stake, gale e stops do clássico). Esta aba sai quando a migração terminar.
+1. Abra o laboratório pelo menu **Laboratório W/L** (página própria): papel e REAL, sem o bot clássico; no REAL valem o stake, o gale e os stops do próprio laboratório. A antiga aba **Laboratório W/L** dentro do Bear Bot Ultra 2 saiu; lá fica só um link para a página.
 
-   Os dois mostram os mesmos dados (histórico, padrões, saldo e log de papel ficam no navegador). Use um de cada vez: duas abas do navegador com o laboratório ligado gravam no mesmo histórico.
+   Histórico, padrões, saldo e log de papel ficam no navegador. Use uma aba do navegador por vez: duas abas com o laboratório ligado gravam no mesmo histórico.
 2. Clique em **Ativar laboratório**.
    - O laboratório baixa o histórico das volatilidades (5.000 ticks por padrão, até 20.000) e guarda no navegador (IndexedDB). Se o IndexedDB não estiver disponível, aparece um aviso amarelo e o histórico fica só na memória da sessão.
    - Enquanto o histórico não chega, cada card mostra `Coletando X/Y`.
@@ -107,13 +105,10 @@ Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de est
 #### REAL
 
 1. Requisitos:
-   - **na página Laboratório W/L:** conta conectada e nenhum outro módulo operando REAL. Se o bot clássico estiver operando real em outra aba, o REAL do laboratório não liga e mostra o motivo; com o laboratório em REAL, o clássico não liga o robô nem dispara manual;
-   - **na aba do Ultra 2:** conta conectada, **Paper Trading do clássico desligado** e **robô clássico parado**.
+   - conta conectada e nenhum outro módulo operando REAL. Se o bot clássico estiver operando real em outra aba, o REAL do laboratório não liga e mostra o motivo; com o laboratório em REAL, o clássico não liga o robô, não dispara manual nem troca de conta.
 2. Clique em **Operar no real** e confirme `Você vai operar com dinheiro real. Confirmar?`.
 3. No manual, travar um padrão que não é APROVADO com margem > 0 pede uma segunda confirmação com a expectativa estimada por $1.
-4. Quem envia a ordem:
-   - **na página Laboratório W/L:** o próprio laboratório, com o stake, o gale e os stops do painel **Operação (papel e REAL)**. Os stops olham o resultado REAL do dia. A operação é gravada no histórico (`/operations`) com a conta em que foi comprada;
-   - **na aba do Ultra 2:** o engine do bot clássico, com stake, gale, stop win/loss e taxa **do clássico**. A tela do clássico não muda.
+4. Quem envia a ordem: o próprio laboratório, com o stake, o gale e os stops do painel **Operação (papel e REAL)**. Os stops olham o resultado REAL do dia. A operação é gravada no histórico (`/operations`) com a conta em que foi comprada.
 5. O modo REAL **não é gravado**: toda carga da página volta para PAPEL. Trocar de modo no meio de um ciclo de gale só vale quando o ciclo terminar (ou use **Encerrar ciclo**).
 6. Se o contrato passar do timeout de 30 s, o laboratório espera o resultado por até 10 min e não manda outra ordem real enquanto isso.
 
@@ -185,7 +180,7 @@ Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 2
 
 **Por que o REAL voltou para PAPEL?** O modo REAL nunca é gravado: recarregar a página volta para PAPEL, de propósito.
 
-**O stake do real é o do painel do laboratório?** Na página Laboratório W/L, sim (painel Operação). Na aba do Ultra 2, não: lá valem stake, gale e stops do bot clássico.
+**O stake do real é o do painel do laboratório?** Sim (painel Operação). O bot clássico não entra mais no REAL do laboratório.
 
 **Recarreguei a página. O que se perde?** Saldo e log de papel, histórico de ticks e padrões gerados ficam no navegador. Modo REAL e contadores de loss virtual são zerados.
 
@@ -199,6 +194,6 @@ Cada sequência de 3 dígitos aparece cerca de uma vez a cada 1.000 ticks. Com 2
 | Operador (papel, gale, decisão) | `patternLab/decision.ts`, `ledger.ts` |
 | Automático, pausa, loss virtual | `patternLab/autoSelect.ts`, `pause.ts`, `virtualLoss.ts` |
 | Modo Dígitos | `src/app/services/digitLab/` |
-| Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabExecution.ts` (REAL pela aba do Ultra 2) |
+| Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabRealExecution.ts` (REAL próprio) |
 | REAL próprio e trava entre módulos | `patternLab/realExecutor.ts`, `hooks/useLabRealExecution.ts`, `services/tradingLock.ts`, `hooks/useClassicTradingLock.ts` |
 | Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (montada como aba em `bear-bot-ultra-2/bearBotUltra2.tsx`) |

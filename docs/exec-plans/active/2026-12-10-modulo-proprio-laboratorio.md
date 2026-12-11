@@ -10,7 +10,7 @@ O resultado esperado é duplo:
 - o `BearBot2Engine` e o `useBearBot2` voltam a ter só o que o clássico usa;
 - o laboratório deixa de depender do estado do clássico (robô parado, Paper Trading desligado, config da tela).
 
-**Estado:** fases 1, 2 e 3 concluídas em 2026-12-10 (premissas de M1, M2, M3 e M5). **Falta o gate manual em conta demo do REAL próprio antes de usar com dinheiro.** M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
+**Estado:** fases 1, 2 e 3 concluídas em 2026-12-10 e Fase 4 em 2026-12-11 (premissas de M1, M2, M3 e M5). **Falta o gate manual em conta demo do REAL próprio antes de usar com dinheiro.** M4 decidida (manter). M1, M2, M3 e M5 bloqueiam as fases 2–4.
 
 ---
 
@@ -145,15 +145,15 @@ Regras, cada uma com teste antes do código:
 ## Fase 4: tirar o laboratório do Ultra 2 e limpar o clássico
 
 ### Tarefa 4.1: aba removida
-- [ ] Teste: `bearBotUltra2.tsx` não tem a aba "Laboratório W/L"; mostra um aviso curto com link para `/laboratorio-wl` (pode sair depois de algumas versões).
-- [ ] Remover de `bearBotUltra2.tsx`: `useBearPatternLab`, `useLabExecution`, o estado `tab` e o `PatternLabPanel`.
+- [x] Teste: `bearBotUltra2.tsx` não tem a aba "Laboratório W/L"; mostra um aviso curto com link para `/laboratorio-wl` (pode sair depois de algumas versões).
+- [x] Remover de `bearBotUltra2.tsx`: `useBearPatternLab`, `useLabExecution`, o estado `tab` e o `PatternLabPanel`.
 
 ### Tarefa 4.2: ponte antiga removida
-- [ ] Apagar `hooks/useLabExecution.ts` e `labExecutionBridge.test.tsx` (os casos viraram testes do executor na Fase 3).
-- [ ] `BearBot2Engine`: remover `fireExternal`, `externalOrder` e os seus usos (`buildTradeParams`, `finishTrade`, escolha de barreira e proposta), e `resetGale`, se só o laboratório usava. **Manter** `externalHold`: é por ele que a trava entre módulos (`useClassicTradingLock`) segura o clássico. Apagar `bearBot2FireExternal.test.ts`, `bearBot2ExecuteExternal.test.tsx`, `bearBot2ExternalHold.test.ts` e `bearBot2ResetGale.test.ts`, ou reduzi-los ao que o clássico ainda usa.
-- [ ] `useBearBot2`: remover `executeExternal`, `getLiveState` e `getLiveConfig` se ninguém mais usar. **Manter** `hasLateContract` e o tratamento do contrato tardio (M4).
-- [ ] `finishTrade` sem o argumento `late`: a liquidação tardia vira método próprio (`settleLateContract` já existe), o que fecha o achado de "Long Parameter List" do review.
-- [ ] Achados do review que somem com a remoção (registrar no log de progresso): formato `{ sym; kind; barrier }` duplicado, mapa kind → `DIGIT*` repetido, limpeza de estado repetida 4 vezes e guard `externalHold` repetido 4 vezes.
+- [x] Apagar `hooks/useLabExecution.ts` e `labExecutionBridge.test.tsx` (os casos viraram testes do executor na Fase 3).
+- [x] `BearBot2Engine`: remover `fireExternal`, `externalOrder` e os seus usos (`buildTradeParams`, `finishTrade`, escolha de barreira e proposta), e `resetGale`, se só o laboratório usava. **Manter** `externalHold`: é por ele que a trava entre módulos (`useClassicTradingLock`) segura o clássico. Apagar `bearBot2FireExternal.test.ts`, `bearBot2ExecuteExternal.test.tsx`, `bearBot2ExternalHold.test.ts` e `bearBot2ResetGale.test.ts`, ou reduzi-los ao que o clássico ainda usa.
+- [x] `useBearBot2`: remover `executeExternal`, `getLiveState` e `getLiveConfig` se ninguém mais usar. **Manter** `hasLateContract` e o tratamento do contrato tardio (M4).
+- [x] `finishTrade` sem o argumento `late`: a liquidação tardia vira método próprio (`settleLateContract` já existe), o que fecha o achado de "Long Parameter List" do review.
+- [x] Achados do review que somem com a remoção (registrar no log de progresso): formato `{ sym; kind; barrier }` duplicado, mapa kind → `DIGIT*` repetido, limpeza de estado repetida 4 vezes e guard `externalHold` repetido 4 vezes.
 
 ### Tarefa 4.3: Combo e tardio (cancelada: M4 decidiu manter)
 - [-] ~~Reverter `paperPending`/`evaluatePaper` do Combo e/ou o tratamento do tardio, com os testes `bearBot2PaperNextTick.test.ts` e os de tardio ajustados para o comportamento antigo.~~
@@ -193,6 +193,7 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | Data | Fase/Tarefa | O que aconteceu |
 |------|-------------|-----------------|
 | 2026-12-10 | — | Plano escrito a partir do code review da branch `feat/laboratorio-padroes-wl`. |
+| 2026-12-11 | Fase 4 | **4.1:** o Ultra 2 não monta mais `useBearPatternLab`, `useLabExecution` nem o `PatternLabPanel`; no lugar das abas fica um aviso com link para `/laboratorio-wl` (`bearBotUltra2LabTab.test.tsx` reescrito). A trava entre módulos continua (`useClassicTradingLock`), agora só com a fonte de outra aba; o toast da troca de conta fala do laboratório em outra aba. **4.2:** apagados `useLabExecution.ts`, `labExecutionBridge.test.tsx` e `bearBot2ResetGale.test.ts`. `BearBot2Engine` sem `fireExternal`, `externalOrder` e `resetGale`; `finishTrade` sem o argumento `late`: o núcleo comum (TradeLog, PnL, gale, pós-loss) virou `applyResult`, chamado pelo `finishTrade` (trade em andamento: consome stake e score, solta o lock) e pelo `settleLateContract` (tardio, sempre real, não toca no lock); `settleLateContract` perdeu o campo `order`. `useBearBot2` sem `ExternalOrder`, `executeExternal`, `resetGale`, `getLiveState` e `getLiveConfig`. Os testes do contrato tardio (M4) foram mantidos e passaram a comprar pelo `executeTrade` do clássico: `bearBot2LateContract.test.ts` (engine) e `bearBot2LateContractHook.test.tsx` (hook), renomeados com `git mv`. Guarda nova em `architectureGuard.test.ts`: nenhum arquivo de `src/` cita `fireExternal`, `externalOrder`, `ExternalOrder`, `executeExternal`, `useLabExecution`, `getLiveState` ou `getLiveConfig`. Achados do review que sumiram com a remoção: formato `{ sym; kind; barrier }` duplicado, mapa kind → `DIGIT*` da ponte, limpeza de `externalOrder` repetida 4 vezes. Suíte: 1.762/1.764; as 2 falhas são os testes de desempenho (`digitLabAnalyzer`, `labEngine`) sob carga, que passam sozinhos. |
 | 2026-12-10 | 1.1 | `services/derivMarkets.ts` com `Market`, `MARKETS` e `isWinCheck`; `bearbot2.types.ts` re-exporta os três (o clássico importa igual). `patternLab/` usa `derivMarkets.ts`; `autoSelect.ts` escolhe o maior score com um `reduce` local (mesma regra de empate de `topOpportunityCandidate`). Guarda nova em `architectureGuard.test.ts`: `patternLab/` e `digitLab/` não importam `bearbot2.*` nem `BearBot2Engine`. |
 | 2026-12-10 | 1.2 | `HelpTip.tsx` em `(withSidebar)/components/`; `IntelPanel` e `MarketGrid` do Ultra 2 importam de lá. |
 | 2026-12-10 | 1.3 | Tela em `(withSidebar)/laboratorio-wl/components/` (o Windows recusou o `git mv` da pasta inteira; os arquivos foram movidos um a um com `git mv`). `bearBotUltra2.tsx` e 11 testes apontam para o caminho novo. Guarda nova: a tela mora em `laboratorio-wl/` e não importa nada de `bear-bot-ultra-2/`. A pasta não tem `page.tsx`, então ainda não é rota. |
@@ -205,6 +206,8 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | Data | # | Decisão |
 |------|---|---------|
 | 2026-12-10 | — | A execução própria implementa a interface `RealBridge` que já existe; o `PatternLabEngine` não muda por causa da migração. |
+| 2026-12-11 | 4.2 | `hasLateContract` fica no `useBearBot2` (pedido do plano), mesmo sem uso hoje: é a consulta do tratamento do tardio. `executeTrade` continua devolvendo o `contract_id` e o `TradeLog` real continua com `contractId` (#38): custam pouco e servem de auditoria. |
+| 2026-12-11 | 4.2 | Os ramos `realVia === 'classico'` da tela (`ExecPanel`, `LabHeader`, `PaperPanel`, `PatternLabPanel`) ficam até a Fase 5, junto com os textos do guia: o único que monta a tela hoje passa `realVia="proprio"`. |
 | 2026-12-10 | — | Chaves de armazenamento (`bb2_lab_config`, IndexedDB) mantidas para não perder dados de quem já usa. |
 | 2026-12-10 | M3 | A trava entre módulos vive no `localStorage` com validade (15 s, renovada a cada 5 s): as páginas do clássico e do laboratório nunca montam juntas na mesma aba, então uma trava em memória não protegeria nada. Storage negado conta como livre (o módulo segue como antes). Sem laboratório em REAL, o clássico não recebe trava nenhuma. |
 | 2026-12-10 | M1 | Premissa aplicada: o REAL continua no laboratório, agora pelo executor próprio na página `/laboratorio-wl`. |
