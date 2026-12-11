@@ -120,7 +120,7 @@ function validatedRow(view: SymView, g: GeneratedPatternView, costPer1: number |
     stats: {
       occurrences: v.entries, wins: v.wins, losses: v.losses, rawAccuracy: g.validatedAccuracy ?? 0,
       maxLossStreak: streak.max, minLossStreak: streak.min, avgLossStreak: streak.avg,
-      galeBusts: v.busts, wilson: g.validatedWilson ?? 0, naturalRate: c?.naturalRate ?? theoreticalP(g.key),
+      galeBusts: v.busts, wilson: g.validatedWilson ?? 0, naturalRate: theoreticalP(g.key), // teórica: a mesma base da vantagem (dívida 43)
       advantagePts: g.validatedAccuracy === null ? 0 : (g.validatedAccuracy - theoreticalP(g.key)) * 100,
       breakEven: c?.breakEven ?? null, margin: g.validatedMargin, expectationPer1: g.validatedExpectation, requiredEntries: null,
     },

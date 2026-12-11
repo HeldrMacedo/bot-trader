@@ -167,6 +167,21 @@ describe('linha validada: sequência de losses da validação sombra', () => {
     const r = buildSymRanking(v, { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2 }, [g as never]);
     expect(r.validated[0].stats).toMatchObject({ maxLossStreak: 2, minLossStreak: 1, avgLossStreak: 1.5 });
   });
+
+  it('dívida 43: taxa natural da linha validada é a teórica, a mesma base da vantagem', () => {
+    const e = engineWith([]);
+    const v = e.getView().syms.R_100;
+    const validation = { entries: 6, wins: 3, losses: 3, llr: 3, busts: 0, unitPnl: 0.1, discarded: 0, lossRun: 0, lossRuns: 0, lossRunTotal: 0, maxLossRun: 0, minLossRun: 0 };
+    const g = {
+      id: 'R_100|over:1|WWWL', sym: 'R_100', key: 'over:1', pattern: 'WWWL', origin: 'gerado' as const, status: 'aprovado' as const,
+      pinned: false, cutEpoch: 0, createdAt: 0, pValue: null, discovery: null,
+      validation, sprt: { llr: 3, A: 2.77, B: -1.56, entries: 6 },
+      validatedAccuracy: 0.9, validatedWilson: 0.5, validatedMargin: 0.01, validatedExpectation: 0.01, rejections: 0,
+    };
+    const st = buildSymRanking(v, { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2 }, [g as never]).validated[0].stats;
+    expect(st.naturalRate).toBeCloseTo(0.8, 10); // over 1: 8 de 10 dígitos ganham
+    expect(st.advantagePts).toBeCloseTo((0.9 - st.naturalRate) * 100, 10);
+  });
 });
 
 describe('automático: filtro "Máx. loss seguido" com a sequência da validação', () => {
