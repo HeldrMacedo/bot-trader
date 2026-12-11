@@ -1,6 +1,7 @@
 import { outcomeOf, toDerivContract, validateContract } from './contracts';
 import { PaperLedger } from './ledger';
 import { normalizePattern, validatePattern } from './patternMath';
+import { formsNow, isDigitPattern } from './patternKind';
 import type { LabMode, LabTradeMeta, LabTradeRecord } from './types';
 
 /**
@@ -121,6 +122,8 @@ export class PaperOperator {
   private aborted: { p: Pending; sel: OperatorSelection; follow: boolean } | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
   private results: boolean[] = [];
+  /** Últimos dígitos crus do sym selecionado (padrões de dígito). */
+  private digits: number[] = [];
   /** Ticks depois do tick de liquidação da última entrada. */
   private sinceEntry = Infinity;
   /** Parâmetros congelados no início do ciclo: mudar a config no meio do gale não muda o ciclo. */
@@ -169,8 +172,9 @@ export class PaperOperator {
   }
 
   private checkSel(sel: OperatorSelection): { ok: true; pattern: string } | { ok: false; reason: string } {
-    const pattern = normalizePattern(sel.pattern);
-    const bad = validatePattern(pattern, MIN_PATTERN, MAX_PATTERN);
+    const digits = isDigitPattern(sel.pattern);
+    const pattern = digits ? sel.pattern : normalizePattern(sel.pattern);
+    const bad = digits ? null : validatePattern(pattern, MIN_PATTERN, MAX_PATTERN);
     if (bad) return { ok: false, reason: bad };
     const { kind, barrier } = toDerivContract(sel.key);
     const badContract = validateContract({ kind, digit: barrier });
@@ -186,6 +190,7 @@ export class PaperOperator {
     this.selection = { sym: sel.sym, key: sel.key, pattern };
     this.virtualPending = false;
     this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
+    this.digits = recentDigits.slice(-MAX_PATTERN);
     this.sinceEntry = Infinity;
     this.stopReason = null;
     return { ok: true };
@@ -195,6 +200,7 @@ export class PaperOperator {
     if (this.isLocked()) return { ok: false, reason: 'Ciclo em andamento: termine o gale antes de limpar.' };
     this.selection = null;
     this.results = [];
+    this.digits = [];
     this.virtualPending = false;
     return { ok: true };
   }
@@ -254,6 +260,7 @@ export class PaperOperator {
     this.mode = 'PAPEL';
     this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
     this.results = [];
+    this.digits = [];
     this.sinceEntry = Infinity;
     this.galeLevel = gale;
     this.cycle = gale > 0 && cycleOk ? { ...(cyc as OperatorParams) } : null;
@@ -272,6 +279,7 @@ export class PaperOperator {
     this.selection = null;
     this.virtualPending = false;
     this.results = [];
+    this.digits = [];
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -282,6 +290,7 @@ export class PaperOperator {
     const sel = this.selection;
     if (!sel || sel.sym !== sym || this.results.length > 0) return;
     this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
+    this.digits = recentDigits.slice(-MAX_PATTERN);
   }
 
   /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção. */
@@ -315,6 +324,8 @@ export class PaperOperator {
     const win = outcomeOf(digit, sel.key);
     this.results.push(win);
     if (this.results.length > MAX_PATTERN) this.results.shift();
+    this.digits.push(digit);
+    if (this.digits.length > MAX_PATTERN) this.digits.shift();
 
     if (this.pending) {
       if (this.pending.external) return null; // o engine clássico liquida
@@ -443,10 +454,7 @@ export class PaperOperator {
   }
 
   private tryOpen(sel: OperatorSelection, digit: number, ctx: OperatorTickCtx): void {
-    const L = sel.pattern.length;
-    if (this.results.length < L || this.sinceEntry < L) return;
-    const tail = this.results.slice(-L);
-    for (let k = 0; k < L; k++) if (tail[k] !== (sel.pattern[k] === 'W')) return;
+    if (this.sinceEntry < sel.pattern.length || !formsNow(sel.pattern, this.results, this.digits)) return;
     // loss virtual: no nível 0 a porta fechada vira formação virtual (conta mesmo com stop, LV6)
     if (this.galeLevel === 0 && ctx.entryGate && !ctx.entryGate(sel)) {
       this.virtualPending = true;
