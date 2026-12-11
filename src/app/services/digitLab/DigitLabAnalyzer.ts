@@ -21,8 +21,9 @@ export interface DigitLabSettings {
   recalcEvery: number;
   /** null = payout real de cada contrato; número = payout fixo para todos (DG5). */
   payout: number | null;
-  /** Stake da recuperação = $1 × este multiplicador (DG4). */
-  recoveryMult: number;
+  /** Gale do laboratório (spec dígitos D2). */
+  galeMult: number;
+  maxGales: number;
   z: number;
 }
 
@@ -38,7 +39,10 @@ export interface DigitLabView {
   periodTicks: [number, number, number];
   payouts: Record<string, number | null>;
   payoutSource: 'real' | 'fixo';
-  recoveryMult: number;
+  galeMult: number;
+  maxGales: number;
+  /** Ticks de histórico para `minCycles` ciclos por sequência (aviso de histórico curto). */
+  neededTicks: number;
   /** Ciclos esperados por sequência no histórico (cerca de ticks ÷ 1.000). */
   expectedCyclesPerSeq: number;
   /** Motivo de não haver ranking; null = normal. */
@@ -49,12 +53,18 @@ export interface DigitLabView {
 export function digitSettingsOf(cfg: LabConfig): DigitLabSettings {
   return {
     keys: activeContractKeys(cfg), minCycles: cfg.digitMinCycles, recalcEvery: cfg.digitRecalcEvery,
-    payout: cfg.digitPayout, recoveryMult: cfg.digitRecoveryMult, z: cfg.z,
+    payout: cfg.digitPayout, galeMult: cfg.galeMult, maxGales: cfg.maxGales, z: cfg.z,
   };
 }
 
 const INTERESTING = 4;
 const OTHERS = 10;
+
+/**
+ * Ticks por ciclo de gale de uma sequência: uma formação a cada ~1.000 ticks e ~1,3 formação por ciclo.
+ * shortcut: média fixa para o aviso; varia com o contrato e o maxGales — medir no histórico se o aviso enganar.
+ */
+export const TICKS_PER_CYCLE = 1300;
 
 /** Análise por dígitos de uma volatilidade, com cache por número de ticks (plano 2026-12-10). */
 export class DigitLabAnalyzer {
@@ -71,7 +81,7 @@ export class DigitLabAnalyzer {
     const p = this.settings;
     const same = p.keys.join(',') === settings.keys.join(',') && p.minCycles === settings.minCycles
       && p.recalcEvery === settings.recalcEvery && p.payout === settings.payout
-      && p.recoveryMult === settings.recoveryMult && p.z === settings.z;
+      && p.galeMult === settings.galeMult && p.maxGales === settings.maxGales && p.z === settings.z;
     this.settings = { ...settings };
     if (!same) this.version++;
   }
@@ -97,14 +107,15 @@ export class DigitLabAnalyzer {
     const digits = this.deps.getDigits(sym);
     const payouts: Record<string, number | null> = {};
     for (const k of s.keys) payouts[k] = s.payout ?? this.deps.getPayout(sym, k);
-    const a = analyzeDigitPeriods(digits, s.keys, { payoutFor: (k) => payouts[k] ?? null, recoveryMult: s.recoveryMult, z: s.z, minCycles: s.minCycles });
+    const a = analyzeDigitPeriods(digits, s.keys, { payoutFor: (k) => payouts[k] ?? null, galeMult: s.galeMult, maxGales: s.maxGales, z: s.z, minCycles: s.minCycles });
     const interesting = a.rows.filter(r => (r.validation?.profit ?? 0) > 0).slice(0, INTERESTING);
     const shown = new Set(interesting);
     const others = a.rows.filter(r => !shown.has(r) && (r.selection?.profit ?? 0) > 0).slice(0, OTHERS);
     const noPayout = s.keys.length > 0 && s.keys.every(k => payouts[k] === null);
     return {
       sym, ticks: digits.length, rows: a.rows, interesting, others, periodTicks: a.periodTicks, payouts,
-      payoutSource: s.payout === null ? 'real' : 'fixo', recoveryMult: s.recoveryMult,
+      payoutSource: s.payout === null ? 'real' : 'fixo', galeMult: s.galeMult, maxGales: s.maxGales,
+      neededTicks: Math.ceil(s.minCycles * TICKS_PER_CYCLE),
       expectedCyclesPerSeq: Math.round(digits.length / 1000),
       reason: noPayout ? 'Sem payout dos contratos: conecte a conta ou fixe um payout para calcular o lucro.'
         : s.keys.length === 0 ? 'Nenhum contrato ativo.' : null,

@@ -5,7 +5,7 @@ import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG } from '../app/services/patternLab/types';
 import { mulberry32 } from '../app/services/patternLab/stats';
 
-const SET: DigitLabSettings = { keys: ['over:1'], minCycles: 1, recalcEvery: 200, payout: null, recoveryMult: 2, z: 1.96 };
+const SET: DigitLabSettings = { keys: ['over:1'], minCycles: 1, recalcEvery: 200, payout: null, galeMult: 2, maxGales: 1, z: 1.96 };
 const random = (n: number, seed: number) => { const r = mulberry32(seed); return Array.from({ length: n }, () => Math.floor(r() * 10)); };
 
 function deps(digits: number[], payout: number | null = 0.2) {
@@ -92,7 +92,7 @@ describe('DigitLabAnalyzer', () => {
     const shown = new Set(v.interesting.map(r => `${r.seq}|${r.key}`));
     expect(v.others.some(r => shown.has(`${r.seq}|${r.key}`))).toBe(false);
     expect(v.ticks).toBe(20000);
-    expect(v.expectedCyclesPerSeq).toBe(20);
+    expect(v.neededTicks).toBe(1300);
   });
 
   it('20.000 ticks × 3 contratos < 50 ms', () => {
@@ -107,6 +107,13 @@ describe('DigitLabAnalyzer', () => {
       best = Math.min(best, performance.now() - t0);
     }
     expect(best).toBeLessThan(50);
+  });
+
+  it('galeMult e maxGales do laboratório entram na simulação e na view', () => {
+    const { deps: dp } = deps([5, 2, 2, 0, 9, 5, 2, 2, 7], 0.2);
+    const v = new DigitLabAnalyzer(dp, { ...SET, galeMult: 3, maxGales: 2 }).view('R_100');
+    expect(v).toMatchObject({ galeMult: 3, maxGales: 2 });
+    expect(v.rows).toEqual([]); // 9 ticks: períodos de 3, nenhum ciclo completo na Descoberta
   });
 });
 

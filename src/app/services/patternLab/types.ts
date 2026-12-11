@@ -90,8 +90,8 @@ export interface LabConfig {
   digitRecalcEvery: number;
   /** Payout fixo da simulação por dígitos; null = payout real de cada contrato (DG5). */
   digitPayout: number | null;
-  /** Multiplicador do stake da recuperação na simulação por dígitos (DG4). */
-  digitRecoveryMult: number;
+  /** Máximo de padrões de dígito ativos no livro (CANDIDATO, EM PROVA, APROVADO, EM QUEDA). */
+  digitMaxActive: number;
 }
 
 export const DEFAULT_LAB_CONFIG: LabConfig = {
@@ -156,7 +156,7 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   digitMinCycles: 10,
   digitRecalcEvery: 200,
   digitPayout: null,
-  digitRecoveryMult: 2.1,
+  digitMaxActive: 40,
 };
 
 /** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */

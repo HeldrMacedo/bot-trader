@@ -120,7 +120,6 @@ export default function DigitModePanel({ config, updateConfig, getDigitView }: P
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 bg-[#131925] border border-[#222c3f] rounded-xl p-3">
         <NumField label="Ciclos mínimos" value={config.digitMinCycles} step={1} onCommit={(n) => updateConfig({ digitMinCycles: n })} />
         <NumField label="Recalcular a cada (ticks)" value={config.digitRecalcEvery} step={50} onCommit={(n) => updateConfig({ digitRecalcEvery: n })} />
-        <NumField label="Multiplicador da recuperação" value={config.digitRecoveryMult} step={0.1} onCommit={(n) => updateConfig({ digitRecoveryMult: n })} />
         <NumField label="Payout fixo % (0 = real)" value={config.digitPayout === null ? 0 : +(config.digitPayout * 100).toFixed(2)} step={1} onCommit={(n) => updateConfig({ digitPayout: n > 0 ? n / 100 : null })} />
       </div>
 
@@ -165,7 +164,7 @@ export default function DigitModePanel({ config, updateConfig, getDigitView }: P
           </section>
 
           <p data-testid="digit-footer" className="text-[11px] text-[#8593aa]">
-            {`Simulação com entrada inicial de US$ 1 e recuperação de US$ ${v.recoveryMult.toFixed(1).replace('.', ',')} (multiplicador ${String(v.recoveryMult).replace('.', ',')}); `
+            {`Simulação com stake base de US$ 1 e o gale do laboratório (multiplicador ${String(v.galeMult).replace('.', ',')}, até ${v.maxGales} gales); `
               + (v.payoutSource === 'fixo'
                 ? `pagamento líquido fixo de ${String(+((Object.values(v.payouts)[0] ?? 0) * 100).toFixed(2)).replace('.', ',')}%.`
                 : `pagamento líquido real de cada contrato (${Object.entries(v.payouts).map(([k, p]) => `${contractLabel(k)} ${p === null ? 'sem payout' : fmtPct(p, 1)}`).join(', ')}).`)}

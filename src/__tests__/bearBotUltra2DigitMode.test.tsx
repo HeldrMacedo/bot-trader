@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const READY: LabRuntimeStatus = { phase: 'ready', storeFallback: false, pollerOn: true };
 const st = (seq: string, profit: number, cycles = 828, accuracy = 0.9734): DigitSeqStats => ({
-  seq, key: 'over:1', cycles, directWins: 0, recoveries: 0, doubleLosses: 0, accuracy, wilson: 0.96, profit,
+  seq, key: 'over:1', cycles, entries: cycles, wins: cycles, busts: 0, accuracy, wilson: 0.96, profit,
 });
 const row = (seq: string, p: [number, number, number, number], tags: Partial<DigitRankRow> = {}): DigitRankRow => ({
   seq, key: 'over:1', total: st(seq, p[0]), discovery: st(seq, p[1], 270), selection: st(seq, p[2], 270), validation: st(seq, p[3], 270),
@@ -25,7 +25,7 @@ const R587 = row('587', [56.48, 31.3, 42.43, -17.25]);
 const R431 = row('431', [12.5, 4, 3, 1]);
 const VIEW: DigitLabView = {
   sym: 'R_100', ticks: 20000, rows: [R587, R522, R431], interesting: [R522], others: [R431],
-  periodTicks: [6666, 6666, 6668], payouts: { 'over:1': 0.23 }, payoutSource: 'fixo', recoveryMult: 2.1,
+  periodTicks: [6666, 6666, 6668], payouts: { 'over:1': 0.23 }, payoutSource: 'fixo', galeMult: 2.1, maxGales: 3, neededTicks: 13000,
   expectedCyclesPerSeq: 20, reason: null,
 };
 

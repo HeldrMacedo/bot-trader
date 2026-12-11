@@ -3,7 +3,7 @@ import { splitPeriods, rankDigitSequences, analyzeDigitPeriods } from '../app/se
 import type { DigitSeqStats } from '../app/services/digitLab/types';
 
 const st = (seq: string, profit: number | null, cycles = 20, key = 'over:1'): DigitSeqStats => ({
-  seq, key, cycles, directWins: cycles, recoveries: 0, doubleLosses: 0, accuracy: 1, wilson: 0.9, profit,
+  seq, key, cycles, entries: cycles, wins: cycles, busts: 0, accuracy: 1, wilson: 0.9, profit,
 });
 
 describe('splitPeriods', () => {
@@ -37,7 +37,7 @@ describe('rankDigitSequences', () => {
 });
 
 describe('analyzeDigitPeriods', () => {
-  const OPTS = { payoutFor: () => 0.2, recoveryMult: 2, minCycles: 1 };
+  const OPTS = { payoutFor: () => 0.2, galeMult: 2, maxGales: 1, minCycles: 1 };
 
   it('um ciclo não atravessa a fronteira entre períodos', () => {
     // períodos de 3: [9,9,9] [5,2,2] [7,7,7]; 522 fecha no fim da Seleção e a entrada cairia na Validação
