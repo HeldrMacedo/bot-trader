@@ -1898,7 +1898,9 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | 2026-12-11 | 9 | (este commit) | Desempenho: 138 ms com 19 contratos (dívida 46); docs |
 | 2026-12-11 | Revisão final | (commit seguinte) | `restorePaper` soltava a sequência de dígito travada ao recarregar (Foco da revisão 2); corrigido com teste no engine |
 | 2026-12-11 | `npm test` | — | 149 arquivos: 145 passam; as falhas são de tempo/timeout sob carga (`bearBot2EntryScore`, `labEngine` desempenho, `digitLabAnalyzer` 19 contratos) e passam rodadas sozinhas |
-| 2026-12-12 | 10 | (este commit) | REAL para sequência APROVADA com margem > 0; `DIGITS_PAPER_ONLY` vira `DIGIT_REAL_NEEDS_APPROVED`; teste extra: ligar o REAL com sequência travada sem aprovação |
+| 2026-12-12 | 10 | 57f491a | REAL para sequência APROVADA com margem > 0; `DIGITS_PAPER_ONLY` vira `DIGIT_REAL_NEEDS_APPROVED`; teste extra: ligar o REAL com sequência travada sem aprovação |
+| 2026-12-12 | Pendência | d389103 | Log/CSV da entrada de dígito com as métricas do ranking de dígitos (antes saíam vazias) |
+| 2026-12-12 | Dívida 46 | (este commit) | Recálculo de dígitos no Web Worker (`digit.worker.ts`, `digitRunner.ts`), injetado no engine por `LabDeps.digitCompute`; sem ele, síncrono |
 
 ## Log de decisões
 

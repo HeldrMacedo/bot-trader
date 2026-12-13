@@ -58,11 +58,51 @@ export function digitSettingsOf(cfg: LabConfig): DigitLabSettings {
  */
 export const TICKS_PER_CYCLE = 1300;
 
+/** Tudo que o cálculo precisa, serializável: vai para o worker (dívida 46). */
+export interface DigitComputeInput {
+  sym: string;
+  digits: number[];
+  keys: string[];
+  /** Payout usado por contrato (o real ou o fixo). */
+  payouts: Record<string, number | null>;
+  /** Payout fixo da config (true) ou real de cada contrato (false). */
+  fixed: boolean;
+  galeMult: number;
+  maxGales: number;
+  z: number;
+  minCycles: number;
+}
+
+/** Cálculo puro do ranking de uma volatilidade; roda no worker ou na thread principal. */
+export function computeDigitView(input: DigitComputeInput): DigitLabView {
+  const { sym, digits, keys, payouts } = input;
+  const a = analyzeDigitPeriods(digits, keys, { payoutFor: (k) => payouts[k] ?? null, galeMult: input.galeMult, maxGales: input.maxGales, z: input.z, minCycles: input.minCycles });
+  const noPayout = keys.length > 0 && keys.every(k => payouts[k] === null);
+  return {
+    sym, ticks: digits.length, rows: a.rows, periodTicks: a.periodTicks, payouts,
+    payoutSource: input.fixed ? 'fixo' : 'real', galeMult: input.galeMult, maxGales: input.maxGales,
+    neededTicks: Math.ceil(input.minCycles * TICKS_PER_CYCLE),
+    reason: noPayout ? 'Sem payout dos contratos: conecte a conta ou fixe um payout para calcular o lucro.'
+      : keys.length === 0 ? 'Nenhum contrato ativo.' : null,
+  };
+}
+
+/** Recálculo pedido e ainda não gravado: `commit` com o resultado ou `abort`. */
+export interface DigitJob {
+  sym: string;
+  input: DigitComputeInput;
+  seq: number;
+  size: number;
+  version: number;
+}
+
 /** Análise por dígitos de uma volatilidade, com cache por número de ticks (plano 2026-12-10). */
 export class DigitLabAnalyzer {
   private settings: DigitLabSettings;
   private version = 0;
   private cache = new Map<string, { seq: number; size: number; version: number; view: DigitLabView }>();
+  /** Um job por volatilidade de cada vez (o worker devolve depois). */
+  private pending = new Map<string, DigitJob>();
 
   constructor(private deps: DigitLabDeps, settings: DigitLabSettings) {
     this.settings = { ...settings };
@@ -78,7 +118,40 @@ export class DigitLabAnalyzer {
     if (!same) this.version++;
   }
 
+  /** Síncrono: recalcula na hora quando é preciso (testes e ambiente sem worker). */
   view(sym: string, force = false): DigitLabView {
+    const job = this.due(sym, force);
+    if (!job) return this.cache.get(sym)!.view;
+    const view = computeDigitView(job.input);
+    this.store(job, view);
+    return view;
+  }
+
+  /** Assíncrono: o job do recálculo, ou null se o cache vale ou já há job desta volatilidade. */
+  request(sym: string, force = false): DigitJob | null {
+    if (this.pending.has(sym)) return null;
+    const job = this.due(sym, force);
+    if (job) this.pending.set(sym, job);
+    return job;
+  }
+
+  /** Grava o resultado do job; false = a config mudou no meio (resultado descartado). */
+  commit(job: DigitJob, view: DigitLabView): boolean {
+    if (this.pending.get(job.sym) === job) this.pending.delete(job.sym);
+    if (job.version !== this.version) return false;
+    this.store(job, view);
+    return true;
+  }
+
+  abort(job: DigitJob): void {
+    if (this.pending.get(job.sym) === job) this.pending.delete(job.sym);
+  }
+
+  private store(job: DigitJob, view: DigitLabView): void {
+    this.cache.set(job.sym, { seq: job.seq, size: job.size, version: job.version, view });
+  }
+
+  private due(sym: string, force: boolean): DigitJob | null {
     const seq = this.deps.getTickSeq(sym);
     const size = this.deps.getHistorySize(sym);
     const c = this.cache.get(sym);
@@ -88,25 +161,16 @@ export class DigitLabAnalyzer {
     // oscilação normal da cotação espera o próximo recálculo
     const payoutMoved = c !== undefined && this.settings.payout === null
       && this.settings.keys.some(k => (this.deps.getPayout(sym, k) === null) !== ((c.view.payouts[k] ?? null) === null));
-    if (!force && c && !reloaded && !payoutMoved && c.version === this.version && seq - c.seq < this.settings.recalcEvery) return c.view;
-    const view = this.compute(sym);
-    this.cache.set(sym, { seq, size, version: this.version, view });
-    return view;
-  }
-
-  private compute(sym: string): DigitLabView {
+    if (!force && c && !reloaded && !payoutMoved && c.version === this.version && seq - c.seq < this.settings.recalcEvery) return null;
     const s = this.settings;
-    const digits = this.deps.getDigits(sym);
     const payouts: Record<string, number | null> = {};
     for (const k of s.keys) payouts[k] = s.payout ?? this.deps.getPayout(sym, k);
-    const a = analyzeDigitPeriods(digits, s.keys, { payoutFor: (k) => payouts[k] ?? null, galeMult: s.galeMult, maxGales: s.maxGales, z: s.z, minCycles: s.minCycles });
-    const noPayout = s.keys.length > 0 && s.keys.every(k => payouts[k] === null);
     return {
-      sym, ticks: digits.length, rows: a.rows, periodTicks: a.periodTicks, payouts,
-      payoutSource: s.payout === null ? 'real' : 'fixo', galeMult: s.galeMult, maxGales: s.maxGales,
-      neededTicks: Math.ceil(s.minCycles * TICKS_PER_CYCLE),
-      reason: noPayout ? 'Sem payout dos contratos: conecte a conta ou fixe um payout para calcular o lucro.'
-        : s.keys.length === 0 ? 'Nenhum contrato ativo.' : null,
+      sym, seq, size, version: this.version,
+      input: {
+        sym, digits: this.deps.getDigits(sym), keys: s.keys.slice(), payouts, fixed: s.payout !== null,
+        galeMult: s.galeMult, maxGales: s.maxGales, z: s.z, minCycles: s.minCycles,
+      },
     };
   }
 }

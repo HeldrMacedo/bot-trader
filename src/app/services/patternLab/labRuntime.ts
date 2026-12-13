@@ -2,6 +2,7 @@ import { MARKETS } from '../derivMarkets';
 import { activeContractKeys } from './contracts';
 import { loadHistory, type HistoryDeps } from './historyLoader';
 import { disposeDiscoveryWorker } from './discoveryRunner';
+import { disposeDigitWorker, runDigitCompute } from '../digitLab/digitRunner';
 import { PatternLabEngine } from './PatternLabEngine';
 import { createPayoutPoller, type PayoutPoller } from './payoutPoller';
 import type { TickStore } from './tickStore';
@@ -82,7 +83,7 @@ export class LabRuntime {
     this.poller = null;
     const engine = this.engine;
     const store = this.store;
-    void (engine ? engine.whenIdle().then(() => engine.flush()) : Promise.resolve()).finally(() => { store?.close(); disposeDiscoveryWorker(); });
+    void (engine ? engine.whenIdle().then(() => engine.flush()) : Promise.resolve()).finally(() => { store?.close(); disposeDiscoveryWorker(); disposeDigitWorker(); });
     this.engine = null;
     this.store = null;
     this.pendingCfg = null;
@@ -109,7 +110,7 @@ export class LabRuntime {
     }
     this.store = store;
     if (this.pendingCfg) { cfg = { ...cfg, ...this.pendingCfg }; this.pendingCfg = null; }
-    const engine = new PatternLabEngine(cfg, { store, now: this.deps.now });
+    const engine = new PatternLabEngine(cfg, { store, now: this.deps.now, digitCompute: runDigitCompute });
     this.engine = engine;
     await engine.loadPaper();
     await engine.loadLab();

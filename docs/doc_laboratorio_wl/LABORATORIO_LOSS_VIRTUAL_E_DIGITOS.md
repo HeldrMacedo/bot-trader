@@ -78,6 +78,10 @@ Cache por volatilidade. Recalcula quando:
 - mudou algum parâmetro acima ou os contratos ativos;
 - o botão **Analisar agora** é usado (força o cálculo).
 
+### Onde o cálculo roda (`digitRunner.ts`, `digit.worker.ts`)
+
+Na página, o recálculo vai para um Web Worker (um para as 7 volatilidades): o tick só envia o job e o ranking e as indicações chegam depois. Cada volatilidade tem no máximo um job em andamento; enquanto ele não volta, "Analisar agora" não pede outro para ela. Resultado que chega depois de um LIMPAR ou de uma mudança de parâmetro é descartado, e o próximo tick pede de novo. Se o worker falhar (erro ou 60 s sem resposta), ele é desligado e o cálculo passa a rodar na thread principal (~138 ms por volatilidade com 20.000 ticks e 19 contratos). O engine recebe o runner por injeção (`LabDeps.digitCompute`); sem ele (testes) o cálculo é síncrono dentro do tick.
+
 ### Cuidado com a amostra
 
 Cada sequência aparece cerca de uma vez a cada 1.000 ticks. Com 20.000 ticks, são uns 15 ciclos de gale por sequência. Com 1.000 sequências × vários contratos, dezenas vão parecer lucrativas por sorte. O ranking só indica candidatos; quem prova é a validação sombra (SPRT com ticks depois do corte), que leva horas ou dias para uma sequência de dígitos.

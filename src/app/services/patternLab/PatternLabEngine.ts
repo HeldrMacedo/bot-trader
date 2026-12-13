@@ -17,7 +17,7 @@ import { rngHealth, type RngHealth } from './rngHealth';
 import { buildSymRanking, compareRanked, mergeOrigins } from './ranking';
 import { breakEven, isForming, naturalRate, normalizePattern, rawMaxLossRun, scanPatterns, scorePattern, toTape } from './patternMath';
 import type { TickStore } from './tickStore';
-import { DigitLabAnalyzer, digitSettingsOf, type DigitLabView } from '../digitLab/DigitLabAnalyzer';
+import { DigitLabAnalyzer, computeDigitView, digitSettingsOf, type DigitComputeInput, type DigitJob, type DigitLabView } from '../digitLab/DigitLabAnalyzer';
 import { nominate, DIGIT_PICKS_PER_SYM } from '../digitLab/nominate';
 import { patternFamily } from './patternKind';
 import { validatePattern } from './patternMath';
@@ -220,6 +220,11 @@ export interface LabDeps {
   now(): number;
   /** Seed do grupo de controle (testes). Padrão: o relógio no nascimento do engine. */
   seed?: number;
+  /**
+   * Recálculo de dígitos fora da thread principal (o runtime passa o worker, dívida 46).
+   * Ausente: o cálculo roda síncrono dentro do tick.
+   */
+  digitCompute?: (input: DigitComputeInput) => Promise<DigitLabView>;
 }
 
 const PAPER_STATE_KEY = 'bb2_lab_paper';
@@ -651,11 +656,34 @@ export class PatternLabEngine {
 
   // ── interno ──
 
-  /** Recalcula o ranking de dígitos do sym quando o analisador decide e indica os candidatos. */
+  /**
+   * Recalcula o ranking de dígitos do sym quando o analisador decide. Com `deps.digitCompute` (worker)
+   * o cálculo sai da thread principal e o resultado chega depois (dívida 46); sem ele é síncrono.
+   */
   private runDigits(sym: string, force = false): void {
     try {
-      const v = this.digitAnalyzer.view(sym, force);
-      if (v === this.digitViews[sym]) return;
+      const job = this.digitAnalyzer.request(sym, force);
+      if (!job) return;
+      const compute = this.deps.digitCompute;
+      if (!compute) {
+        this.applyDigits(job, computeDigitView(job.input));
+        return;
+      }
+      const gen = this.dataGen;
+      compute(job.input).then((v) => {
+        if (gen !== this.dataGen) { this.digitAnalyzer.abort(job); return; } // LIMPAR no meio: dados apagados
+        if (this.applyDigits(job, v)) this.notify();
+      }, () => this.digitAnalyzer.abort(job));
+    } catch {
+      // a análise de dígitos nunca pode parar a gravação dos ticks
+    }
+  }
+
+  /** Grava o ranking e indica os candidatos ao livro; false = resultado descartado (config mudou). */
+  private applyDigits(job: DigitJob, v: DigitLabView): boolean {
+    try {
+      if (!this.digitAnalyzer.commit(job, v)) return false;
+      const sym = job.sym;
       this.digitViews[sym] = v;
       this.bump(sym);
       const picks = nominate(v.rows, {
@@ -668,8 +696,9 @@ export class PatternLabEngine {
       let added = 0;
       for (const r of picks) if (this.book.addDigit(sym, r.key, r.seq, ctx)) added++;
       if (added) this.touchLab(false);
+      return true;
     } catch {
-      // a análise de dígitos nunca pode parar a gravação dos ticks
+      return false;
     }
   }
 
