@@ -1,6 +1,6 @@
 # Spec — modo Dígitos com entradas (Laboratório W/L)
 
-Data: 2026-12-11. Estado: fase 1 implementada ([plano](../exec-plans/active/2026-12-11-digitos-com-entradas.md)); gate em papel pendente; fase 2 (REAL) não iniciada.
+Data: 2026-12-11. Estado: fases 1 e 2 implementadas ([plano](../exec-plans/active/2026-12-11-digitos-com-entradas.md)); gate em papel e gate na conta virtual da Deriv pendentes. A fase 2 foi implementada antes do gate em papel, a pedido do usuário (2026-12-12).
 Plano de execução (a escrever): `docs/exec-plans/active/2026-12-11-digitos-com-entradas.md`.
 Contexto do modo atual: [LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md](LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md) e [guia](GUIA_LABORATORIO_WL.md), seções 4 e 5.
 
@@ -100,7 +100,7 @@ Por volatilidade, como o `DigitLabAnalyzer` atual: a cada `digitRecalcEvery` tic
 - **Troca de modo:** novo `requestAnalysisMode(mode)`. Com entrada aberta ou gale > 0 recusa com "Ciclo em andamento: termine o gale antes de trocar de modo." O seletor da tela usa esse método em vez de `updateConfig`.
 - **Automático:** `autoCandidates` só inclui padrões da família do modo ativo.
 - **Manual:** `selectManual` recusa padrão da outra família ("Padrão de dígito: troque para o modo Dígitos." / "Padrão W/L: troque para o modo W/L.").
-- **REAL na fase 1:** `requestMode('REAL')` é recusado com o modo Dígitos ativo, e `requestAnalysisMode('digits')` é recusado com o REAL ligado: "Padrões de dígito operam só em papel nesta versão." Na fase 2 as duas recusas saem e padrão de dígito opera no REAL só em APROVADO com margem validada > 0, no automático e no manual. A confirmação que hoje deixa o manual operar um padrão W/L sem validação **não vale** para padrão de dígito (D8).
+- **REAL na fase 1 (substituído pela fase 2, implementada):** `requestMode('REAL')` é recusado com o modo Dígitos ativo, e `requestAnalysisMode('digits')` é recusado com o REAL ligado: "Padrões de dígito operam só em papel nesta versão." Na fase 2 as duas recusas saem e padrão de dígito opera no REAL só em APROVADO com margem validada > 0, no automático e no manual. A confirmação que hoje deixa o manual operar um padrão W/L sem validação **não vale** para padrão de dígito (D8).
 - **Ciclo preso:** `abandonStaleCycle` sem mudança (padrão em gale fora do status aceito encerra o ciclo).
 - **Sem mudança:** loss virtual (o id `sym|key|pattern` já serve), pausa por volatilidade, stops, grupo de controle, ledger e CSV, executor do REAL próprio, trava entre módulos.
 - **Descoberta W/L:** não é afetada. `activeCount` e `makeRoom` do livro só consideram `origin === 'gerado'`; a cota de dígitos é contada à parte.

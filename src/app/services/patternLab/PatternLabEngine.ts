@@ -102,7 +102,8 @@ export interface VirtualLossItem {
 }
 
 /** Recusa do REAL para padrões de dígito na fase 1 (spec dígitos D8). */
-export const DIGITS_PAPER_ONLY = 'Padrões de dígito operam só em papel nesta versão.';
+/** Sequência de dígito no REAL não tem o caminho de confirmação do W/L (spec dígitos 5.4, fase 2). */
+export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quando APROVADA com margem validada positiva.';
 
 /** Linha de um padrão de dígito do livro no card da volatilidade (spec dígitos 6). */
 export interface DigitPatternRow {
@@ -490,6 +491,9 @@ export class PatternLabEngine {
     }
     const pat = fam === 'digits' ? sel.pattern : normalizePattern(sel.pattern);
     const id = patternId(sel.sym, sel.key, pat);
+    if (fam === 'digits' && this.operator.mode === 'REAL' && !this.realSafe(id)) {
+      return { ok: false, reason: DIGIT_REAL_NEEDS_APPROVED };
+    }
     if (this.operator.mode === 'REAL' && !this.realSafe(id)) {
       if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
     }
@@ -1084,7 +1088,9 @@ export class PatternLabEngine {
     const sel = op.selection;
     if (this.cfg.exec !== 'manual' || op.mode !== 'REAL' || !sel || op.galeLevel > 0) return null;
     const id = patternId(sel.sym, sel.key, sel.pattern);
-    if (this.realSafe(id) || this.realAck === id) return null;
+    if (this.realSafe(id)) return null;
+    if (patternFamily(sel.pattern) === 'digits') return DIGIT_REAL_NEEDS_APPROVED;
+    if (this.realAck === id) return null;
     return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
   }
 
@@ -1110,12 +1116,10 @@ export class PatternLabEngine {
     if (mode === this.cfg.analysisMode) return null;
     const op = this.operator;
     if (op.hasPending() || op.galeLevel > 0) return 'Ciclo em andamento: termine o gale antes de trocar de modo.';
-    if (mode === 'digits' && (op.mode === 'REAL' || this.pendingMode === 'REAL')) return DIGITS_PAPER_ONLY;
     return null;
   }
 
   requestMode(mode: LabMode, opts: { confirmUnvalidated?: boolean } = {}): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean } {
-    if (mode === 'REAL' && this.cfg.analysisMode === 'digits') return { ok: false, reason: DIGITS_PAPER_ONLY };
     const op = this.operator;
     if (mode === 'REAL') {
       if (!this.bridge) return { ok: false, reason: 'Ponte com o engine real indisponível.' };
@@ -1125,6 +1129,7 @@ export class PatternLabEngine {
       const sel = op.selection;
       if (this.cfg.exec === 'manual' && sel && op.mode !== 'REAL') {
         const id = patternId(sel.sym, sel.key, sel.pattern);
+        if (patternFamily(sel.pattern) === 'digits' && !this.realSafe(id)) return { ok: false, reason: DIGIT_REAL_NEEDS_APPROVED };
         if (!this.realSafe(id) && this.realAck !== id) {
           if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
           this.realAck = id;

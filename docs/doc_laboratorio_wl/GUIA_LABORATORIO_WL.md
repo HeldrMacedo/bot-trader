@@ -9,7 +9,7 @@ O laboratório transforma cada dígito de cada volatilidade em **W** (o contrato
 | Modo | O que analisa | Opera? |
 |------|---------------|--------|
 | **W/L** | Padrões de 4 a 8 resultados W/L por volatilidade × contrato | Sim: papel (simulado) ou REAL |
-| **Dígitos** | Sequências de 3 dígitos crus (ex.: `5 2 2`) seguidas de entrada num contrato | Sim: só papel nesta versão (REAL na fase 2) |
+| **Dígitos** | Sequências de 3 dígitos crus (ex.: `5 2 2`) seguidas de entrada num contrato | Sim: papel; REAL só para sequência APROVADA com margem validada > 0 |
 
 As volatilidades são analisadas **separadas**: R_100, R_75, R_50, R_25, R_10, RDBEAR e RDBULL têm, cada uma, seus padrões e seu ranking, também separados por contrato.
 
@@ -139,7 +139,7 @@ Na seção **Pausar volatilidade depois de**. Gatilho: estouro do gale ou N loss
 
 ## 5. Modo Dígitos
 
-Especificação: [SPEC_DIGITOS_COM_ENTRADAS.md](SPEC_DIGITOS_COM_ENTRADAS.md). Estado: fase 1 (entradas só em papel).
+Especificação: [SPEC_DIGITOS_COM_ENTRADAS.md](SPEC_DIGITOS_COM_ENTRADAS.md). Estado: fases 1 (papel) e 2 (REAL para sequência APROVADA) implementadas; os gates manuais estão pendentes.
 
 ### 5.1 O que mede
 
@@ -173,7 +173,7 @@ Isso ainda é dentro da amostra. Quem decide é a **validação sombra** (SPRT s
 - **Papel manual:** botão **Operar em papel** na linha da sequência. A entrada sai na próxima formação.
 - **Automático:** escolhe só entre os padrões da família do modo ativo, pelas mesmas regras do W/L.
 - **Loss virtual e pausa por volatilidade** valem igual ao W/L.
-- **REAL:** recusado no modo Dígitos ("Padrões de dígito operam só em papel nesta versão."). A fase 2 libera o REAL para sequência APROVADA, depois do gate em papel.
+- **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta escolhida na página (virtual ou real).
 
 ### 5.4 Tela
 

@@ -3,7 +3,7 @@
 Referência técnica das duas extensões do [Laboratório de Padrões W/L](README.md), entregues em 2026-12-10. Para o uso na tela, veja o [guia](GUIA_LABORATORIO_WL.md) (seções 4.4 e 5). Pendências em aberto:
 - [loss virtual](../exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md) (LV1–LV7) e gate manual em papel;
 - [modo por dígitos](../exec-plans/active/2026-12-10-modo-digitos-laboratorio.md) (DG1–DG10) e gate manual;
-- [dígitos com entradas](../exec-plans/active/2026-12-11-digitos-com-entradas.md) ([spec](SPEC_DIGITOS_COM_ENTRADAS.md)): fase 1 (papel) implementada; falta o gate em papel e a fase 2 (REAL).
+- [dígitos com entradas](../exec-plans/active/2026-12-11-digitos-com-entradas.md) ([spec](SPEC_DIGITOS_COM_ENTRADAS.md)): fases 1 (papel) e 2 (REAL para sequência APROVADA) implementadas; faltam os gates manuais (papel e conta virtual da Deriv).
 
 ## Loss virtual por padrão (`patternLab/virtualLoss.ts`)
 
@@ -25,7 +25,7 @@ Antes de abrir um ciclo, o padrão precisa acumular N losses virtuais. Só exist
 
 ## Modo de análise por dígitos (`services/digitLab/`)
 
-A análise roda nas 7 volatilidades, nos dois modos. O seletor **W/L | Dígitos** escolhe a família que opera (spec D5): a troca é recusada com ciclo de gale aberto. As sequências indicadas entram no livro de padrões com origem `digitos`, passam pela validação sombra e operam **só em papel** nesta versão (fase 1; o REAL é recusado com `Padrões de dígito operam só em papel nesta versão.`). Especificação: [SPEC_DIGITOS_COM_ENTRADAS.md](SPEC_DIGITOS_COM_ENTRADAS.md).
+A análise roda nas 7 volatilidades, nos dois modos. O seletor **W/L | Dígitos** escolhe a família que opera (spec D5): a troca é recusada com ciclo de gale aberto. As sequências indicadas entram no livro de padrões com origem `digitos`, passam pela validação sombra e operam em papel e, no REAL, só quando APROVADAS com margem validada > 0, sem a confirmação que o W/L tem para padrão sem validação (fase 2; recusa: `Sequência de dígito no REAL só quando APROVADA com margem validada positiva.`). Especificação: [SPEC_DIGITOS_COM_ENTRADAS.md](SPEC_DIGITOS_COM_ENTRADAS.md).
 
 ### Parâmetros
 

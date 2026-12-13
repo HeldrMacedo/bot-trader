@@ -1898,10 +1898,13 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | 2026-12-11 | 9 | (este commit) | Desempenho: 138 ms com 19 contratos (dívida 46); docs |
 | 2026-12-11 | Revisão final | (commit seguinte) | `restorePaper` soltava a sequência de dígito travada ao recarregar (Foco da revisão 2); corrigido com teste no engine |
 | 2026-12-11 | `npm test` | — | 149 arquivos: 145 passam; as falhas são de tempo/timeout sob carga (`bearBot2EntryScore`, `labEngine` desempenho, `digitLabAnalyzer` 19 contratos) e passam rodadas sozinhas |
+| 2026-12-12 | 10 | (este commit) | REAL para sequência APROVADA com margem > 0; `DIGITS_PAPER_ONLY` vira `DIGIT_REAL_NEEDS_APPROVED`; teste extra: ligar o REAL com sequência travada sem aprovação |
 
 ## Log de decisões
 
 - 2026-12-11: plano escrito a partir do spec. A cota de dígitos conta CANDIDATO, EM PROVA, APROVADO e EM QUEDA (o limite W/L `maxActivePatterns` conta só CANDIDATO e EM PROVA).
 - 2026-12-11: exportação de padrões ignora os de dígito (o formato e a importação só conhecem W/L).
 - 2026-12-11: na fase 2, padrão de dígito no REAL manual não tem o caminho de confirmação do W/L (spec 5.4).
+- 2026-12-12: a Tarefa 10 foi executada antes do gate da fase 1, a pedido do usuário ("siga com a proxima fase"). A trava no código continua: no REAL, sequência de dígito só opera APROVADA com margem validada > 0. Os dois gates manuais (papel e conta virtual) seguem pendentes; o plano fica em `active/` até eles.
+- 2026-12-12: `manualRealBlock` também recusa sequência de dígito fora de APROVADO (com o texto da fase 2), mesmo com `realAck` de uma confirmação antiga.
 - 2026-12-11 (execução): `labDigitCards.test.tsx` precisou de `// @vitest-environment jsdom`; o seletor usa `'reason' in r` porque o TS do projeto não estreita a união por `ok`.

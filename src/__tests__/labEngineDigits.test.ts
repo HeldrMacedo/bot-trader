@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PatternLabEngine, DIGITS_PAPER_ONLY, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
 
@@ -100,19 +100,36 @@ describe('engine — modo que opera (spec dígitos D5)', () => {
   });
 });
 
-describe('engine — REAL na fase 1 (spec dígitos D8)', () => {
-  it('REAL recusado no modo Dígitos', () => {
-    const e = make();
-    e.setRealBridge(BRIDGE);
-    e.updateConfig({ analysisMode: 'digits' });
-    expect(e.requestMode('REAL')).toEqual({ ok: false, reason: DIGITS_PAPER_ONLY });
-  });
+const DIGIT_REAL = 'Sequência de dígito no REAL só quando APROVADA com margem validada positiva.';
 
-  it('com REAL ligado, trocar para Dígitos é recusado', () => {
+describe('engine — REAL de dígitos (fase 2, spec dígitos D8)', () => {
+  it('modo Dígitos pode ligar o REAL; a troca de modo com REAL ligado é aceita', () => {
     const e = make();
     e.setRealBridge(BRIDGE);
     expect(e.requestMode('REAL').ok).toBe(true);
-    expect(e.analysisModeBlock('digits')).toBe(DIGITS_PAPER_ONLY);
+    expect(e.analysisModeBlock('digits')).toBeNull();
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(e.requestMode('REAL').ok).toBe(true);
+  });
+
+  it('manual REAL: sequência sem APROVADO com margem > 0 é recusada, sem confirmação', () => {
+    const e = make();
+    feed(e, [5]);
+    e.setRealBridge(BRIDGE);
+    e.updateConfig({ analysisMode: 'digits' });
+    e.requestMode('REAL');
+    const r = e.selectManual({ sym: SYM, key: KEY, pattern: '587' }, { confirmUnvalidated: true });
+    expect(r).toEqual({ ok: false, reason: DIGIT_REAL });
+  });
+
+  it('ligar o REAL com sequência de dígito travada sem aprovação é recusado, mesmo confirmando', () => {
+    const e = make();
+    feed(e, [5]);
+    e.setRealBridge(BRIDGE);
+    e.updateConfig({ analysisMode: 'digits' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: '587' }).ok).toBe(true);
+    expect(e.requestMode('REAL', { confirmUnvalidated: true })).toEqual({ ok: false, reason: DIGIT_REAL });
+    expect(e.getView().exec.mode).toBe('PAPEL');
   });
 });
 
