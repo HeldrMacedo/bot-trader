@@ -71,6 +71,26 @@ describe('engine — análise de dígitos no worker (dívida 46)', () => {
     expect(h.calls).toHaveLength(2);
   });
 
+  it('Analisar agora com job em andamento recalcula assim que ele volta', async () => {
+    const e = make();
+    feed(e, [5]);
+    e.analyzeDigitsNow();
+    const r100 = () => h.calls.filter(c => c.input.sym === SYM);
+    expect(r100()).toHaveLength(1);
+    r100()[0].resolve(computeDigitView(r100()[0].input));
+    await flush();
+    expect(r100()).toHaveLength(2);
+  });
+
+  it('Analisar agora com job que falha também recalcula', async () => {
+    const e = make();
+    feed(e, [5]);
+    e.analyzeDigitsNow();
+    h.calls.find(c => c.input.sym === SYM)!.reject(new Error('timeout'));
+    await flush();
+    expect(h.calls.filter(c => c.input.sym === SYM)).toHaveLength(2);
+  });
+
   it('sem digitCompute o cálculo segue síncrono no tick', () => {
     const e = make(false);
     feed(e, [5]);

@@ -103,6 +103,8 @@ export class DigitLabAnalyzer {
   private cache = new Map<string, { seq: number; size: number; version: number; view: DigitLabView }>();
   /** Um job por volatilidade de cada vez (o worker devolve depois). */
   private pending = new Map<string, DigitJob>();
+  /** "Analisar agora" pedido com job em andamento: recalcula quando ele voltar. */
+  private rerun = new Set<string>();
 
   constructor(private deps: DigitLabDeps, settings: DigitLabSettings) {
     this.settings = { ...settings };
@@ -129,7 +131,10 @@ export class DigitLabAnalyzer {
 
   /** Assíncrono: o job do recálculo, ou null se o cache vale ou já há job desta volatilidade. */
   request(sym: string, force = false): DigitJob | null {
-    if (this.pending.has(sym)) return null;
+    if (this.pending.has(sym)) {
+      if (force) this.rerun.add(sym);
+      return null;
+    }
     const job = this.due(sym, force);
     if (job) this.pending.set(sym, job);
     return job;
@@ -145,6 +150,11 @@ export class DigitLabAnalyzer {
 
   abort(job: DigitJob): void {
     if (this.pending.get(job.sym) === job) this.pending.delete(job.sym);
+  }
+
+  /** true (uma vez) se houve um recálculo forçado enquanto o job do sym estava em andamento. */
+  takeRerun(sym: string): boolean {
+    return this.rerun.delete(sym);
   }
 
   private store(job: DigitJob, view: DigitLabView): void {

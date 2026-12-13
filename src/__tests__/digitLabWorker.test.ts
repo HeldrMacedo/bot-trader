@@ -37,6 +37,16 @@ describe('DigitLabAnalyzer — job assíncrono', () => {
     expect(a.request('R_100')).not.toBeNull();
   });
 
+  it('force com job em andamento fica marcado: takeRerun devolve true uma vez', () => {
+    const { a } = analyzer();
+    const job = a.request('R_100')!;
+    expect(a.takeRerun('R_100')).toBe(false);
+    expect(a.request('R_100', true)).toBeNull();
+    a.commit(job, computeDigitView(job.input));
+    expect(a.takeRerun('R_100')).toBe(true);
+    expect(a.takeRerun('R_100')).toBe(false);
+  });
+
   it('config mudou durante o job: o resultado é descartado e o próximo request recalcula', () => {
     const { a } = analyzer();
     const job = a.request('R_100')!;

@@ -670,10 +670,12 @@ export class PatternLabEngine {
         return;
       }
       const gen = this.dataGen;
-      compute(job.input).then((v) => {
-        if (gen !== this.dataGen) { this.digitAnalyzer.abort(job); return; } // LIMPAR no meio: dados apagados
-        if (this.applyDigits(job, v)) this.notify();
-      }, () => this.digitAnalyzer.abort(job));
+      const settle = (v: DigitLabView | null) => {
+        if (v && gen === this.dataGen && this.applyDigits(job, v)) this.notify();
+        else this.digitAnalyzer.abort(job); // LIMPAR no meio (dados apagados), falha ou config nova
+        if (this.digitAnalyzer.takeRerun(sym)) this.runDigits(sym, true);
+      };
+      compute(job.input).then(settle, () => settle(null));
     } catch {
       // a análise de dígitos nunca pode parar a gravação dos ticks
     }
