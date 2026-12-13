@@ -70,9 +70,6 @@ export interface LabConfig {
   autoOnlyContract: string | null;
   preferLowestCost: boolean;
   onlyLowestCostN: number | null;
-  manualSelection: { sym: string; contractKey: string; pattern: string } | null;
-  manualSym: string;
-  manualSymLocked: boolean;
   manualPatterns: ManualPattern[];
   topN: 5 | 10;
   /** Loss virtual por padrão (plano 2026-12-10): mesmas regras do clássico, contador por volatilidade. */
@@ -142,9 +139,6 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
   autoOnlyContract: null,
   preferLowestCost: false,
   onlyLowestCostN: null,
-  manualSelection: null,
-  manualSym: 'all',
-  manualSymLocked: false,
   manualPatterns: [],
   topN: 5,
   vlOn: false,

@@ -100,7 +100,6 @@ export interface VirtualLossItem {
   count: number; need: number; seen: number; open: boolean;
 }
 
-/** Recusa do REAL para padrões de dígito na fase 1 (spec dígitos D8). */
 /** Sequência de dígito no REAL não tem o caminho de confirmação do W/L (spec dígitos 5.4, fase 2). */
 export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quando APROVADA com margem validada positiva.';
 
@@ -248,7 +247,8 @@ const PAPER_RECORDS_IN_VIEW = 100;
 
 /**
  * Orquestrador do Laboratório de Padrões. Sem React, sem WebSocket, sem window.
- * Fase 1: coleta (buffers), fitas W/L e métricas da janela. Não opera.
+ * Coleta os ticks, monta as views, roda a descoberta e a validação sombra, opera o papel e o REAL
+ * (pela ponte) e a análise de dígitos.
  */
 export class PatternLabEngine {
   private cfg: LabConfig;

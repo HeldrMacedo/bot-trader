@@ -11,7 +11,7 @@ export interface RankedRow {
   key: string;
   pattern: string;
   origins: PatternOrigin[];
-  /** null = padrão da janela, sem ciclo de vida (a Fase 3 preenche). */
+  /** null = padrão da janela, sem ciclo de vida. */
   status: LabStatus | null;
   stats: ScoredStats;
   forming: boolean;

@@ -131,3 +131,13 @@ describe('clampLabConfig', () => {
     expect(clampLabConfig({ contracts: 'x' as any }).contracts).toEqual(DEFAULT_LAB_CONFIG.contracts);
   });
 });
+
+describe('clampLabConfig — campos sem uso (dívida 45)', () => {
+  it('config salva com manualSym, manualSymLocked e manualSelection volta sem eles', () => {
+    const old = { ...DEFAULT_LAB_CONFIG, manualSym: 'R_100', manualSymLocked: true, manualSelection: { sym: 'R_100', contractKey: 'over:1', pattern: 'WWWL' } };
+    const c = clampLabConfig(old as Partial<typeof DEFAULT_LAB_CONFIG>) as unknown as Record<string, unknown>;
+    expect('manualSym' in c).toBe(false);
+    expect('manualSymLocked' in c).toBe(false);
+    expect('manualSelection' in c).toBe(false);
+  });
+});
