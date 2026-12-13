@@ -1900,7 +1900,9 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | 2026-12-11 | `npm test` | — | 149 arquivos: 145 passam; as falhas são de tempo/timeout sob carga (`bearBot2EntryScore`, `labEngine` desempenho, `digitLabAnalyzer` 19 contratos) e passam rodadas sozinhas |
 | 2026-12-12 | 10 | 57f491a | REAL para sequência APROVADA com margem > 0; `DIGITS_PAPER_ONLY` vira `DIGIT_REAL_NEEDS_APPROVED`; teste extra: ligar o REAL com sequência travada sem aprovação |
 | 2026-12-12 | Pendência | d389103 | Log/CSV da entrada de dígito com as métricas do ranking de dígitos (antes saíam vazias) |
-| 2026-12-12 | Dívida 46 | (este commit) | Recálculo de dígitos no Web Worker (`digit.worker.ts`, `digitRunner.ts`), injetado no engine por `LabDeps.digitCompute`; sem ele, síncrono |
+| 2026-12-12 | Dívida 46 | 83482fe | Recálculo de dígitos no Web Worker (`digit.worker.ts`, `digitRunner.ts`), injetado no engine por `LabDeps.digitCompute`; sem ele, síncrono |
+| 2026-12-12 | Risco | d8f79ab | "Analisar agora" com recálculo em andamento recalcula quando ele volta |
+| 2026-12-12 | Dívida 45 | 35ff687, 0371585, 5e66a11 | Runner da descoberta injetado (`LabDeps.discovery`); sai `manualSym`, `manualSymLocked` e `manualSelection`; views em `labViews.ts` (engine ~1.570 → ~1.280 linhas) |
 
 ## Log de decisões
 

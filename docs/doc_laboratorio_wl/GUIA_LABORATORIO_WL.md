@@ -214,7 +214,8 @@ Cada sequência aparece cerca de uma vez a cada 1.000 ticks e um ciclo de gale l
 
 | Parte | Arquivo |
 |-------|---------|
-| Motor do laboratório (puro) | `src/app/services/patternLab/PatternLabEngine.ts` |
+| Motor do laboratório (puro) | `src/app/services/patternLab/PatternLabEngine.ts` (estado, caches e operação) e `labViews.ts` (tipos e montadores das views, funções puras) |
+| Workers e onde são ligados | `patternLab/discoveryRunner.ts` e `discovery.worker.ts` (descoberta), `digitLab/digitRunner.ts` e `digit.worker.ts` (dígitos); o `patternLab/labRuntime.ts` injeta os dois no engine (`LabDeps.discovery`, `LabDeps.digitCompute`) |
 | Estatística (Wilson, BH, SPRT, qui-quadrado) | `src/app/services/patternLab/stats.ts` |
 | Descoberta e ciclo de vida | `patternLab/discovery.ts`, `validation.ts`, `lifecycle.ts` |
 | Operador (papel, gale, decisão) | `patternLab/decision.ts`, `ledger.ts` |
