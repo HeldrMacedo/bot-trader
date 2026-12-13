@@ -169,10 +169,11 @@ Isso ainda é dentro da amostra. Quem decide é a **validação sombra** (SPRT s
 
 ### 5.3 Operar
 
-- O seletor **W/L | Dígitos** escolhe a família que opera. A troca é recusada com ciclo de gale aberto ("Ciclo em andamento: termine o gale antes de trocar de modo.") e, na fase 1, com o REAL ligado.
+- O seletor **W/L | Dígitos** escolhe a família que opera. A troca é recusada com ciclo de gale aberto ("Ciclo em andamento: termine o gale antes de trocar de modo.").
 - **Papel manual:** botão **Operar em papel** na linha da sequência. A entrada sai na próxima formação.
 - **Automático:** escolhe só entre os padrões da família do modo ativo, pelas mesmas regras do W/L.
 - **Loss virtual e pausa por volatilidade** valem igual ao W/L.
+- **Log e CSV:** a entrada de uma sequência de dígito grava as métricas do último ranking de dígitos: `posicao_ranking` é a posição no ranking da volatilidade, `wilson`, `margem` (sempre `estimada` antes da validação) e `expectativa_por_1` vêm do histórico inteiro analisado, e `janela` é o número de ticks desse histórico. Com a sequência validada, valem as métricas validadas, como no W/L.
 - **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta escolhida na página (virtual ou real).
 
 ### 5.4 Tela

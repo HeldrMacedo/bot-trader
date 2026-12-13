@@ -1265,6 +1265,7 @@ export class PatternLabEngine {
 
   /** Métricas do item 18 no instante da entrada (a margem aqui é sempre ESTIMADA: fase sem validação). */
   private buildPatternMeta(sel: OperatorSelection): LabTradeMeta {
+    if (patternFamily(sel.pattern) === 'digits') return this.buildDigitMeta(sel);
     const view = this.rankingView(sel.sym);
     const ranking = buildSymRanking(view, { topN: 1000, contractFilter: null, maxGales: this.cfg.maxGales, galeMult: this.cfg.galeMult }).exploratory;
     const idx = ranking.findIndex(r => r.key === sel.key && r.pattern === sel.pattern);
@@ -1272,8 +1273,7 @@ export class PatternLabEngine {
     // As métricas são sempre da janela atual (com o tick que completou o padrão); só a posição
     // e a origem vêm do ranking, que pode estar alguns ticks atrás (#21).
     const stats = this.windowStats(sel.sym, sel.key, sel.pattern);
-    const origins: PatternOrigin[] = patternFamily(sel.pattern) === 'digits' ? ['digitos'] : row?.origins
-      ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
+    const origins: PatternOrigin[] = row?.origins ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
     return {
       kind: 'padrao',
       origins,
@@ -1285,6 +1285,35 @@ export class PatternLabEngine {
       marginKind: 'estimada',
       expectationPer1: stats?.expectationPer1 ?? null,
       windowSize: this.cfg.windowSize,
+      validationEntries: null,
+      llr: null,
+      costPer1: this.costFor(sel.sym, sel.key),
+      costRank: this.costRank(sel.sym, sel.key),
+    };
+  }
+
+  /**
+   * Sequência de dígito: métricas do último ranking de dígitos (histórico inteiro, dentro da amostra,
+   * logo margem ESTIMADA); `rank` é a posição no ranking da volatilidade e `windowSize` os ticks analisados.
+   */
+  private buildDigitMeta(sel: OperatorSelection): LabTradeMeta {
+    const v = this.digitViews[sel.sym];
+    const idx = v ? v.rows.findIndex(r => r.key === sel.key && r.seq === sel.pattern) : -1;
+    const st = idx >= 0 ? v!.rows[idx].total : null;
+    const payout = this.payouts[sel.sym]?.[sel.key] ?? v?.payouts[sel.key] ?? null;
+    const be = breakEven(payout);
+    const wilson = st?.wilson ?? null;
+    return {
+      kind: 'padrao',
+      origins: ['digitos'],
+      status: null,
+      rank: idx >= 0 ? idx + 1 : null,
+      patternLen: sel.pattern.length,
+      wilson,
+      margin: wilson === null || be === null ? null : wilson - be,
+      marginKind: 'estimada',
+      expectationPer1: wilson === null || payout === null ? null : wilson * payout - (1 - wilson),
+      windowSize: v?.ticks ?? 0,
       validationEntries: null,
       llr: null,
       costPer1: this.costFor(sel.sym, sel.key),

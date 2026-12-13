@@ -228,6 +228,7 @@ export interface LabCsvOptions {
  * primeiro (a ordem do ledger). Padrão: vírgula e ponto decimal; `excelBr`: ponto e vírgula e vírgula decimal (#20).
  * `posicao_ranking` é a posição no ranking completo do par (sem o corte do topN nem o filtro da tela): pode diferir da vista no card.
  * Vem do último ranking calculado (até alguns ticks atrás); as métricas são da janela no tick da entrada.
+ * Sequência de dígito: posição e métricas do último ranking de dígitos; `janela` = ticks analisados.
  */
 export function exportLabTradesCSV(records: LabTradeRecord[], opts: LabCsvOptions = {}): string {
   const sep = opts.excelBr ? ';' : ',';

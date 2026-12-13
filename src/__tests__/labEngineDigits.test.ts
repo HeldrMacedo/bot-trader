@@ -73,6 +73,25 @@ describe('engine — modo que opera (spec dígitos D5)', () => {
     expect(e.getView().paper.records[0]).toMatchObject({ pattern: '587', result: 'WIN' });
   });
 
+  it('o registro da entrada de dígito leva as métricas da análise de dígitos (Wilson, margem estimada, posição)', () => {
+    const e = make();
+    feed(e, [5]);
+    e.updateConfig({ analysisMode: 'digits' });
+    e.selectManual({ sym: SYM, key: KEY, pattern: '587' });
+    feed(e, [8, 7, 9]);
+    const m = e.getView().paper.records[0].meta;
+    expect(m.origins).toEqual(['digitos']);
+    expect(m.patternLen).toBe(3);
+    expect(m.rank).toBeGreaterThanOrEqual(1);
+    expect(m.rank).toBeLessThanOrEqual(4);
+    expect(m.wilson).toBeGreaterThan(0.9);
+    // payout 0.2: break-even 1/1.2; Wilson alto, margem e expectativa positivas
+    expect(m.margin).toBeCloseTo(m.wilson! - 1 / 1.2, 6);
+    expect(m.expectationPer1).toBeCloseTo(m.wilson! * 0.2 - (1 - m.wilson!), 6);
+    expect(m.marginKind).toBe('estimada');
+    expect(m.windowSize).toBe(e.getView().digits[SYM].ticks);
+  });
+
   it('troca de modo recusada com ciclo aberto', () => {
     const e = make();
     e.updateConfig({ analysisMode: 'digits' });
