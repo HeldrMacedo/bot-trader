@@ -7,8 +7,7 @@ import { VolatilityPause } from './pause';
 import { VirtualLossTracker, vlConfigOf } from './virtualLoss';
 import { PaperLedger, exportLabTradesCSV, type LabCsvOptions, type DaySummary, type PatternSummary, type LedgerTotals, type ContractSummary } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
-import { MIN_DISCOVERY_HISTORY } from './discovery';
-import { isDiscoveryWorkerBroken, runDiscovery } from './discoveryRunner';
+import { MIN_DISCOVERY_HISTORY, discover, type DiscoveryInput, type DiscoveryResult } from './discovery';
 import { PatternBook, patternId, validationStreaks, type LabPattern, type ValidationStats } from './lifecycle';
 import { parseImport, serializePatterns } from './persistence';
 import { ShadowValidator } from './validation';
@@ -214,6 +213,20 @@ export interface LabView {
   exec: ExecView;
 }
 
+/** Onde a descoberta roda (o runtime passa o Web Worker, D20; dívida 45). */
+export interface DiscoveryRunner {
+  /** null = rodada pulada (outra em andamento, ou automática com o worker quebrado). */
+  run(input: DiscoveryInput, opts?: { auto?: boolean }): Promise<DiscoveryResult | null>;
+  /** Worker existe mas falhou: as rodadas automáticas estão sendo puladas. */
+  workerBroken(): boolean;
+}
+
+/** Sem worker (testes, SSR): a descoberta roda na própria thread, depois de um microtask. */
+const INLINE_DISCOVERY: DiscoveryRunner = {
+  run: async (input) => { await Promise.resolve(); return discover(input); },
+  workerBroken: () => false,
+};
+
 export interface LabDeps {
   store: TickStore;
   /** Relógio em ms. */
@@ -225,6 +238,8 @@ export interface LabDeps {
    * Ausente: o cálculo roda síncrono dentro do tick.
    */
   digitCompute?: (input: DigitComputeInput) => Promise<DigitLabView>;
+  /** Runner da descoberta; ausente = na própria thread. */
+  discovery?: DiscoveryRunner;
 }
 
 const PAPER_STATE_KEY = 'bb2_lab_paper';
@@ -834,7 +849,7 @@ export class PatternLabEngine {
     const gen = this.dataGen;
     const run = (async () => {
       try {
-        const result = await runDiscovery({
+        const result = await (this.deps.discovery ?? INLINE_DISCOVERY).run({
           histories, keys: activeContractKeys(cfg), minLen: cfg.minLen, maxLen: cfg.maxLen,
           maxGales: cfg.maxGales, bhMinOcc: cfg.bhMinOcc, q: cfg.bhQ,
         }, { auto });
@@ -887,7 +902,7 @@ export class PatternLabEngine {
     const digits: Record<string, number> = {};
     for (const m of MARKETS) digits[m.sym] = this.history[m.sym]?.length ?? 0;
     return {
-      discoveryOn: cfg.discoveryOn, running: this.discovering !== null, workerBroken: isDiscoveryWorkerBroken(), round: this.round, patterns, counts,
+      discoveryOn: cfg.discoveryOn, running: this.discovering !== null, workerBroken: (this.deps.discovery ?? INLINE_DISCOVERY).workerBroken(), round: this.round, patterns, counts,
       rejectionsTotal: this.book.totalRejections(), discardedNoPayout: discarded, digits,
     };
   }
