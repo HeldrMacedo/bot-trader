@@ -147,6 +147,24 @@ describe('PaperOperator — modo REAL', () => {
     expect(op.busts).toBe(0);
   });
 
+  it('abortExternal com motivo da Deriv deixa o motivo em gateReason', () => {
+    const { op, feed } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    feed(...toDigits('WWWL'));
+    op.abortExternal(false, 'Saldo insuficiente');
+    expect(op.gateReason).toBe('Compra recusada pela Deriv: Saldo insuficiente');
+  });
+
+  it('metaFor que lança não deixa ordem real enviada sem pendência', () => {
+    const { op, ctx, fired } = setup();
+    op.setMode('REAL');
+    op.select(SEL, []);
+    const bad = (): OperatorTickCtx => ({ ...ctx(), metaFor: () => { throw new Error('meta'); } });
+    expect(() => toDigits('WWWL').forEach(d => op.onTick(SYM, d, bad()))).toThrow('meta');
+    expect(fired).toHaveLength(0);
+  });
+
   it('setMode é recusado no meio do ciclo (pendente ou gale)', () => {
     const { op, feed, ctx } = setup();
     op.setMode('REAL');

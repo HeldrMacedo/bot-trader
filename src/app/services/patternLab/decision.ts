@@ -42,7 +42,8 @@ export interface ExternalResult {
   baseStake?: number;
   payout: number | null;
   entryDigit: number | null;
-  exitDigit: number;
+  /** null = a Deriv não informou o tick de saída (só no REAL). */
+  exitDigit: number | null;
   now: string;
 }
 
@@ -381,8 +382,9 @@ export class PaperOperator {
   }
 
   /** REAL: a compra falhou ou foi cancelada (sem entrada): libera sem contar gale nem estouro. */
-  abortExternal(maybeSettlesLater = false): void {
+  abortExternal(maybeSettlesLater = false, reason?: string): void {
     if (!this.pending?.external) return;
+    if (reason) this.gateReason = `Compra recusada pela Deriv: ${reason}`;
     // timeout: o contrato pode liquidar depois (`restoreAborted`); erro de compra não deixa nada a esperar
     this.aborted = null;
     if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection, follow: true };
@@ -490,6 +492,8 @@ export class PaperOperator {
       this.cycle = null;
       return false;
     }
+    // meta antes da ordem: se lançar, nenhuma ordem real sai sem pendência para recebê-la
+    const meta = ctx.metaFor(sel);
     if (real) {
       const { kind, barrier } = toDerivContract(sel.key);
       const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout, stake }) ?? false;
@@ -503,7 +507,7 @@ export class PaperOperator {
     }
     this.pending = {
       external: real, stake, baseStake: cp.stake, galeLevel: this.galeLevel, payout: ctx.payout,
-      entryDigit: digit, meta: ctx.metaFor(sel),
+      entryDigit: digit, meta,
     };
     const pair = `${sel.sym}|${sel.key}`;
     const list = this.entrySeqs.get(pair) ?? [];

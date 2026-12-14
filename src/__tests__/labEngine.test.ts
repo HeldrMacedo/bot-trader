@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { perfMs } from './perfBudget';
 import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
@@ -266,7 +267,7 @@ describe('desempenho', () => {
       e.getView().syms[s];
     }
     const avg = (performance.now() - t0) / N;
-    expect(avg).toBeLessThan(process.env.CI_SLOW ? 10 : 2);
+    expect(avg).toBeLessThan(perfMs(2));
   });
 
   it('com papel travado e controle rodando: onTick < 2 ms e a reconstrução da view (a cada 250 ms) < 6 ms', () => {
@@ -292,8 +293,8 @@ describe('desempenho', () => {
       e.getView();
       view += performance.now() - t;
     }
-    expect(tick / N).toBeLessThan(process.env.CI_SLOW ? 10 : 2);
+    expect(tick / N).toBeLessThan(perfMs(2));
     // A tela lê a view no máximo a cada 250 ms; aqui ela é refeita a cada tick (pior caso).
-    expect(view / N).toBeLessThan(process.env.CI_SLOW ? 30 : 6);
+    expect(view / N).toBeLessThan(perfMs(6));
   });
 });

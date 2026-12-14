@@ -197,7 +197,8 @@ export interface LabTradeRecord {
   stake: number;
   payout: number | null;
   entryDigit: number | null;
-  exitDigit: number;
+  /** null = a Deriv não informou o tick de saída (só no REAL). */
+  exitDigit: number | null;
   result: 'WIN' | 'LOSS';
   profit: number;
   /** Saldo de papel depois da entrada; null no controle (sem saldo). */

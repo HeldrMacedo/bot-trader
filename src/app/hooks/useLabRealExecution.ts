@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
-import { LabRealExecutor, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
+import { LabRealExecutor, errorText, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
 import type { LabActions } from './useBearPatternLab';
 import type { LabMode } from '../services/patternLab/types';
 import { LOCK_HEARTBEAT_MS, TradingLock } from '../services/tradingLock';
@@ -48,6 +48,7 @@ function derivPort(): LabTradingPort {
   const deriv = DerivService.getInstance();
   return {
     buy: async ({ sym, contractType, barrier, stake }) => {
+      // o `send` rejeita com o objeto `data.error` da Deriv: vira texto aqui
       const res = await deriv.send({
         buy: 1, price: stake,
         parameters: {
@@ -56,10 +57,10 @@ function derivPort(): LabTradingPort {
           // A API Options nomeia o ativo como `underlying_symbol` (o `symbol` do v3 derruba a ordem).
           underlying_symbol: sym, barrier: String(barrier),
         },
-      });
+      }).catch((err: unknown) => ({ error: errorText(err) }));
       const id = res?.buy?.contract_id;
       if (id != null) return { contractId: Number(id) };
-      return { error: res?.error?.message || 'Falha na Deriv ao comprar.' };
+      return { error: typeof res?.error === 'string' ? res.error : errorText(res?.error) };
     },
     watch: (contractId, onSettled) => {
       const listener = deriv.observerInstance.on('deriv.proposal_open_contract', (data: any) => {
@@ -71,7 +72,7 @@ function derivPort(): LabTradingPort {
           profit: Number(c.profit),
           buyPrice: Number.isFinite(buy) && buy > 0 ? buy : null,
           entryDigit: lastDigitOf(c.entry_tick_display_value ?? c.entry_spot_display_value, c.entry_tick ?? c.entry_spot, sym),
-          exitDigit: lastDigitOf(c.exit_tick_display_value ?? c.exit_spot_display_value, c.exit_tick ?? c.exit_spot, sym) ?? NaN,
+          exitDigit: lastDigitOf(c.exit_tick_display_value ?? c.exit_spot_display_value, c.exit_tick ?? c.exit_spot, sym),
           raw: c,
         };
         onSettled(settled);

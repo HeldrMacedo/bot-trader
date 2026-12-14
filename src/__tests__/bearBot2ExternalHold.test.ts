@@ -58,11 +58,35 @@ describe('BearBot2Engine — trava externa (ciclo REAL do laboratório)', () => 
     expect(e.getState().galeLevel).toBe(0);
   });
 
-  it('a trava não impede o prepareTrade do próprio laboratório (a ordem real passa por ele)', () => {
+  // O laboratório compra com o executor próprio (não passa mais pelo clássico): com a trava, o
+  // clássico não abre ordem REAL nem segue ligado em REAL (trava simétrica entre módulos).
+  it('com a trava, prepareTrade REAL é recusado sem prender o tradeLock; Paper passa', () => {
     const e = new BearBotEngine();
-    e.updateConfig({ paperMode: true, mode: 'over', digit: 1, activeSym: 'R_100' });
-    e.setExternalHold('x');
+    e.updateConfig({ paperMode: false, mode: 'over', digit: 1, activeSym: 'R_100' });
     e.processTick('R_100', 100.0, 5);
     expect(e.prepareTrade('over')).not.toBeNull();
+    (e as any).state.tradeLock = false;
+    e.setExternalHold('Laboratório W/L operando REAL em outra aba.');
+    expect(e.prepareTrade('over')).toBeNull();
+    expect(e.getState().tradeLock).toBe(false);
+    e.setExternalHold(null);
+    e.updateConfig({ paperMode: true });
+    e.setExternalHold('x');
+    expect(e.prepareTrade('over')).not.toBeNull();
+  });
+
+  it('trava chegando com o robô ligado em REAL desliga o robô e loga; em Paper segue', () => {
+    const e = new BearBotEngine();
+    e.updateConfig({ exec: 'auto', mode: 'over', digit: 1, paperMode: false });
+    expect(e.startBot()).toBe(true);
+    e.setExternalHold('Laboratório W/L operando REAL em outra aba.');
+    expect(e.getConfig().autoOn).toBe(false);
+    expect(e.getState().logLines.some(l => /Laboratório W\/L operando REAL/.test(l.msg))).toBe(true);
+
+    const p = new BearBotEngine();
+    p.updateConfig({ exec: 'auto', mode: 'over', digit: 1, paperMode: true });
+    p.startBot();
+    p.setExternalHold('x');
+    expect(p.getConfig().autoOn).toBe(true);
   });
 });

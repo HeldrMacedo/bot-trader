@@ -79,6 +79,15 @@ describe('PaperLedger', () => {
     expect(l2.start).toBe(100);
   });
 
+  it('registro REAL sem dígito de saída (POC sem exit_tick) sobrevive ao restore', () => {
+    const l = new PaperLedger(0, true);
+    l.add(rec({ mode: 'REAL', exitDigit: null }));
+    const l2 = new PaperLedger(0, true);
+    l2.restore(JSON.parse(JSON.stringify(l.snapshot())));
+    expect(l2.records).toHaveLength(1);
+    expect(l2.records[0].exitDigit).toBeNull();
+  });
+
   it('restore ignora lixo sem lançar', () => {
     const l = new PaperLedger(100);
     for (const bad of [null, undefined, 3, 'x', { balance: 'a' }, { records: 7 }]) {

@@ -92,12 +92,13 @@ describe('useLabRealExecution', () => {
     expect(persist).toHaveBeenCalledWith(poc(555).proposal_open_contract, ACC);
   });
 
-  it('erro da Deriv na compra devolve a entrada', async () => {
-    fake.send.mockResolvedValueOnce({ error: { message: 'Saldo insuficiente' } });
+  it('erro da Deriv na compra devolve a entrada com o texto da Deriv', async () => {
+    // o `send` do DerivService rejeita com o objeto `data.error` (não um Error)
+    fake.send.mockRejectedValueOnce({ code: 'InsufficientBalance', message: 'Saldo insuficiente' });
     const { a, bridge } = mount();
     bridge().fire(REQ);
     await flush();
-    expect(a.realAborted).toHaveBeenCalledWith({ late: false });
+    expect(a.realAborted).toHaveBeenCalledWith({ late: false, reason: 'Saldo insuficiente' });
   });
 
   it('sem conta o REAL não está disponível', () => {

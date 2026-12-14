@@ -8,6 +8,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     setupFiles: ['./src/__tests__/setup.ts'],
+    // Simulações longas (milhares de ticks) passam de 5 s quando a suíte inteira disputa CPU.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

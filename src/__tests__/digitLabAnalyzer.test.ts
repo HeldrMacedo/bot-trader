@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { perfMs } from './perfBudget';
 import { DigitLabAnalyzer, type DigitLabSettings } from '../app/services/digitLab/DigitLabAnalyzer';
 import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
@@ -100,7 +101,7 @@ describe('DigitLabAnalyzer', () => {
       a.view('R_100', true);
       best = Math.min(best, performance.now() - t0);
     }
-    expect(best).toBeLessThan(50);
+    expect(best).toBeLessThan(perfMs(50));
   });
 
   it('galeMult e maxGales do laboratório entram na simulação e na view', () => {
@@ -121,7 +122,7 @@ describe('DigitLabAnalyzer', () => {
       a.view('R_100', true);
       best = Math.min(best, performance.now() - t0);
     }
-    expect(best).toBeLessThan(300);
+    expect(best).toBeLessThan(perfMs(300));
   });
 });
 

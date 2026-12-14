@@ -193,7 +193,7 @@ function isRecord(r: unknown): r is LabTradeRecord {
   if (!isNum(x.id) || typeof x.t !== 'string' || !Number.isFinite(Date.parse(x.t))) return false;
   if (typeof x.sym !== 'string' || typeof x.key !== 'string' || typeof x.pattern !== 'string') return false;
   if (!isNum(x.profit) || !isNum(x.stake) || !isNum(x.baseStake) || x.baseStake <= 0) return false;
-  if (!isNum(x.galeLevel) || !isNum(x.exitDigit) || !isNumOrNull(x.entryDigit) || !isNumOrNull(x.payout)) return false;
+  if (!isNum(x.galeLevel) || !isNumOrNull(x.exitDigit) || !isNumOrNull(x.entryDigit) || !isNumOrNull(x.payout)) return false;
   if (x.result !== 'WIN' && x.result !== 'LOSS') return false;
   if (x.balance !== undefined && !isNumOrNull(x.balance)) return false;
   const m = x.meta as Partial<LabTradeMeta> | undefined;

@@ -21,6 +21,13 @@ import { DERIV_CONTRACT_TYPE } from './contracts';
  */
 
 export const REAL_TIMEOUT_MS = 30_000;
+
+/** Texto de um erro de compra: `Error`, o objeto `error` da Deriv (`{ code, message }`) ou outro valor. */
+export function errorText(err: unknown): string {
+  const msg = (err as { message?: unknown } | null)?.message ?? (err as { error?: { message?: unknown } } | null)?.error?.message;
+  return typeof msg === 'string' && msg ? msg : 'Falha na Deriv ao comprar.';
+}
+
 export const LATE_TTL_MS = 10 * 60_000;
 
 export interface SettledContract {
@@ -28,7 +35,7 @@ export interface SettledContract {
   /** Preço pago (stake real); null = usar o stake pedido. */
   buyPrice: number | null;
   entryDigit: number | null;
-  exitDigit: number;
+  exitDigit: number | null;
   /** POC cru, para gravar a operação. */
   raw: unknown;
 }
@@ -43,7 +50,7 @@ export interface LabTradingPort {
 /** O que o executor devolve ao engine (as ações do hook do laboratório). */
 export interface ExecutorSink {
   recordRealResult(res: Omit<ExternalResult, 'now'>): void;
-  realAborted(opts?: { late?: boolean }): void;
+  realAborted(opts?: { late?: boolean; reason?: string }): void;
   recordLateRealResult(res: Omit<ExternalResult, 'now'>): void;
 }
 
@@ -64,7 +71,8 @@ interface Entry {
   req: RealEntryRequest;
   account: unknown;
   contractId: number | null;
-  phase: 'open' | 'late' | 'done';
+  /** detached = página/laboratório fechado com o contrato vivo: só grava ao liquidar. */
+  phase: 'open' | 'late' | 'detached' | 'done';
   unwatch: (() => void) | null;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -101,7 +109,7 @@ export class LabRealExecutor implements RealBridge {
     this.lastError = null;
     e.timer = setTimeout(() => this.onTimeout(e), REAL_TIMEOUT_MS);
     this.deps.port.buy({ sym: req.sym, contractType: DERIV_CONTRACT_TYPE[req.kind], barrier: req.barrier, stake: req.stake })
-      .then((r) => this.onBought(e, r), (err: unknown) => this.onBought(e, { error: err instanceof Error ? err.message : String(err) }));
+      .then((r) => this.onBought(e, r), (err: unknown) => this.onBought(e, { error: errorText(err) }));
     return true;
   }
 
@@ -109,21 +117,31 @@ export class LabRealExecutor implements RealBridge {
 
   holdClassic(_reason: string | null): void { /* a trava entre módulos é feita pelo hook (tradingLock) */ }
 
-  /** Para de ouvir e cancela os prazos (página desmontada). Não avisa o engine. */
+  /**
+   * Página desmontada ou laboratório desligado. Não avisa mais o engine, mas o contrato vivo segue
+   * ouvido por até LATE_TTL_MS só para ser gravado (regra 6: operação real liquidada sempre grava).
+   */
   dispose(): void {
     this.disposed = true;
-    for (const e of [this.open, this.late]) if (e) this.finish(e);
+    for (const e of [this.open, this.late]) if (e) this.detach(e);
     this.open = null;
     this.late = null;
   }
 
+  private detach(e: Entry): void {
+    if (e.timer) clearTimeout(e.timer);
+    e.phase = 'detached';
+    e.timer = setTimeout(() => this.finish(e), LATE_TTL_MS);
+  }
+
   private onBought(e: Entry, r: { contractId: number } | { error: string }): void {
-    if (this.disposed || e.phase === 'done') return;
+    if (e.phase === 'done') return;
     if ('error' in r) {
+      if (e.phase === 'detached') { this.finish(e); return; }
       this.lastError = r.error;
       const wasOpen = e.phase === 'open';
       this.finish(e);
-      if (wasOpen) { this.open = null; this.deps.sink.realAborted({ late: false }); } else this.late = null;
+      if (wasOpen) { this.open = null; this.deps.sink.realAborted({ late: false, reason: r.error }); } else this.late = null;
       return;
     }
     e.contractId = r.contractId;
@@ -146,10 +164,12 @@ export class LabRealExecutor implements RealBridge {
   }
 
   private onSettled(e: Entry, c: SettledContract): void {
-    if (this.disposed || e.phase === 'done') return;
-    const wasLate = e.phase === 'late';
+    if (e.phase === 'done') return;
+    const phase = e.phase;
     this.finish(e);
     this.deps.persist(c.raw, e.account);
+    if (phase === 'detached') return;
+    const wasLate = phase === 'late';
     const stake = c.buyPrice !== null && c.buyPrice > 0 ? c.buyPrice : e.req.stake;
     const win = c.profit > 0;
     const res = {

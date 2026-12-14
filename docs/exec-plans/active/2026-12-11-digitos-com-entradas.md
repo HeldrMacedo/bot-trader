@@ -1,6 +1,6 @@
 # Modo Dígitos com entradas — plano de execução
 
-> **Para agentes:** SUB-SKILL OBRIGATÓRIA: superpowers:subagent-driven-development (recomendada) ou superpowers:executing-plans, tarefa por tarefa. Os passos usam checkbox (`- [ ]`).
+> **Para agentes:** SUB-SKILL OBRIGATÓRIA: superpowers:subagent-driven-development (recomendada) ou superpowers:executing-plans, tarefa por tarefa. Os passos usam checkbox (`- [x]`).
 
 **Objetivo:** o modo Dígitos do Laboratório W/L analisa as 7 volatilidades, indica sequências de 3 dígitos consistentes como padrões do livro, valida-as fora da amostra (SPRT) e opera em papel com o gale do W/L; o REAL vem na fase 2.
 
@@ -47,7 +47,7 @@ Casos que o spec implica e que nenhum teste de tarefa cobriria sem esta lista (c
   - `export function patternFamily(p: string): PatternFamily`
   - `export function formsNow(pattern: string, wl: readonly boolean[], digits: readonly number[]): boolean` — o padrão se formou no último elemento.
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -79,12 +79,12 @@ describe('patternKind', () => {
 });
 ```
 
-- [ ] **Passo 2: rodar e ver falhar**
+- [x] **Passo 2: rodar e ver falhar**
 
 Run: `npx vitest run src/__tests__/labPatternKind.test.ts`
 Esperado: FAIL, módulo `patternKind` não encontrado.
 
-- [ ] **Passo 3: implementar**
+- [x] **Passo 3: implementar**
 
 ```ts
 /**
@@ -119,12 +119,12 @@ export function formsNow(pattern: string, wl: readonly boolean[], digits: readon
 }
 ```
 
-- [ ] **Passo 4: rodar e ver passar**
+- [x] **Passo 4: rodar e ver passar**
 
 Run: `npx vitest run src/__tests__/labPatternKind.test.ts`
 Esperado: PASS (3 testes).
 
-- [ ] **Passo 5: commit**
+- [x] **Passo 5: commit**
 
 ```bash
 git add src/app/services/patternLab/patternKind.ts src/__tests__/labPatternKind.test.ts
@@ -153,7 +153,7 @@ git commit -m "feat(pattern-lab): formato do padrão W/L ou de 3 dígitos (patte
   - `export const TICKS_PER_CYCLE = 1300` em `DigitLabAnalyzer.ts`.
   - `LabConfig.digitMaxActive: number` (40, 1–400). `LabConfig.digitRecoveryMult` deixa de existir.
 
-- [ ] **Passo 1: reescrever o teste da varredura (falhando)**
+- [x] **Passo 1: reescrever o teste da varredura (falhando)**
 
 Substituir todo o conteúdo de `src/__tests__/digitLabScan.test.ts`:
 
@@ -226,12 +226,12 @@ describe('scanDigitSequences — ciclo com o gale do W/L', () => {
 
 Conferência do caso Wilson: `[5,2,2,7, 5,2,2,0, 1,5,2,2,9]`. `522` forma em i=2 (resultado 7: WIN, ciclo 1). Forma em i=6 (6 ≥ 2+4): resultado 0, LOSS, nível 1. Forma em i=11 (≥ 6+4): resultado 9, WIN, fecha o ciclo 2. Entradas 3, wins 2.
 
-- [ ] **Passo 2: rodar e ver falhar**
+- [x] **Passo 2: rodar e ver falhar**
 
 Run: `npx vitest run src/__tests__/digitLabScan.test.ts`
 Esperado: FAIL (`entries` undefined; `busts` undefined).
 
-- [ ] **Passo 3: tipos novos**
+- [x] **Passo 3: tipos novos**
 
 Em `src/app/services/digitLab/types.ts`, substituir `DigitSeqStats` e `ScanOptions`:
 
@@ -267,7 +267,7 @@ export interface ScanOptions {
 }
 ```
 
-- [ ] **Passo 4: reescrever `scan.ts`**
+- [x] **Passo 4: reescrever `scan.ts`**
 
 ```ts
 import { outcomeOf } from '../patternLab/contracts';
@@ -332,12 +332,12 @@ export function scanDigitSequences(digits: number[], keys: string[], opts: ScanO
 }
 ```
 
-- [ ] **Passo 5: rodar a varredura**
+- [x] **Passo 5: rodar a varredura**
 
 Run: `npx vitest run src/__tests__/digitLabScan.test.ts`
 Esperado: PASS (9 testes).
 
-- [ ] **Passo 6: config — testes primeiro**
+- [x] **Passo 6: config — testes primeiro**
 
 Em `src/__tests__/digitLabConfig.test.ts`, trocar nas linhas 7, 11 e 16 `digitRecoveryMult: 2.1` por `digitMaxActive: 40`; na linha 15 trocar `digitRecoveryMult: null` por `digitMaxActive: null`; substituir a linha 22 por:
 
@@ -351,7 +351,7 @@ Em `src/__tests__/digitLabConfig.test.ts`, trocar nas linhas 7, 11 e 16 `digitRe
 Run: `npx vitest run src/__tests__/digitLabConfig.test.ts`
 Esperado: FAIL (`digitMaxActive` undefined).
 
-- [ ] **Passo 7: config — implementar**
+- [x] **Passo 7: config — implementar**
 
 Em `src/app/services/patternLab/types.ts`, trocar o campo (linha ~94) e o padrão (linha ~159):
 
@@ -373,7 +373,7 @@ Em `src/app/services/patternLab/contracts.ts`, trocar a linha 183:
 Run: `npx vitest run src/__tests__/digitLabConfig.test.ts`
 Esperado: PASS.
 
-- [ ] **Passo 8: analisador — testes primeiro**
+- [x] **Passo 8: analisador — testes primeiro**
 
 Em `src/__tests__/digitLabAnalyzer.test.ts`:
 - linha 8: `const SET: DigitLabSettings = { keys: ['over:1'], minCycles: 1, recalcEvery: 200, payout: null, galeMult: 2, maxGales: 1, z: 1.96 };`
@@ -408,7 +408,7 @@ Em `src/__tests__/bearBotUltra2DigitMode.test.tsx`:
 Run: `npx vitest run src/__tests__/digitLabAnalyzer.test.ts src/__tests__/digitLabPeriods.test.ts`
 Esperado: FAIL (analyzer: `galeMult` não existe nas settings; TypeScript não barra o vitest, a falha vem do `toMatchObject`/`neededTicks`).
 
-- [ ] **Passo 9: analisador — implementar**
+- [x] **Passo 9: analisador — implementar**
 
 Em `src/app/services/digitLab/DigitLabAnalyzer.ts`:
 
@@ -468,7 +468,7 @@ Em `src/app/(withSidebar)/laboratorio-wl/components/digits/DigitModePanel.tsx`:
             {`Simulação com stake base de US$ 1 e o gale do laboratório (multiplicador ${String(v.galeMult).replace('.', ',')}, até ${v.maxGales} gales); `
 ```
 
-- [ ] **Passo 10: rodar os testes de dígitos**
+- [x] **Passo 10: rodar os testes de dígitos**
 
 Run: `npx vitest run src/__tests__/digitLab src/__tests__/bearBotUltra2DigitMode.test.tsx`
 Esperado: PASS.
@@ -476,7 +476,7 @@ Esperado: PASS.
 Run: `npx tsc --noEmit -p .`
 Esperado: nenhum erro em `digitLab/`, `patternLab/types.ts`, `contracts.ts` nem `DigitModePanel.tsx`. Se aparecer `digitRecoveryMult` em outro arquivo, trocar pelo uso equivalente (`galeMult`).
 
-- [ ] **Passo 11: commit**
+- [x] **Passo 11: commit**
 
 ```bash
 git add src/app/services/digitLab src/app/services/patternLab/types.ts src/app/services/patternLab/contracts.ts "src/app/(withSidebar)/laboratorio-wl/components/digits/DigitModePanel.tsx" src/__tests__/digitLabScan.test.ts src/__tests__/digitLabPeriods.test.ts src/__tests__/digitLabAnalyzer.test.ts src/__tests__/digitLabConfig.test.ts src/__tests__/bearBotUltra2DigitMode.test.tsx
@@ -498,7 +498,7 @@ git commit -m "feat(digit-lab): ranking de dígitos simula o gale do W/L; sai a 
   - `export interface NominateOptions { minCycles: number; perSym: number; quotaLeft: number; payoutSource: 'real' | 'fixo'; inBook(key: string, seq: string): boolean }`
   - `export function nominate(rows: DigitRankRow[], o: NominateOptions): DigitRankRow[]`
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -535,12 +535,12 @@ describe('nominate', () => {
 });
 ```
 
-- [ ] **Passo 2: rodar e ver falhar**
+- [x] **Passo 2: rodar e ver falhar**
 
 Run: `npx vitest run src/__tests__/digitLabNominate.test.ts`
 Esperado: FAIL, módulo `nominate` não encontrado.
 
-- [ ] **Passo 3: implementar**
+- [x] **Passo 3: implementar**
 
 ```ts
 import type { DigitRankRow } from './types';
@@ -577,12 +577,12 @@ export function nominate(rows: DigitRankRow[], o: NominateOptions): DigitRankRow
 }
 ```
 
-- [ ] **Passo 4: rodar e ver passar**
+- [x] **Passo 4: rodar e ver passar**
 
 Run: `npx vitest run src/__tests__/digitLabNominate.test.ts`
 Esperado: PASS (4 testes).
 
-- [ ] **Passo 5: commit**
+- [x] **Passo 5: commit**
 
 ```bash
 git add src/app/services/digitLab/nominate.ts src/__tests__/digitLabNominate.test.ts
@@ -609,7 +609,7 @@ git commit -m "feat(digit-lab): indicação de sequências consistentes para a v
   - `PatternBook.digitActiveCount(): number` — origem `digitos` em CANDIDATO, EM PROVA, APROVADO ou EM QUEDA.
   - `GeneratedPatternView.origin: LabPattern['origin']`
 
-- [ ] **Passo 1: testes do livro (falhando)**
+- [x] **Passo 1: testes do livro (falhando)**
 
 No fim de `src/__tests__/labLifecycle.test.ts` (reaproveitar os imports do arquivo; acrescentar `DEFAULT_LAB_CONFIG` e `PatternStats` se ainda não estiverem importados):
 
@@ -648,7 +648,7 @@ describe('PatternBook — padrões de dígito (spec dígitos 4.3 e 5.5)', () => 
 Run: `npx vitest run src/__tests__/labLifecycle.test.ts`
 Esperado: FAIL (`addDigit` não é função).
 
-- [ ] **Passo 2: implementar no livro**
+- [x] **Passo 2: implementar no livro**
 
 `src/app/services/patternLab/types.ts:4`:
 
@@ -695,7 +695,7 @@ export type PatternOrigin = 'janela' | 'gerado' | 'manual' | 'digitos';
 Run: `npx vitest run src/__tests__/labLifecycle.test.ts`
 Esperado: PASS.
 
-- [ ] **Passo 3: teste do ranking W/L (falhando)**
+- [x] **Passo 3: teste do ranking W/L (falhando)**
 
 No fim de `src/__tests__/labRanking.test.ts` (usa o `engineWith` do próprio arquivo; o `g` é o mesmo do teste da dívida 43, com `pattern: '587'`):
 
@@ -719,7 +719,7 @@ describe('buildSymRanking — padrões de dígito ficam fora do card W/L', () =>
 Run: `npx vitest run src/__tests__/labRanking.test.ts`
 Esperado: FAIL (a linha de `587` aparece nos Validados).
 
-- [ ] **Passo 4: implementar no ranking, na view e na exportação**
+- [x] **Passo 4: implementar no ranking, na view e na exportação**
 
 `src/app/services/patternLab/ranking.ts`:
 - `import { patternFamily } from './patternKind';`
@@ -747,7 +747,7 @@ Esperado: PASS.
 Run: `npx tsc --noEmit -p .`
 Esperado: sem erros novos (a origem nova é aceita em `GeneratedTab`, que mostra `p.origin` como texto).
 
-- [ ] **Passo 5: commit**
+- [x] **Passo 5: commit**
 
 ```bash
 git add src/app/services/patternLab/types.ts src/app/services/patternLab/lifecycle.ts src/app/services/patternLab/ranking.ts src/app/services/patternLab/PatternLabEngine.ts src/__tests__/labLifecycle.test.ts src/__tests__/labRanking.test.ts
@@ -765,7 +765,7 @@ git commit -m "feat(pattern-lab): livro aceita sequências de dígito (origem di
 **Interfaces:**
 - Consome: `formsNow` (Tarefa 1), `PatternBook.addDigit` (Tarefa 4).
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 No fim de `src/__tests__/labValidation.test.ts`:
 
@@ -818,7 +818,7 @@ describe('ShadowValidator — sequência de dígitos (spec dígitos 5.3)', () =>
 Run: `npx vitest run src/__tests__/labValidation.test.ts`
 Esperado: FAIL no primeiro teste (`entries` 0: a sombra compara `587` com W/L).
 
-- [ ] **Passo 2: implementar**
+- [x] **Passo 2: implementar**
 
 `src/app/services/patternLab/validation.ts`:
 - `import { formsNow } from './patternKind';`
@@ -848,12 +848,12 @@ Esperado: FAIL no primeiro teste (`entries` 0: a sombra compara `587` com W/L).
     if (r.sinceEntry < p.pattern.length || !formsNow(p.pattern, r.tail, r.digits)) return;
 ```
 
-- [ ] **Passo 3: rodar**
+- [x] **Passo 3: rodar**
 
 Run: `npx vitest run src/__tests__/labValidation.test.ts`
 Esperado: PASS (testes antigos e os 3 novos).
 
-- [ ] **Passo 4: commit**
+- [x] **Passo 4: commit**
 
 ```bash
 git add src/app/services/patternLab/validation.ts src/__tests__/labValidation.test.ts
@@ -872,7 +872,7 @@ git commit -m "feat(pattern-lab): validação sombra reconhece a formação de s
 - Consome: `isDigitPattern`, `formsNow` (Tarefa 1).
 - Produz: `PaperOperator.select`, `adopt`, `restoreState` aceitam `pattern` de 3 dígitos.
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -928,7 +928,7 @@ Conferir o nome da fase no tipo `OperatorPhase` (`'idle' | 'waiting' | 'pending'
 Run: `npx vitest run src/__tests__/labOperatorDigits.test.ts`
 Esperado: FAIL no primeiro teste (`select` recusa `587`: "Use apenas W e L.").
 
-- [ ] **Passo 2: implementar**
+- [x] **Passo 2: implementar**
 
 `src/app/services/patternLab/decision.ts`:
 - `import { formsNow, isDigitPattern } from './patternKind';`
@@ -970,12 +970,12 @@ Esperado: FAIL no primeiro teste (`select` recusa `587`: "Use apenas W e L.").
     if (this.sinceEntry < sel.pattern.length || !formsNow(sel.pattern, this.results, this.digits)) return;
 ```
 
-- [ ] **Passo 3: rodar**
+- [x] **Passo 3: rodar**
 
 Run: `npx vitest run src/__tests__/labOperatorDigits.test.ts src/__tests__/labEnginePaper.test.ts src/__tests__/labDecision.test.ts`
 Esperado: PASS. Os testes W/L existentes passam sem alteração (se `labDecision.test.ts` não existir, rodar `npx vitest run src/__tests__/lab` inteiro).
 
-- [ ] **Passo 4: commit**
+- [x] **Passo 4: commit**
 
 ```bash
 git add src/app/services/patternLab/decision.ts src/__tests__/labOperatorDigits.test.ts
@@ -1004,7 +1004,7 @@ git commit -m "feat(pattern-lab): operador do papel aceita sequência de 3 dígi
   - `LabActions.requestAnalysisMode(mode: LabConfig['analysisMode']): { ok: true } | { ok: false; reason: string }`
   - `LabActions.analyzeDigitsNow(): void`
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```ts
 import { describe, it, expect } from 'vitest';
@@ -1131,7 +1131,7 @@ Conferir em `PaperView` os nomes `phase`, `records` e `selection` (são os que `
 Run: `npx vitest run src/__tests__/labEngineDigits.test.ts`
 Esperado: FAIL (`DIGITS_PAPER_ONLY` undefined; `getView().digits` undefined).
 
-- [ ] **Passo 2: tipos e campos no engine**
+- [x] **Passo 2: tipos e campos no engine**
 
 Imports novos em `PatternLabEngine.ts`:
 
@@ -1196,7 +1196,7 @@ No construtor, depois de `this.vl = …`:
     this.digitAnalyzer = new DigitLabAnalyzer(this, digitSettingsOf(this.cfg));
 ```
 
-- [ ] **Passo 3: análise e indicação no tick**
+- [x] **Passo 3: análise e indicação no tick**
 
 Em `onTick`, logo depois do `try { this.runPaper(t, triggered); } catch { … }`:
 
@@ -1285,7 +1285,7 @@ Em `updateConfig`, depois de `this.vl.configure(vlConfigOf(this.cfg));`:
     this.digitAnalyzer.configure(digitSettingsOf(this.cfg));
 ```
 
-- [ ] **Passo 4: modo que opera, manual, automático e REAL**
+- [x] **Passo 4: modo que opera, manual, automático e REAL**
 
 Método público (perto de `requestMode`):
 
@@ -1345,12 +1345,12 @@ Em `updateConfig`: guardar `const prevMode = this.cfg.analysisMode;` na primeira
       ?? (this.manualFor(sel.key).includes(sel.pattern) ? ['manual'] : ['janela']);
 ```
 
-- [ ] **Passo 5: rodar o engine**
+- [x] **Passo 5: rodar o engine**
 
 Run: `npx vitest run src/__tests__/labEngineDigits.test.ts`
 Esperado: PASS (10 testes). Se "a validação sombra conta as entradas" falhar com 0, conferir que o corte é o epoch do tick da indicação e que o `feed` seguinte continua o bloco (o último dígito alimentado foi 5).
 
-- [ ] **Passo 6: ações no hook**
+- [x] **Passo 6: ações no hook**
 
 `src/app/hooks/useBearPatternLab.ts`, em `LabActions`:
 
@@ -1383,12 +1383,12 @@ No objeto `actions`:
 Run: `npx tsc --noEmit -p .`
 Esperado: só erros em objetos de teste tipados como `LabActions` (ex.: `actionsFor` em `bearBotUltra2LabPhase2UI.test.tsx`). Em cada um, acrescentar as duas propriedades com o mesmo formato de `NO_ACTIONS`, e rodar de novo até zerar.
 
-- [ ] **Passo 7: suíte do laboratório**
+- [x] **Passo 7: suíte do laboratório**
 
 Run: `npx vitest run src/__tests__/lab src/__tests__/digitLab src/__tests__/bearBotUltra2Lab`
 Esperado: PASS. Falha só de tempo (`labEngine` desempenho) com a máquina carregada: rodar o arquivo sozinho e anotar no log.
 
-- [ ] **Passo 8: commit**
+- [x] **Passo 8: commit**
 
 ```bash
 git add src/app/services/patternLab/PatternLabEngine.ts src/app/hooks/useBearPatternLab.ts "src/app/(withSidebar)/laboratorio-wl/components/PatternLabPanel.tsx" src/__tests__/labEngineDigits.test.ts
@@ -1418,7 +1418,7 @@ git commit -m "feat(pattern-lab): engine analisa dígitos nas 7 volatilidades, i
 - Consome: `DigitSymView`, `DigitPatternRow`, `VirtualLossItem`, `PaperView` (Tarefa 7); `LabActions.requestAnalysisMode`, `analyzeDigitsNow` (Tarefa 7).
 - Produz: `VolatilityCard` com `digit?: DigitSymView` e `vlItems?: VirtualLossItem[]`.
 
-- [ ] **Passo 1: teste da tela (falhando)**
+- [x] **Passo 1: teste da tela (falhando)**
 
 Ler `src/__tests__/labStandalone.test.tsx` e `src/__tests__/labCardSpec.test.tsx` para copiar o jeito de renderizar `PatternLabPanel` com uma `LabView` falsa (`render(<PatternLabPanel … />)`, `screen`). Criar `src/__tests__/labDigitCards.test.tsx`:
 
@@ -1506,7 +1506,7 @@ Ajustar o `status`/props de `PatternLabPanel` ao que `labStandalone.test.tsx` pa
 Run: `npx vitest run src/__tests__/labDigitCards.test.tsx`
 Esperado: FAIL (não há `digit-row`; o painel antigo ainda aparece).
 
-- [ ] **Passo 2: dicas**
+- [x] **Passo 2: dicas**
 
 Em `labHints.ts`, acrescentar ao objeto `LAB_HINTS`:
 
@@ -1521,7 +1521,7 @@ Em `labHints.ts`, acrescentar ao objeto `LAB_HINTS`:
     'Máximo de padrões de dígito ativos no livro (candidato, em prova, aprovado, em queda). Com a cota cheia, nenhuma sequência nova entra.',
 ```
 
-- [ ] **Passo 3: `DigitPatternTable.tsx`**
+- [x] **Passo 3: `DigitPatternTable.tsx`**
 
 ```tsx
 'use client';
@@ -1606,7 +1606,7 @@ export default function DigitPatternTable({ sym, digit, paper, vlItems, vlOn, on
 
 Conferir o caminho relativo de `HelpTip` copiando o import usado em `VolatilityCard.tsx` (`'../../components/HelpTip'` a partir de `components/`; daqui é um nível a mais).
 
-- [ ] **Passo 4: `DigitToolbar.tsx`**
+- [x] **Passo 4: `DigitToolbar.tsx`**
 
 ```tsx
 'use client';
@@ -1651,7 +1651,7 @@ export default function DigitToolbar({ config, updateConfig, digits, actions }: 
 }
 ```
 
-- [ ] **Passo 5: `VolatilityCard.tsx`**
+- [x] **Passo 5: `VolatilityCard.tsx`**
 
 - imports: `import DigitPatternTable from './digits/DigitPatternTable';` e acrescentar `DigitSymView` ao import de tipos de `PatternLabEngine`.
 - `Props`, depois de `virtualLoss?`:
@@ -1675,7 +1675,7 @@ export default function DigitToolbar({ config, updateConfig, digits, actions }: 
           </>)}
 ```
 
-- [ ] **Passo 6: `PatternLabPanel.tsx`**
+- [x] **Passo 6: `PatternLabPanel.tsx`**
 
 - imports: trocar `DigitModePanel` por `DigitToolbar` (`./digits/DigitToolbar`); remover o import de `DigitLabView`, a prop `getDigitView` de `Props` e a constante `NO_DIGITS`; tirar `getDigitView = NO_DIGITS` da assinatura.
 - estado novo: `const [modeError, setModeError] = useState<string | null>(null);`
@@ -1718,7 +1718,7 @@ export default function DigitToolbar({ config, updateConfig, digits, actions }: 
             )
 ```
 
-- [ ] **Passo 7: remover o painel antigo e o `getDigitView`**
+- [x] **Passo 7: remover o painel antigo e o `getDigitView`**
 
 ```bash
 git rm "src/app/(withSidebar)/laboratorio-wl/components/digits/DigitModePanel.tsx" src/__tests__/bearBotUltra2DigitMode.test.tsx
@@ -1731,7 +1731,7 @@ git rm "src/app/(withSidebar)/laboratorio-wl/components/digits/DigitModePanel.ts
 - `DigitLabAnalyzer.ts`: tirar de `DigitLabView` os campos `interesting`, `others` e `expectedCyclesPerSeq`, e de `compute` as linhas que os calculam e as constantes `INTERESTING`/`OTHERS`.
 - `digitLabAnalyzer.test.ts`: no teste "interessantes = …", trocar o nome para `'ranking com 20.000 ticks: ticks e histórico necessário'` e deixar só `expect(v.ticks).toBe(20000); expect(v.neededTicks).toBe(1300);`.
 
-- [ ] **Passo 8: rodar**
+- [x] **Passo 8: rodar**
 
 Run: `npx vitest run src/__tests__/labDigitCards.test.tsx src/__tests__/labHook.test.tsx src/__tests__/labStandalone.test.tsx src/__tests__/digitLabAnalyzer.test.ts src/__tests__/labCardSpec.test.tsx src/__tests__/labVirtualLossUI.test.tsx`
 Esperado: PASS.
@@ -1739,7 +1739,7 @@ Esperado: PASS.
 Run: `npx tsc --noEmit -p .` e `npm run lint`
 Esperado: 0 erros de tipo; lint com 0 erros.
 
-- [ ] **Passo 9: commit**
+- [x] **Passo 9: commit**
 
 ```bash
 git add "src/app/(withSidebar)/laboratorio-wl" src/app/hooks/useBearPatternLab.ts src/app/services/digitLab/DigitLabAnalyzer.ts src/__tests__/labDigitCards.test.tsx src/__tests__/labHook.test.tsx src/__tests__/labStandalone.test.tsx src/__tests__/digitLabAnalyzer.test.ts
@@ -1754,7 +1754,7 @@ git commit -m "feat(pattern-lab): cards mostram as sequências de dígito; sai o
 - Teste: `src/__tests__/digitLabAnalyzer.test.ts` (desempenho com 19 contratos)
 - Docs: `docs/doc_laboratorio_wl/GUIA_LABORATORIO_WL.md` (seções 4 e 5), `docs/doc_laboratorio_wl/LABORATORIO_LOSS_VIRTUAL_E_DIGITOS.md`, `docs/doc_laboratorio_wl/README.md`, `docs/doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md` (estado), `docs/exec-plans/active/2026-12-10-modo-digitos-laboratorio.md` (DG3, DG4, DG7), `docs/exec-plans/active/README.md`, este plano (log)
 
-- [ ] **Passo 1: teste de desempenho**
+- [x] **Passo 1: teste de desempenho**
 
 No `describe('DigitLabAnalyzer')`:
 
@@ -1777,7 +1777,7 @@ No `describe('DigitLabAnalyzer')`:
 Run: `npx vitest run src/__tests__/digitLabAnalyzer.test.ts`
 Esperado: PASS. Anotar o tempo medido (`best`) no log deste plano. Se passar de 100 ms com 19 contratos, registrar em `docs/exec-plans/tech-debt-tracker.md`: "análise de dígitos roda na thread principal; mover para o worker se o recálculo travar a tela".
 
-- [ ] **Passo 2: documentação**
+- [x] **Passo 2: documentação**
 
 - **Guia, seção 5:** reescrever a partir do estado novo — análise nas 7 volatilidades; simulação com o gale do W/L (spec 4.1, com o exemplo do caso Wilson da Tarefa 2); indicação de até 4 consistentes por volatilidade; validação sombra; operar em papel (manual e automático); o seletor escolhe o modo que opera; tabela do card (colunas da spec 6); avisos; REAL só na fase 2. Remover as menções a cards de destaque, tabela "outros", gráfico de consistência e multiplicador da recuperação.
 - **Guia, seção 4.4:** acrescentar uma linha: "No modo Dígitos as entradas seguem o mesmo fluxo, com a sequência de 3 dígitos no lugar do padrão W/L."
@@ -1790,7 +1790,7 @@ Esperado: PASS. Anotar o tempo medido (`best`) no log deste plano. Se passar de 
 Run: `npx vitest run src/__tests__/docsHarness.test.ts`
 Esperado: PASS.
 
-- [ ] **Passo 3: verificação completa**
+- [x] **Passo 3: verificação completa**
 
 Run: `npm test 2>&1 | tail -15`
 Esperado: tudo passa, exceto no máximo os testes de tempo já conhecidos (`labEngine` desempenho, `labEnginePaper` "taxa cai para 1/16") — cada um rodado sozinho tem de passar; anotar no log.
@@ -1798,7 +1798,7 @@ Esperado: tudo passa, exceto no máximo os testes de tempo já conhecidos (`labE
 Run: `npm run lint`
 Esperado: 0 erros.
 
-- [ ] **Passo 4: log e commit**
+- [x] **Passo 4: log e commit**
 
 Preencher o "Log de progresso" abaixo com os commits, os tempos e qualquer decisão tomada durante a execução.
 
@@ -1820,7 +1820,7 @@ git commit -m "docs(pattern-lab): modo Dígitos com entradas em papel (fase 1)"
 **Interfaces:**
 - `DIGITS_PAPER_ONLY` deixa de ser usado nas duas recusas; o REAL de dígito segue `realSafe` sem o caminho de confirmação.
 
-- [ ] **Passo 1: testes (falhando)**
+- [x] **Passo 1: testes (falhando)**
 
 Em `labEngineDigits.test.ts`, substituir o `describe('engine — REAL na fase 1 …')` por:
 
@@ -1850,7 +1850,7 @@ describe('engine — REAL de dígitos (fase 2, spec dígitos D8)', () => {
 Run: `npx vitest run src/__tests__/labEngineDigits.test.ts`
 Esperado: FAIL.
 
-- [ ] **Passo 2: implementar**
+- [x] **Passo 2: implementar**
 
 - `requestMode`: apagar a linha `if (mode === 'REAL' && this.cfg.analysisMode === 'digits') …`. No bloco do item 12 (confirmação de padrão manual), pular a confirmação quando `patternFamily(sel.pattern) === 'digits'` e recusar com o texto acima se `!this.realSafe(id)`.
 - `analysisModeBlock`: apagar a linha `if (mode === 'digits' && …) return DIGITS_PAPER_ONLY;`.
@@ -1865,7 +1865,7 @@ Esperado: FAIL.
 - `manualRealBlock`: para sequência de dígito, ignorar `realAck` (só `realSafe` libera).
 - Se `DIGITS_PAPER_ONLY` ficar sem uso, apagar a constante e o import nos testes.
 
-- [ ] **Passo 3: rodar, docs e commit**
+- [x] **Passo 3: rodar, docs e commit**
 
 Run: `npx vitest run src/__tests__/labEngineDigits.test.ts src/__tests__/lab` e `npm test`
 Esperado: PASS.

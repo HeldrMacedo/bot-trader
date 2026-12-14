@@ -64,7 +64,7 @@ npm run lint           # ESLint em src/ (0 erros; avisos de exhaustive-deps pend
 
 Prisma/MySQL (`prisma/schema.prisma`: `User`, `SharedRule`, `Operation`, `Module`, `UserModule`). `prisma generate` roda no `npm install`.
 Variáveis: `DATABASE_URL`, `NEXT_PUBLIC_APPID`, `JWT_SECRET`, `NEXT_PUBLIC_DERIV_API_URL`.
-`next.config.mjs` desliga Turbopack e tem regras webpack para TensorFlow.js (dependência hoje sem uso — ver dívida técnica).
+`next.config.mjs` desliga Turbopack.
 
 ## graphify
 

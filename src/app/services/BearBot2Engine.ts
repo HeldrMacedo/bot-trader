@@ -1516,6 +1516,7 @@ export class BearBotEngine {
 
   prepareTrade(kind: string, proposals?: Map<string, string> | Record<string, string>): TradePrep | null {
     if (this.state.tradeLock) return null;
+    if (this.externalHold && !this.config.paperMode) { this.addLog(`⛔ ${this.externalHold}`, 'warn'); return null; }
     if (!this.canTradeByRate()) return null;
     if (this.state.pnl <= -Math.abs(this.config.stopLoss)) { this.addLog('Stop Loss atingido', 'lose'); return null; }
     if (this.state.pnl >= Math.abs(this.config.stopWin)) { this.addLog('Stop Win atingido', 'win'); return null; }
@@ -1824,9 +1825,17 @@ export class BearBotEngine {
   // ── Controles ──
   /**
    * Trava externa (laboratório W/L operando REAL em outra aba, `useClassicTradingLock`): impede ligar o
-   * robô, o disparo manual, o abortar e a troca de Paper do clássico. Não bloqueia o `prepareTrade`.
+   * robô, o disparo manual, o abortar e a troca de Paper do clássico; recusa ordem REAL no `prepareTrade`
+   * e desliga o robô que já estava ligado em REAL (a trava vale dos dois lados, não só ao ligar).
    */
-  setExternalHold(reason: string | null) { this.externalHold = reason; }
+  setExternalHold(reason: string | null) {
+    this.externalHold = reason;
+    if (reason && this.config.autoOn && !this.config.paperMode) {
+      this.config.autoOn = false;
+      this.addLog(`⛔ ${reason} Robô desligado.`, 'warn');
+      this.notify();
+    }
+  }
   getExternalHold(): string | null { return this.externalHold; }
   private externalHold: string | null = null;
 

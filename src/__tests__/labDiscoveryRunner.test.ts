@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { perfMs } from './perfBudget';
 import type { DiscoveryInput } from '../app/services/patternLab/discovery';
 import { mulberry32 } from '../app/services/patternLab/stats';
 
@@ -55,7 +56,7 @@ describe('discoveryRunner com Worker', () => {
     await r.runDiscovery(input());
     const t0 = performance.now();
     expect(await r.runDiscovery(input(), { auto: true })).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(20);
+    expect(performance.now() - t0).toBeLessThan(perfMs(20));
   });
 
   it('worker mudo (sem resposta) estoura o timeout e cai no síncrono', async () => {

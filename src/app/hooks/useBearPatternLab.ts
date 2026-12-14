@@ -66,7 +66,7 @@ export interface LabActions {
   // ── execução (Fase 4) ──
   setRealBridge(bridge: RealBridge | null): void;
   recordRealResult(res: Omit<ExternalResult, 'now'>): void;
-  realAborted(opts?: { late?: boolean }): void;
+  realAborted(opts?: { late?: boolean; reason?: string }): void;
   recordLateRealResult(res: Omit<ExternalResult, 'now'>): void;
   requestMode(mode: LabMode, opts?: { confirmUnvalidated?: boolean }): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean };
   /** Encerra o ciclo de gale sem entrada aberta (no real também zera o gale do clássico). */

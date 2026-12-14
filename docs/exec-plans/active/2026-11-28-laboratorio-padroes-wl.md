@@ -468,7 +468,7 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
   - mudar a janela para 120 recalcula na hora;
   - payout null ⇒ margem null;
   - `forming` fica true quando a fita termina com o prefixo do padrão;
-  - **benchmark:** 7 sym × 6 contratos, 1 000 chamadas de `onTick` com média < 2 ms (`performance.now()`; pula se `process.env.CI_SLOW`).
+  - **benchmark:** 7 sym × 6 contratos, 1 000 chamadas de `onTick` com média < 2 ms (`performance.now()`; limites estritos só com `LAB_PERF=1`, folgados na suíte inteira).
 - [x] Passos 2–4. **Passo 5:** commit `feat(pattern-lab): engine fase 1 (buffers, fitas, métricas da janela)`.
 
 ### Tarefa 1.7: Saúde do RNG + coleta de payout

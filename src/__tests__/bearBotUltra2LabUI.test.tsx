@@ -115,6 +115,22 @@ describe('PatternLabPanel — estrutura do mockup', () => {
     expect(within(main).getByTestId('vol-card-R_100')).toBeDefined();
   });
 
+  it('botão recolhe e mostra a coluna da esquerda; a principal ocupa a largura toda', () => {
+    setup();
+    const aside = screen.getByTestId('lab-aside');
+    const main = screen.getByTestId('lab-main');
+    const btn = screen.getByRole('button', { name: /Esconder painel lateral/i });
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(btn);
+    expect(aside.hidden).toBe(true);
+    expect(main.className).toContain('lg:col-span-12');
+    const show = screen.getByRole('button', { name: /Mostrar painel lateral/i });
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(show);
+    expect(aside.hidden).toBe(false);
+    expect(main.className).toContain('lg:col-span-9');
+  });
+
   it('faixa "Melhores padrões agora" com um card por volatilidade', () => {
     setup({ view: engineWith(12).getView() });
     const strip = screen.getByTestId('best-strip');

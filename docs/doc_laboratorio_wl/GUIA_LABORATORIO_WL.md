@@ -42,11 +42,11 @@ Cada `?` da tela explica o campo ao lado. O essencial:
 
 - **Cabeçalho:** selo `MODO PAPEL` / `MODO REAL`, campo **Janela** (120–500 dígitos usados no ranking da janela; confirme com Enter ou saindo do campo) e **Desativar laboratório**.
 - **Faixa de melhores:** o TOP 1 validado de cada volatilidade e o contrato de **menor custo agora**.
-- **Coluna lateral:**
+- **Coluna lateral** (o botão `«` / `»` no topo da área principal esconde e mostra a coluna; escondida, os cards de volatilidade ocupam a largura toda; não fica salvo ao recarregar):
   - **Contratos analisados:** até 6 ativos, tipo (Over/Under/Differ) e dígito. Over 9 e Under 0 não existem na Deriv. A chave "Differ: testar todos os dígitos" adiciona Differ 0–9 sem contar no limite.
   - **Padrões manuais:** digite uma sequência de W e L (ex.: `WWWL`) e escolha o contrato. O padrão entra no ranking com a etiqueta `manual`. Marcando **validar**, ele passa pela prova fora da amostra (SPRT) em cada volatilidade.
   - **Execução:** papel × real, manual × automático, filtros do automático, loss virtual e pausa (seção 4.4).
-  - **Papel operacional:** stake, gales, multiplicador do gale, stop win/loss e saldo inicial do papel (US$ 100 por padrão). Valem **só para o papel**.
+  - **Papel operacional:** stake, gales, multiplicador do gale, stop win/loss e saldo inicial do papel (US$ 100 por padrão). Stake, gales, multiplicador e stops valem para o papel e para o REAL; o saldo inicial é só do papel.
   - **Configurações avançadas:** tamanho mínimo/máximo do padrão, ocorrências mínimas, z, parâmetros do SPRT (δ, α, β, entradas mínimas/máximas), reavaliação e suspensão, tamanho do histórico. Os valores padrão servem para a maioria dos casos.
 - **Seletor W/L | Dígitos** no topo da área principal (seção 5). Escolhe a família de padrões que opera; a coleta, a análise e a validação das duas famílias continuam rodando. A troca é recusada com ciclo de gale aberto.
 - **Abas do modo W/L:**
@@ -119,12 +119,15 @@ Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de est
 #### REAL
 
 1. Requisitos:
-   - conta conectada e nenhum outro módulo operando REAL. Se o bot clássico estiver operando real em outra aba, o REAL do laboratório não liga e mostra o motivo; com o laboratório em REAL, o clássico não liga o robô, não dispara manual nem troca de conta.
+   - conta conectada e nenhum outro módulo operando REAL. Se o bot clássico estiver operando real em outra aba, o REAL do laboratório não liga e mostra o motivo; com o laboratório em REAL, o clássico não liga o robô, não dispara manual nem troca de conta. Se o robô do clássico já estava ligado em REAL (a trava dele expirou), ele é desligado e não abre ordem REAL enquanto o laboratório segura a trava.
 2. Clique em **Operar no real** e confirme `Você vai operar com dinheiro real. Confirmar?`.
 3. No manual, travar um padrão que não é APROVADO com margem > 0 pede uma segunda confirmação com a expectativa estimada por $1.
 4. Quem envia a ordem: o próprio laboratório, com o stake, o gale e os stops do painel **Operação (papel e REAL)**. Os stops olham o resultado REAL do dia. A operação é gravada no histórico (`/operations`) com a conta em que foi comprada.
 5. O modo REAL **não é gravado**: toda carga da página volta para PAPEL. Trocar de modo no meio de um ciclo de gale só vale quando o ciclo terminar (ou use **Encerrar ciclo**).
 6. Se o contrato passar do timeout de 30 s, o laboratório espera o resultado por até 10 min e não manda outra ordem real enquanto isso.
+7. Compra recusada pela Deriv (saldo insuficiente, stake abaixo do mínimo, mercado fechado) não conta entrada nem gale e aparece no painel **Execução** como `Compra recusada pela Deriv: <texto da Deriv>`.
+8. Desligar o laboratório ou sair da página com um contrato REAL aberto não perde a operação: o contrato segue ouvido por até 10 min só para ser gravado em `/operations`. Ele **não** entra no resultado REAL do laboratório (os stops não o veem): confira em `/operations` antes de religar.
+9. Queda da conexão com a Deriv durante o contrato ainda pode deixar a operação sem registro (dívida 47).
 
 #### Loss virtual (opcional)
 
@@ -174,7 +177,7 @@ Isso ainda é dentro da amostra. Quem decide é a **validação sombra** (SPRT s
 - **Automático:** escolhe só entre os padrões da família do modo ativo, pelas mesmas regras do W/L.
 - **Loss virtual e pausa por volatilidade** valem igual ao W/L.
 - **Log e CSV:** a entrada de uma sequência de dígito grava as métricas do último ranking de dígitos: `posicao_ranking` é a posição no ranking da volatilidade, `wilson`, `margem` (sempre `estimada` antes da validação) e `expectativa_por_1` vêm do histórico inteiro analisado, e `janela` é o número de ticks desse histórico. Com a sequência validada, valem as métricas validadas, como no W/L.
-- **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta escolhida na página (virtual ou real).
+- **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta Deriv ativa (virtual ou real); a troca de conta é feita fora desta página e volta o laboratório ao papel.
 
 ### 5.4 Tela
 

@@ -128,7 +128,7 @@ describe('LabRealExecutor — compra e liquidação', () => {
     const t = setup();
     t.ex.fire(REQ);
     await t.buyErr('Saldo insuficiente');
-    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false });
+    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false, reason: 'Saldo insuficiente' });
     expect(t.sink.recordRealResult).not.toHaveBeenCalled();
     expect(t.ex.lastError).toBe('Saldo insuficiente');
     expect(t.ex.gate()).toBeNull();
@@ -138,7 +138,8 @@ describe('LabRealExecutor — compra e liquidação', () => {
     const t = setup();
     t.ex.fire(REQ);
     await t.buyThrow();
-    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false });
+    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false, reason: expect.any(String) });
+    expect(t.sink.realAborted.mock.calls[0][0].reason).not.toMatch(/object Object/);
     expect(t.ex.gate()).toBeNull();
   });
 });
@@ -191,23 +192,54 @@ describe('LabRealExecutor — timeout e resultado tardio', () => {
 });
 
 describe('LabRealExecutor — encerramento', () => {
-  it('dispose para de escutar, cancela os prazos e não avisa mais nada', async () => {
+  // Regra 6 do CLAUDE.md: operação real liquidada é sempre gravada, mesmo com a página fechada
+  // ou o laboratório desligado no meio do contrato. O engine já não existe: só grava.
+  it('dispose com contrato aberto: segue ouvindo só para gravar, sem avisar o engine', async () => {
     const t = setup();
     t.ex.fire(REQ);
     await t.buyOk(21);
     t.ex.dispose();
+    t.watchers.get(21)!(settled(0.2));
+    expect(t.persist).toHaveBeenCalledWith({ profit: 0.2 }, ACC_A);
     expect(t.unwatched).toEqual([21]);
-    vi.advanceTimersByTime(REAL_TIMEOUT_MS + LATE_TTL_MS);
+    expect(t.sink.recordRealResult).not.toHaveBeenCalled();
+    expect(t.sink.recordLateRealResult).not.toHaveBeenCalled();
     expect(t.sink.realAborted).not.toHaveBeenCalled();
   });
 
-  it('compra que responde depois do dispose não assina nada', async () => {
+  it('compra que responde depois do dispose é ouvida e gravada', async () => {
     const t = setup();
     t.ex.fire(REQ);
     t.ex.dispose();
     await t.buyOk(22);
-    expect(t.port.watch).not.toHaveBeenCalled();
+    t.watchers.get(22)!(settled(-1));
+    expect(t.persist).toHaveBeenCalledWith({ profit: -1 }, ACC_A);
     expect(t.sink.realAborted).not.toHaveBeenCalled();
+    expect(t.sink.recordRealResult).not.toHaveBeenCalled();
+  });
+
+  it('contrato tardio no dispose também é gravado ao liquidar', async () => {
+    const t = setup();
+    t.ex.fire(REQ);
+    await t.buyOk(24);
+    vi.advanceTimersByTime(REAL_TIMEOUT_MS);
+    t.sink.realAborted.mockClear();
+    t.ex.dispose();
+    t.watchers.get(24)!(settled(0.2));
+    expect(t.persist).toHaveBeenCalledTimes(1);
+    expect(t.sink.recordLateRealResult).not.toHaveBeenCalled();
+  });
+
+  it('depois do dispose a escuta expira em LATE_TTL_MS e nada mais é aceito', async () => {
+    const t = setup();
+    t.ex.fire(REQ);
+    await t.buyOk(23);
+    t.ex.dispose();
+    expect(t.ex.fire(REQ)).toBe(false);
+    vi.advanceTimersByTime(LATE_TTL_MS);
+    expect(t.unwatched).toEqual([23]);
+    expect(t.sink.realAborted).not.toHaveBeenCalled();
+    expect(t.persist).not.toHaveBeenCalled();
   });
 
   it('resetGale e holdClassic não fazem nada (o gale é do próprio laboratório)', () => {

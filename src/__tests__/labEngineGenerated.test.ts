@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { perfMs } from './perfBudget';
 import { PatternLabEngine } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore, type TickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
@@ -250,7 +251,7 @@ describe('engine — desempenho com validação ativa', () => {
     const t0 = performance.now();
     feed(e, ds);
     const per = (performance.now() - t0) / ds.length;
-    expect(per).toBeLessThan(2);
+    expect(per).toBeLessThan(perfMs(2));
   });
 });
 

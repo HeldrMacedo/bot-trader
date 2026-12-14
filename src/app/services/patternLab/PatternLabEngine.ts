@@ -1037,8 +1037,8 @@ export class PatternLabEngine {
   }
 
   /** A compra real falhou ou foi cancelada: libera a pendência sem contar gale nem estouro. */
-  realAborted(opts: { late?: boolean } = {}): void {
-    this.operator.abortExternal(opts.late === true);
+  realAborted(opts: { late?: boolean; reason?: string } = {}): void {
+    this.operator.abortExternal(opts.late === true, opts.reason);
     this.afterCycle();
     this.touchPaper();
   }

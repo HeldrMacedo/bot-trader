@@ -62,6 +62,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const [modeError, setModeError] = useState<string | null>(null);
+  const [asideHidden, setAsideHidden] = useState(false);
   const keys = activeContractKeys(config);
   const filter = contractFilter !== null && keys.includes(contractFilter) ? contractFilter : null;
 
@@ -107,7 +108,8 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
       {view && <BestStrip view={view} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <aside data-testid="lab-aside" className="lg:col-span-3 flex flex-col gap-4">
+        {/* hidden em vez de desmontar: os painéis mantêm rascunhos e estado local */}
+        <aside id="lab-aside" data-testid="lab-aside" hidden={asideHidden} className={`lg:col-span-3 ${asideHidden ? 'hidden' : 'flex'} flex-col gap-4`}>
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
           {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
@@ -115,7 +117,19 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
           <LabSettings config={config} updateConfig={updateConfig} />
         </aside>
 
-        <main data-testid="lab-main" className="lg:col-span-9 flex flex-col gap-4 min-w-0">
+        <main data-testid="lab-main" className={`${asideHidden ? 'lg:col-span-12' : 'lg:col-span-9'} flex flex-col gap-4 min-w-0`}>
+          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-controls="lab-aside"
+            aria-expanded={!asideHidden}
+            aria-label={asideHidden ? 'Mostrar painel lateral' : 'Esconder painel lateral'}
+            title={asideHidden ? 'Mostrar painel lateral' : 'Esconder painel lateral'}
+            onClick={() => setAsideHidden(h => !h)}
+            className="px-2 py-1.5 rounded-md border border-[#222c3f] text-xs font-bold text-[#8593aa] hover:text-[#eef2f8]"
+          >
+            <span aria-hidden="true">{asideHidden ? '»' : '«'}</span>
+          </button>
           <div role="tablist" aria-label="Modo de análise" className="flex gap-2">
             {([['wl', 'W/L'], ['digits', 'Dígitos']] as const).map(([id, label]) => (
               <button
@@ -135,6 +149,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
                 {label}
               </button>
             ))}
+          </div>
           </div>
           {modeError && (
             <p role="alert" className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">

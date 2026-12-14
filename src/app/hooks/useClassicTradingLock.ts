@@ -38,27 +38,31 @@ export function useClassicTradingLock({ realActive, setExternalHold }: Args): vo
     setHoldRef.current(want);
   }, []);
 
-  // Olha a trava do laboratório (outra aba).
-  useEffect(() => {
+  const check = useCallback(() => {
     const lock = lockRef.current;
     if (!lock) return;
-    const check = () => {
-      const h = lock.heldByOther('classico');
-      crossTab.current = h && h.owner === 'laboratorio' ? h.reason : null;
-      apply();
-    };
+    const h = lock.heldByOther('classico');
+    crossTab.current = h && h.owner === 'laboratorio' ? h.reason : null;
+    apply();
+  }, [apply]);
+
+  // Olha a trava do laboratório (outra aba).
+  useEffect(() => {
+    if (!lockRef.current) return;
     check();
     const id = setInterval(check, CLASSIC_LOCK_POLL_MS);
     window.addEventListener('storage', check);
     return () => { clearInterval(id); window.removeEventListener('storage', check); };
-  }, [apply]);
+  }, [check]);
 
   // Segura a trava enquanto o clássico opera real.
   useEffect(() => {
     const lock = lockRef.current;
     if (!lock || !realActive) return;
-    lock.acquire('classico', CLASSIC_LOCK_REASON);
-    const id = setInterval(() => lock.acquire('classico', CLASSIC_LOCK_REASON), LOCK_HEARTBEAT_MS);
+    // trava tomada pelo laboratório (a nossa expirou ou corrida ao ligar): trava o clássico já
+    const hold = () => { if (!lock.acquire('classico', CLASSIC_LOCK_REASON)) check(); };
+    hold();
+    const id = setInterval(hold, LOCK_HEARTBEAT_MS);
     return () => { clearInterval(id); lock.release('classico'); };
-  }, [realActive]);
+  }, [realActive, check]);
 }
