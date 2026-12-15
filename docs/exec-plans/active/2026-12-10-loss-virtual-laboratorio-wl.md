@@ -8,6 +8,8 @@
 
 **Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam o gate manual em papel e as respostas do cliente (LV1–LV7).
 
+> **2026-12-15:** a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) não achou defeito neste recurso. Dois ajustes de contexto: o laboratório saiu do Ultra 2 para `/laboratorio-wl`, e a ponte da Tarefa 5 (`labExecutionBridge.test.tsx`, gale do clássico) foi removida em 2026-12-11; a porta no REAL hoje é coberta por `labEngineVirtualLoss.test.ts`. O [plano de execução REAL](2026-12-15-lab-execucao-real.md) mantém "o gale nunca é bloqueado pela porta", mas um padrão que perde a aprovação no meio do gale passa a encerrar o ciclo.
+
 ---
 
 ## Regras do cliente (áudios de 2026-12-10)
@@ -172,7 +174,7 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 ### Tarefa 7: Docs e fechamento
 - [x] Atualizar a seção do laboratório no README do Ultra 2 e a linha do laboratório em `QUALITY_SCORE.md`.
 - [x] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
-- [ ] Gate manual: sessão de 30 min em papel com `vlOn` ligado em duas volatilidades. Conferir que os contadores andam separados e que a entrada só sai em N.
+- [ ] Gate manual: sessão de 30 min em papel com `vlOn` ligado em duas volatilidades. Conferir que os contadores andam separados e que a entrada só sai em N. Está no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md), Tarefa 8; por ser só papel, pode ser feito antes das correções do REAL.
 - [ ] Mover este plano para `completed/`.
 
 ---
@@ -214,3 +216,4 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 |------|----------|
 | 2026-12-10 | Áudios transcritos e regras resumidas. Design aprovado pelo desenvolvedor. Execução não iniciada. |
 | 2026-12-10 | Tarefas 1–6 implementadas com TDD. Desvios do plano: (1) `OperatorTickCtx` ganhou também `onEntryOpened`, para o engine saber quando o ciclo abre; (2) `LabTradeMeta.vlCount` é opcional, para não mexer em todo registro gravado e na validação do `restore`; (3) a dica do loss virtual fica no próprio `ExecPanel`, como a da pausa; (4) o zerar do gale do clássico no nível 0 (D52) continua na ponte da página e não foi testado no engine. Achado no caminho: um estouro liquidado pela ponte do real não fechava a porta no "Continuar operando" (corrigido com teste). Suíte do laboratório verde, exceto os testes de tempo sob carga paralela (passam isolados) e as duas suítes que dependem de `fake-indexeddb`, ausente no `node_modules` deste checkout. Pendente: gate manual de 30 min em papel. `npm test`: 1681/1690; as falhas são as de tempo sob carga (passam isoladas) e `fake-indexeddb` ausente; `npm run lint` sem erro e sem aviso novo; `graphify` não instalado nesta máquina. |
+| 2026-12-15 | Conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md): sem achado. Contexto e gate atualizados. |

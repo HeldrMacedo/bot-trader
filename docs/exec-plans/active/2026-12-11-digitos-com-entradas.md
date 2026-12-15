@@ -10,6 +10,16 @@
 
 **Spec:** [docs/doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) (decisões D1–D8). Em conflito, vale o spec.
 
+> **Reaberto pela [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md). Não usar o REAL de Dígitos com dinheiro.** As 10 tarefas abaixo estão feitas, mas:
+>
+> | Aqui | Achado | Onde se corrige |
+> |---|---|---|
+> | Tarefa 10 (D8: REAL só APROVADO com margem > 0) | R02: o gale reentra mesmo com o padrão removido, em queda ou sem margem | [execução REAL](2026-12-15-lab-execucao-real.md) |
+> | Tarefa 8 (tabela nos cards) | R05: o botão diz "Operar em papel" com o REAL ligado | [execução REAL](2026-12-15-lab-execucao-real.md) |
+> | Tarefa 7 (análise no engine) | R12: LIMPAR e mudança de parâmetro deixam a análise antiga na tela | [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md) |
+>
+> Os dois gates (papel e conta virtual) estão no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md), Tarefa 8.
+
 ## Restrições globais
 
 - `services/patternLab/` e `services/digitLab/` continuam puros: sem React, sem `window` (`architectureGuard.test.ts`).
@@ -1903,6 +1913,7 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | 2026-12-12 | Dívida 46 | 83482fe | Recálculo de dígitos no Web Worker (`digit.worker.ts`, `digitRunner.ts`), injetado no engine por `LabDeps.digitCompute`; sem ele, síncrono |
 | 2026-12-12 | Risco | d8f79ab | "Analisar agora" com recálculo em andamento recalcula quando ele volta |
 | 2026-12-12 | Dívida 45 | 35ff687, 0371585, 5e66a11 | Runner da descoberta injetado (`LabDeps.discovery`); sai `manualSym`, `manualSymLocked` e `manualSelection`; views em `labViews.ts` (engine ~1.570 → ~1.280 linhas) |
+| 2026-12-15 | Revisão | — | Conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md): R02, R05 e R12 reabrem as Tarefas 10, 8 e 7; correções nos planos de 2026-12-15 |
 
 ## Log de decisões
 

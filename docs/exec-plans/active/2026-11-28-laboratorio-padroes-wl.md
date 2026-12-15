@@ -24,6 +24,22 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 
 ---
 
+> **Atualização de 2026-12-15.** As fases 0–4 estão implementadas, mas a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) reabriu pontos da spec. As correções têm planos próprios: [execução REAL](2026-12-15-lab-execucao-real.md), [persistência](2026-12-15-lab-persistencia-real.md) e [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md). Este plano fica em `active/` só pelos gates manuais, que passaram para o roteiro único do último.
+>
+> **Decisões substituídas** (o texto original fica como histórico):
+>
+> | Decisão | Situação |
+> |---|---|
+> | D23, D26, D27 (lugar na tela) | Página própria `/laboratorio-wl`; a aba no Ultra 2 saiu em 2026-12-11 |
+> | D46, D47, D50 e as duas numeradas D52; D51 da ponte (casamento com o `TradeLog`) | O REAL é do executor próprio. Stake, gale e stops são os do laboratório ([módulo próprio](2026-12-10-modulo-proprio-laboratorio.md)) |
+> | D45 (requisitos do REAL) | Conta conectada e trava de REAL livre; o Paper e o robô do clássico não contam mais |
+> | D53 da Fase 4 e D54 (gale no REAL) | A checagem só no início do ciclo não basta: vale em toda ordem para automático e dígitos (R02). O alcance da confirmação do W/L manual é a decisão C1 (R15) |
+> | D54 pós-review (contrato tardio, 10 min) | Continua, e passa a ter registro durável e conferência na Deriv (R06) |
+> | D55 (troca de conta) | Voltar ao PAPEL não bastava: o gale seguia na conta nova (R01) |
+> | D49 e D51 da pausa | "No manual só avisa" deixava trocar para manual no meio do gale pausado (R11) |
+>
+> D51, D52, D53 e D54 aparecem duas vezes na tabela abaixo, com assuntos diferentes; a coluna Origem distingue.
+
 ## Log de decisões
 
 | # | Decisão | Origem |
@@ -97,6 +113,9 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 5. **Expectativa do item 0:** com RNG justo, praticamente nada chegará a APROVADO, e o automático real vai mostrar quase sempre "Aguardando padrão validado". O cliente precisa aceitar isso por escrito (cláusula "não garante lucro"). ✅ Aceite por escrito em 2026-11-30: "Ciente e de acordo — entendo que, em RNG justo, o esperado é quase nada chegar a APROVADO e o automático real aguardar sem garantia de lucro."
 6. **D42 / `approveMaxBusts` = 0:** com gale 2, um padrão com vantagem real de 3 pontos em Over 1 passa uns 470 ciclos na prova; a chance de nenhum estourar fica perto de 1/3. Com 0 estouros permitidos, quase nenhuma vantagem real é aprovada. Sugerir um limite por taxa (ex.: estouros ÷ ciclos) ou um número maior. ✅ Resolvida em 2026-11-30: padrão 2; limite por taxa fica para depois (#41).
 7. **p-valor da descoberta (D15):** a aproximação normal infla falsos candidatos em contratos de taxa baixa (Over 8: 10 de 60 rodadas com RNG justo; Under 2: 5 de 60; padrões do projeto: 0 de 60). Propor o binomial exato no BH (o z segue na tela). O SPRT ainda barra esses padrões, então o custo é vaga e tempo de prova, não dinheiro. ✅ Resolvida em 2026-11-30: binomial exato implementado.
+
+8. **R15 da revisão (decisão C1):** a confirmação do item 12 vale para padrão gerado sem aprovação e para padrão em queda ou suspenso? Premissa: não. ⏳ Em aberto no plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md).
+9. **R14 da revisão (decisão C2):** "mesmo tick" entre volatilidades é a mesma mensagem ou o mesmo epoch? Premissa: a mesma mensagem. ⏳ Em aberto no mesmo plano.
 
 ---
 
@@ -623,7 +642,7 @@ expect(scorePattern(stats(88, 100), 0.8, null, 1.96).margin).toBeNull();
 - ⏳ sessão real em conta demo (`VRTC`) de pelo menos 1 h com o automático em REAL, mostrando `Aguardando padrão validado`, salvo se algo tiver sido aprovado;
 - ⏳ stop win/loss conferidos.
 
-O plano só vai para `completed/` depois do gate manual.
+O plano só vai para `completed/` depois do gate manual, agora no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md) (Tarefa 8), junto com os gates das Fases 2 e 3.
 
 ---
 
@@ -689,3 +708,4 @@ O plano só vai para `completed/` depois do gate manual.
 | 2026-11-30 | #29 pago com TDD: padrão que entrou no livro antes de haver histórico do sym (importado ou manual na carga) e ficou com corte 0 ganha como corte o último epoch da carga quando o histórico chega (`PatternBook.cutUncut`, só sem validação). |
 | 2026-11-30 | #21 pago com TDD: o tick da entrada não reconstrói mais o `SymView`. Wilson, margem e expectativa saem da janela atual só do padrão travado (`windowStats`); posição e origem vêm do último ranking calculado se a config e o livro não mudaram (`rankingView`), no máximo alguns ticks atrás. |
 | 2026-11-30 | #16 pago com TDD: a janela conta o padrão que começa antes dela quando a entrada cai dentro (`scanPatterns(..., fromEntry)`, lookback de `maxLen` no `buildSymView` e no `windowStats`). D6 complementado. O teste de desempenho "reconstrução da view < 6 ms" oscila também na base (1 em 4 rodadas isolado), não é regressão. |
+| 2026-12-15 | Plano conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md): notas de decisões substituídas no topo, pendências 8 e 9 com o cliente e gates movidos para o plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md). O registro de 2026-11-30 "nenhuma pendência em aberto" deixa de valer. |
