@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R03, R06, R09 e R10**; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 13, 16 e 18; dívidas 47 e 49 em [tech-debt-tracker.md](../tech-debt-tracker.md).
 
-**Estado:** não iniciado. **Depende de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) concluído (usa `accountId`, `leaseHeld` e `getTradingAccountId`).
+**Estado:** concluído em 2026-12-15, com a revisão do Codex aplicada. Falta o gate em conta virtual (plano de [conformidade](../active/2026-12-15-lab-conformidade-homologacao.md)): até lá, **não usar o REAL com dinheiro**. Os diffs abaixo são os do plano; o código final difere deles nos pontos do log de progresso e de decisões. **Partiu de** [execução REAL](2026-12-15-lab-execucao-real.md) concluído (usa `accountId`, `leaseHeld` e `getTradingAccountId`).
 
 ## Restrições globais
 
@@ -57,7 +57,7 @@ R03, R09 e R10 foram reproduzidos em teste em 2026-12-15. Os diffs saíram de um
 **Interfaces:**
 - Produz: `dayKey(ms: number): string` (dia no fuso do navegador, D22) e `LedgerSnapshot.days`. `summaryToday(now)` e `summaryByContract(now)` mantêm a assinatura.
 
-- [ ] **Passo 1: teste falhando** (usa o `rec` que o arquivo já define)
+- [x] **Passo 1: teste falhando** (usa o `rec` que o arquivo já define)
 
 ```diff
 @@ -16,2 +16,44 @@ const rec = (over: Partial<NewRec> = {}): NewRec => ({
@@ -107,9 +107,9 @@ R03, R09 e R10 foram reproduzidos em teste em 2026-12-15. Os diffs saíram de um
  describe('PaperLedger', () => {
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labLedger.test.ts`. Esperado: FAIL, `entries: 2000` em vez de `2001`.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labLedger.test.ts`. Esperado: FAIL, `entries: 2000` em vez de `2001`.
 
-- [ ] **Passo 3: implementar**
+- [x] **Passo 3: implementar**
 
 ```diff
 @@ -28,2 +28,21 @@ export interface LedgerSnapshot {
@@ -220,9 +220,9 @@ R03, R09 e R10 foram reproduzidos em teste em 2026-12-15. Os diffs saíram de um
  const isPatternSummary = (v: unknown): v is PatternSummary => isDay(v) && typeof (v as PatternSummary).sym === 'string' && typeof (v as PatternSummary).key === 'string' && typeof (v as PatternSummary).pattern === 'string';
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labLedger src/__tests__/labEngine src/__tests__/labControl`. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labLedger src/__tests__/labEngine src/__tests__/labControl`. Esperado: PASS.
 
-- [ ] **Passo 5: commit** `fix(laboratorio-wl): resumo do dia não depende da lista de registros`.
+- [x] **Passo 5: commit** `fix(laboratorio-wl): resumo do dia não depende da lista de registros`.
 
 ---
 
@@ -235,7 +235,7 @@ R03, R09 e R10 foram reproduzidos em teste em 2026-12-15. Os diffs saíram de um
 
 O registro passa a usar o payout **cotado na abertura**. O retorno efetivo não ganha coluna: é `lucro ÷ stake`, e as duas já estão no log e no CSV.
 
-- [ ] **Passo 1: testes falhando.** Em `labEngineExec.test.ts`, os dois primeiros casos deste bloco (os outros três são da Tarefa 4):
+- [x] **Passo 1: testes falhando.** Em `labEngineExec.test.ts`, os dois primeiros casos deste bloco (os outros três são da Tarefa 4):
 
 ```ts
 describe('registro do REAL (R03, R10)', () => {
@@ -273,9 +273,9 @@ describe('registro do REAL (R03, R10)', () => {
 
 Fechar o `describe` com `});`.
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL, `baseStake: 2.1` e `payout: null`.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL, `baseStake: 2.1` e `payout: null`.
 
-- [ ] **Passo 3: implementar.** `decision.ts`:
+- [x] **Passo 3: implementar.** `decision.ts`:
 
 ```diff
 @@ -34,2 +35,5 @@ export interface RealEntryRequest {
@@ -328,11 +328,11 @@ Fechar o `describe` com `});`.
 
 `realExecutor.ts`: no `res` de `onSettled`, apagar a linha `payout: win && stake > 0 ? …`.
 
-- [ ] **Passo 4: ajustar os testes que passavam `payout` no resultado.** Nas chamadas de `recordRealResult`, `recordLateRealResult` e no helper `done` de `labOperatorReal.test.ts`, apagar `payout: 0.2, `. Em `labRealExecutor.test.ts` e `labRealExecution.test.ts`, tirar `payout` dos resultados esperados e dar ao `REQ` os campos novos (`baseStake: 1` e um `meta` mínimo).
+- [x] **Passo 4: ajustar os testes que passavam `payout` no resultado.** Nas chamadas de `recordRealResult`, `recordLateRealResult` e no helper `done` de `labOperatorReal.test.ts`, apagar `payout: 0.2, `. Em `labRealExecutor.test.ts` e `labRealExecution.test.ts`, tirar `payout` dos resultados esperados e dar ao `REQ` os campos novos (`baseStake: 1` e um `meta` mínimo).
 
-- [ ] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab` e `npx tsc --noEmit`. Esperado: PASS.
+- [x] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab` e `npx tsc --noEmit`. Esperado: PASS.
 
-- [ ] **Passo 6: commit** `fix(laboratorio-wl): log do REAL com a base do ciclo e o payout cotado`.
+- [x] **Passo 6: commit** `fix(laboratorio-wl): log do REAL com a base do ciclo e o payout cotado`.
 
 ---
 
@@ -347,7 +347,7 @@ Fechar o `describe` com `});`.
 
 Por que um banco separado: subir a versão do `bb2_lab` faria a versão anterior do app cair em memória se fosse preciso voltar atrás, e o LIMPAR apaga aquele armazenamento inteiro.
 
-- [ ] **Passo 1: testes falhando.** `src/__tests__/labRealJournal.test.ts`:
+- [x] **Passo 1: testes falhando.** `src/__tests__/labRealJournal.test.ts`:
 
 ```ts
 // Registro durável e conferência das ordens REAL (exec-plan 2026-12-15, persistência): R03, R06, dívida 47.
@@ -515,9 +515,9 @@ No `architectureGuard.test.ts`:
 +const STORAGE_ADAPTERS = ['src/app/services/patternLab/persistence.ts', 'src/app/services/patternLab/tickStore.ts', 'src/app/services/patternLab/realTradeStore.ts'];
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labRealJournal.test.ts`. Esperado: FAIL, módulos inexistentes.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labRealJournal.test.ts`. Esperado: FAIL, módulos inexistentes.
 
-- [ ] **Passo 3: implementar.** `realTradeStore.ts`:
+- [x] **Passo 3: implementar.** `realTradeStore.ts`:
 
 ```ts
 import type { RealEntryRequest } from './decision';
@@ -800,9 +800,9 @@ export function tradeOf(req: RealEntryRequest, contractId: number, c: SettledCon
 }
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labRealJournal src/__tests__/architectureGuard`. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labRealJournal src/__tests__/architectureGuard`. Esperado: PASS.
 
-- [ ] **Passo 5: commit** `feat(laboratorio-wl): registro durável das ordens REAL por conta e contrato`.
+- [x] **Passo 5: commit** `feat(laboratorio-wl): registro durável das ordens REAL por conta e contrato`.
 
 ---
 
@@ -814,7 +814,7 @@ export function tradeOf(req: RealEntryRequest, contractId: number, c: SettledCon
 - Consome: `RealTrade` (T3).
 - Produz: `PatternLabEngine.loadRealTrades(account: string, trades: RealTrade[]): void`, `legacyRealTrades(): RealTrade[]`; `PaperOperator.loadReal(trades)`. Saem `snapshotReal` e `restoreReal`.
 
-- [ ] **Passo 1: testes falhando.** Completar o bloco da Tarefa 2 com:
+- [x] **Passo 1: testes falhando.** Completar o bloco da Tarefa 2 com:
 
 ```ts
   it('carregar une com o que já está em memória e não conta o mesmo contrato duas vezes', () => {
@@ -854,9 +854,9 @@ export function tradeOf(req: RealEntryRequest, contractId: number, c: SettledCon
 });
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL, `loadRealTrades is not a function`.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL, `loadRealTrades is not a function`.
 
-- [ ] **Passo 3: implementar.** `PatternLabEngine.ts`:
+- [x] **Passo 3: implementar.** `PatternLabEngine.ts`:
 
 ```diff
 @@ -17,2 +17,3 @@ import { buildSymRanking } from './ranking';
@@ -944,9 +944,9 @@ export function tradeOf(req: RealEntryRequest, contractId: number, c: SettledCon
 -  restoreReal(snap: unknown): void { this.realLedger.restore(snap); }
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab`. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab`. Esperado: PASS.
 
-- [ ] **Passo 5: commit** `fix(laboratorio-wl): resultado REAL fora do snapshot do papel`.
+- [x] **Passo 5: commit** `fix(laboratorio-wl): resultado REAL fora do snapshot do papel`.
 
 ---
 
@@ -958,7 +958,7 @@ export function tradeOf(req: RealEntryRequest, contractId: number, c: SettledCon
 - Consome: `RealJournal` (T3), `loadRealTrades`/`legacyRealTrades` (T4).
 - Produz, em `ExecutorDeps`: `journal` (saem `persist` e `account`); `LabRealExecutor.claim(p, contractId, c): boolean`. `useLabRealExecution` ganha `ready: boolean`; exporta `resetSharedStore()` para os testes.
 
-- [ ] **Passo 1: testes falhando.** `labRealExecutor.test.ts`:
+- [x] **Passo 1: testes falhando.** `labRealExecutor.test.ts`:
 
 ```diff
 @@ -6,5 +6,5 @@ import type { RealEntryRequest } from '../app/services/patternLab/decision';
@@ -1393,9 +1393,9 @@ Em `labRealAuthorization.test.ts`, o executor do bloco R04 passa a receber o di�
 
 Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labReal`. Esperado: FAIL.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labReal`. Esperado: FAIL.
 
-- [ ] **Passo 3: implementar o executor**
+- [x] **Passo 3: implementar o executor**
 
 ```diff
 @@ -3,2 +3,4 @@ import type { RealBridge } from './PatternLabEngine';
@@ -1478,7 +1478,7 @@ Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
        entryDigit: c.entryDigit, exitDigit: c.exitDigit,
 ```
 
-- [ ] **Passo 4: implementar a ponte.** `useLabRealExecution.ts`:
+- [x] **Passo 4: implementar a ponte.** `useLabRealExecution.ts`:
 
 ```diff
 @@ -9,2 +9,5 @@ import { REAL_ACCOUNT_CHANGED } from '../services/patternLab/PatternLabEngine';
@@ -1676,20 +1676,20 @@ Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
    endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
 ```
 
-- [ ] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab src/__tests__/architectureGuard` e `npx tsc --noEmit`. Esperado: PASS.
+- [x] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab src/__tests__/architectureGuard` e `npx tsc --noEmit`. Esperado: PASS.
 
-- [ ] **Passo 6: commit** `fix(laboratorio-wl): ordem REAL registrada antes da compra e conferida na volta`.
+- [x] **Passo 6: commit** `fix(laboratorio-wl): ordem REAL registrada antes da compra e conferida na volta`.
 
 ---
 
 ### Tarefa 6: documentação e verificação
 
-- [ ] **Passo 1: guia, seção 4.4 "REAL".** Reescrever os itens 8 e 9: sair da página ou perder a conexão não perde a operação; na volta o laboratório consulta a Deriv, soma o resultado no dia e só então libera o REAL (`Conferindo N ordem(ns)…`). O resultado REAL é **por conta**; sem conta conectada aparece só o histórico anterior a esta versão. Seção 2: duas abas não apagam mais o resultado REAL, mas ticks e papel seguem melhores com uma aba só. Seção 8: citar `realJournal.ts` e `realTradeStore.ts`.
-- [ ] **Passo 2: `RELIABILITY.md`.** No item do REAL do laboratório: diário antes da compra, conferência por `proposal_open_contract` e `profit_table`, uma linha por conta × contrato.
-- [ ] **Passo 3: `README.md` do módulo.** "REAL próprio" e "Armazenamento": banco `bb2_lab_real`, migração do bloco antigo com a conta `legado`.
-- [ ] **Passo 4: dívidas.** Tirar a 47 (paga). Na 49, tirar o trecho do contrato gravado depois do `dispose`.
-- [ ] **Passo 5: verificação completa.** Run: `npm test`, `npm run lint`, `npx tsc --noEmit`. Esperado: tudo verde.
-- [ ] **Passo 6: commit** `docs(laboratorio-wl): registro durável do REAL`.
+- [x] **Passo 1: guia, seção 4.4 "REAL".** Reescrever os itens 8 e 9: sair da página ou perder a conexão não perde a operação; na volta o laboratório consulta a Deriv, soma o resultado no dia e só então libera o REAL (`Conferindo N ordem(ns)…`). O resultado REAL é **por conta**; sem conta conectada aparece só o histórico anterior a esta versão. Seção 2: duas abas não apagam mais o resultado REAL, mas ticks e papel seguem melhores com uma aba só. Seção 8: citar `realJournal.ts` e `realTradeStore.ts`.
+- [x] **Passo 2: `RELIABILITY.md`.** No item do REAL do laboratório: diário antes da compra, conferência por `proposal_open_contract` e `profit_table`, uma linha por conta × contrato.
+- [x] **Passo 3: `README.md` do módulo.** "REAL próprio" e "Armazenamento": banco `bb2_lab_real`, migração do bloco antigo com a conta `legado`.
+- [x] **Passo 4: dívidas.** Tirar a 47 (paga). Na 49, tirar o trecho do contrato gravado depois do `dispose`.
+- [x] **Passo 5: verificação completa.** Run: `npm test`, `npm run lint`, `npx tsc --noEmit`. Esperado: tudo verde.
+- [x] **Passo 6: commit** `docs(laboratorio-wl): registro durável do REAL`.
 
 ## Riscos
 
@@ -1697,7 +1697,7 @@ Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
 |---|---|
 | Gravar antes de comprar atrasa a ordem alguns milissegundos | Contrato de 1 tick com ticks de 1 a 2 s. Medir no gate o intervalo entre a formação e a compra |
 | Ordem ambígua segura o REAL da conta por até 24 h | Só acontece sem `contract_id` e com outra compra igual (mercado, tipo, stake e horário) na mesma conta. O motivo aparece na tela |
-| Linhas antigas sem conta entram no resultado de qualquer conta | Conservador: no dia da migração o stop pode fechar antes, nunca depois. Totais de mais de 2.000 entradas antigas não são recuperáveis; o REAL ainda não rodou com dinheiro (dívida 48) |
+| Linhas antigas sem conta entram no resultado de qualquer conta | No dia da migração, perda antiga fecha o stop antes, mas **lucro** antigo pode compensar perda da conta e fechá-lo depois (dívida 50). Totais de mais de 2.000 entradas antigas não são recuperáveis; o REAL ainda não rodou com dinheiro (dívida 48) |
 | Sem IndexedDB (navegação privada em alguns navegadores) não há REAL | Mensagem explícita; papel e análise seguem em memória |
 | Formato do `profit_table` e do POC de contrato encerrado conferido só na documentação | Testar no gate: fechar a página com contrato aberto e voltar |
 
@@ -1706,6 +1706,8 @@ Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
 | Data | Tarefa | Nota |
 |---|---|---|
 | 2026-12-15 | — | Plano escrito a partir da revisão. R03, R09 e R10 reproduzidos em teste. Protótipo das 5 tarefas: suíte do laboratório e do clássico verde, `tsc` limpo. |
+| 2026-12-15 | 1 a 6 | Implementadas nos commits `85608f6` a `bdb7545`. Cinco furos do plano corrigidos com teste: falha de rede descartava ordem com mais de 24 h sem consultar a Deriv; ordem sem id podia ficar com o contrato de outra pendência; `send` sem resposta prendia a fila de conferências; a porta reabria no fim do prazo tardio com a ordem ainda em aberto; voltar a uma conta já conferida abria a porta antes da carga. |
+| 2026-12-15 | Revisão | Codex (`gpt-6.3-astra`, esforço médio) achou 12 problemas. Corrigidos com teste em `5d9cfc1`: aba que assume a posse não conferia a ordem da que fechou; palpite do extrato valendo sobre o contrato que a compra informou; extrato incompleto tido como completo; POC terminal sem lucro virando `NaN` e desligando os stops; porta liberada antes de a liquidação estar gravada; corrida que recriava ordem liquidada; conferência antiga desfazendo o bloqueio; contrato confirmado aberto descartado em 24 h; contrato achado só no extrato sem gravação em `Operation`. Recusado: dia da liquidação recuperada (decisão abaixo). Adiados para a dívida 50: legado com lucro no stop, reenvio a `Operation` e snapshot com acumuladores incoerentes. |
 
 ## Log de decisões
 
@@ -1715,3 +1717,7 @@ Em `labStandalone.test.tsx`, a chamada esperada do hook ganha `ready: true`.
 | 2026-12-15 | O dia da liquidação achada na conferência é o da **compra**: é o dia cujo stop ela deveria ter afetado. |
 | 2026-12-15 | Sem coluna nova de retorno efetivo no CSV (`lucro ÷ stake` já está lá). |
 | 2026-12-15 | Aviso entre abas por `BroadcastChannel`; a releitura une por `contract_id`, então avisos repetidos ou fora de ordem não mudam o resultado. |
+| 2026-12-15 | Descarte só com resposta da Deriv: 2 min sem rastro (ordem sem id) ou 24 h sem esclarecer. Falta de resposta e contrato confirmado aberto nunca descartam. |
+| 2026-12-15 | Ordem sem id só é procurada no extrato depois de 30 s (`REAL_TIMEOUT_MS`): antes disso a própria compra ainda pode responder com o contrato certo. |
+| 2026-12-15 | Toda posse nova do REAL exige uma conferência completa antes da primeira ordem. A reconexão confere sem fechar a porta: a ordem viva já a fecha no executor. |
+| 2026-12-15 | A revisão pediu contar a liquidação recuperada no dia da liquidação. Mantido o dia da compra: só muda para contrato de 1 tick que atravessa a meia-noite com a página fechada. |

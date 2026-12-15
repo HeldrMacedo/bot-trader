@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R12 a R18** e "Validação e ordem proposta para o PR"; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 5.3, 5.4, 7, 12, 13 e 19.
 
-**Estado:** não iniciado. **Depende de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
+**Estado:** não iniciado. **Depende de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
 
 ## Decisões de produto (confirmar com o cliente)
 

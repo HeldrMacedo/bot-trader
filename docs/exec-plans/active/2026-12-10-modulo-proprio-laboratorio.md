@@ -17,10 +17,10 @@ O resultado esperado é duplo:
 > | Aqui | Achado | Onde se corrige |
 > |---|---|---|
 > | 3.1 Stops próprios | R04: o stop lê a tela, até 250 ms atrasada | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
-> | 3.1 Casamento pelo `contract_id` e timeout; 3.2 desmontar a página | R06: contrato liquidado longe da página não entra no resultado nem no stop | [persistência](2026-12-15-lab-persistencia-real.md) |
+> | 3.1 Casamento pelo `contract_id` e timeout; 3.2 desmontar a página | R06: contrato liquidado longe da página não entra no resultado nem no stop | [persistência](../completed/2026-12-15-lab-persistencia-real.md) |
 > | 3.2 Conta trocada no meio do ciclo | R01: o gale continua na conta nova | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
 > | 3.4 Trava entre módulos | R08: duas abas podem se achar donas; storage negado conta como livre | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
-> | Riscos: duas instâncias no mesmo IndexedDB | R03: uma aba apaga o resultado REAL da outra. O aviso no guia não basta | [persistência](2026-12-15-lab-persistencia-real.md) |
+> | Riscos: duas instâncias no mesmo IndexedDB | R03: uma aba apaga o resultado REAL da outra. O aviso no guia não basta | [persistência](../completed/2026-12-15-lab-persistencia-real.md) |
 
 ---
 
@@ -183,7 +183,7 @@ Regras, cada uma com teste antes do código:
 |-------|-----------|
 | Executor novo erra em dinheiro real (a ponte antiga levou várias rodadas de correção) | Portar como teste cada caso de `labExecutionBridge.test.tsx` e dos testes de tardio antes de escrever o executor; gate em conta demo antes de liberar |
 | Usuário em REAL pelo Ultra 2 durante a Fase 2 | O REAL continua na aba do Ultra 2 até a Fase 4; a página nova só opera papel |
-| Duas instâncias do engine no mesmo IndexedDB | Na mesma aba, rotas diferentes nunca montam juntas. Entre abas: confirmado como perda de dados do REAL (R03); a correção está no plano de [persistência](2026-12-15-lab-persistencia-real.md) |
+| Duas instâncias do engine no mesmo IndexedDB | Na mesma aba, rotas diferentes nunca montam juntas. Entre abas: confirmado como perda de dados do REAL (R03); a correção está no plano de [persistência](../completed/2026-12-15-lab-persistencia-real.md) |
 | Perda de dados do usuário | Chaves de armazenamento não mudam (regra da arquitetura alvo) |
 | Concorrência entre módulos na mesma conta | Trava da Tarefa 3.4 (M3) |
 

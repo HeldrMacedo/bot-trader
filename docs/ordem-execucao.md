@@ -12,7 +12,7 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 5. Tela: botão diz PAPEL ou REAL (R05, R11)
 6. Docs e verificação completa
 
-**B. [Persistência](exec-plans/active/2026-12-15-lab-persistencia-real.md)**
+**B. [Persistência](exec-plans/completed/2026-12-15-lab-persistencia-real.md)**
 
 7. Resumo do dia sem o limite de 2.000 registros (R09)
 8. Base e payout cotado no log (R10)

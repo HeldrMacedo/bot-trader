@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R01, R02, R04, R05, R08 e R11**; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 5.4, 12, 13, 14 e 15; [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md), D8.
 
-**Estado:** concluído em 2026-12-15, com a revisão do Codex aplicada. Falta o gate em conta virtual (plano de conformidade). Era o primeiro da fila: [persistência](../active/2026-12-15-lab-persistencia-real.md) e [conformidade](../active/2026-12-15-lab-conformidade-homologacao.md) partem dele. Enquanto o de persistência não terminar, **não usar o REAL do laboratório com dinheiro**.
+**Estado:** concluído em 2026-12-15, com a revisão do Codex aplicada. Falta o gate em conta virtual (plano de conformidade). Era o primeiro da fila: [persistência](2026-12-15-lab-persistencia-real.md) e [conformidade](../active/2026-12-15-lab-conformidade-homologacao.md) partem dele. Enquanto o de persistência não terminar, **não usar o REAL do laboratório com dinheiro**.
 
 ## Restrições globais
 
@@ -1483,5 +1483,5 @@ O gate em conta virtual fica no [plano de conformidade](../active/2026-12-15-lab
 | 2026-12-15 | W/L manual: o ciclo já aberto com confirmação segue até o fim. O alcance dessa exceção é o R15, no plano de conformidade. |
 | 2026-12-15 | Web Locks com modo `shared` no clássico, para não proibir duas abas dele, que hoje funcionam. |
 | 2026-12-15 | Identidade da conta pelo `acct`, e só quando o socket de trading aberto é dela: a conta da tela chega depois da troca do socket. |
-| 2026-12-15 | Trocar de conta com a ordem aberta fecha o socket da conta anterior e o resultado pode não chegar. Nenhuma ordem nova sai, mas a perda fica fora do stop até a conferência por conta do [plano de persistência](../active/2026-12-15-lab-persistencia-real.md). É mais um motivo para não usar dinheiro antes dele. |
+| 2026-12-15 | Trocar de conta com a ordem aberta fecha o socket da conta anterior e o resultado pode não chegar. Nenhuma ordem nova sai, mas a perda fica fora do stop até a conferência por conta do [plano de persistência](2026-12-15-lab-persistencia-real.md). É mais um motivo para não usar dinheiro antes dele. |
 | 2026-12-15 | `DerivService.send` aceita `stillValid`: a compra do clássico que esperou a conexão na fila é conferida de novo antes de sair. A fila em si não mudou. |
