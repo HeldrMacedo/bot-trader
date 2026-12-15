@@ -160,4 +160,22 @@ describe('DerivService — OTP com token OAuth', () => {
     (service as any).isAuthorized = true;
     expect(service.getTradingAccountId()).toBe('CR999');
   });
+
+  it('compra enfileirada é conferida de novo ao sair: a que deixou de valer é recusada, não enviada', async () => {
+    mockOtpResponse(200, { websocket_url: OTP_URL });
+    const service = DerivService.getInstance();
+    await flush();
+    let ok = true;
+    const kept = service.send({ buy: 1, price: 1 }, () => true);
+    const dropped = service.send({ buy: 2, price: 1 }, () => ok);
+    kept.catch(() => {});
+    const ws = (service as any).ws;
+    ws.readyState = FakeWebSocket.OPEN;
+    (service as any).isAuthorized = true;
+    const sent = vi.spyOn(ws, 'send');
+    ok = false;
+    (service as any).dispatchPendingRequests();
+    await expect(dropped).rejects.toMatchObject({ code: 'Cancelled' });
+    expect(sent.mock.calls.map(c => JSON.parse(c[0] as string).buy)).toEqual([1]);
+  });
 });

@@ -309,7 +309,7 @@ describe('useBearBot2 Hook - Quick Buy Lifecycle & WebSocket integration', () =>
     expect(mockSend).toHaveBeenCalledWith({
       buy: 'prop_deriv_12345',
       price: 0.35,
-    });
+    }, expect.any(Function));
 
     // Verifica que o log contém o indicador ⚡
     const lastLog = result.current.state.logLines[0];
@@ -344,7 +344,8 @@ describe('useBearBot2 Hook - Quick Buy Lifecycle & WebSocket integration', () =>
           contract_type: 'DIGITOVER',
           barrier: '2',
         }),
-      })
+      }),
+      expect.any(Function),
     );
 
     // O log não deve conter ⚡

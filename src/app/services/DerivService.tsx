@@ -879,7 +879,8 @@ export class DerivService {
     this.pendingRequests = [];
   }
 
-  public send<T = any>(payload: Record<string, any>): Promise<T> {
+  /** `stillValid`: conferido se o pedido esperou a conexão na fila; false = rejeita em vez de enviar (compras). */
+  public send<T = any>(payload: Record<string, any>, stillValid?: () => boolean): Promise<T> {
 
     return new Promise((resolve, reject) => {
       const reqId = this.reqId++;
@@ -905,7 +906,7 @@ export class DerivService {
         if (this.isConnected && (!needAuthorize || this.isAuthorized)) {
           this.ws!.send(JSON.stringify({ ...payload, req_id: reqId }));
         } else {
-          this.queueRequest(payload, reqId, needAuthorize, resolve, reject);
+          this.queueRequest(payload, reqId, needAuthorize, resolve, reject, stillValid);
         }
       }
     });
@@ -1015,7 +1016,8 @@ export class DerivService {
     reqId: number,
     needAuthorize: boolean,
     resolve: (value: any) => void,
-    reject: (reason?: any) => void
+    reject: (reason?: any) => void,
+    stillValid?: () => boolean
   ) {
     const isMarket = this.isMarketRequest(payload);
     const timeToCancel = setTimeout(() => {
@@ -1038,6 +1040,10 @@ export class DerivService {
       send: () => {
         if (!pendingRequest.cancelled) {
           clearTimeout(timeToCancel);
+          if (stillValid && !stillValid()) {
+            reject({ code: "Cancelled", message: "Compra cancelada: a autorização acabou enquanto esperava a conexão" });
+            return;
+          }
           const targetWs = isMarket ? this.marketWs : this.ws;
           if (targetWs && targetWs.readyState === WebSocket.OPEN) {
             targetWs.send(JSON.stringify({ ...payload, req_id: reqId }));

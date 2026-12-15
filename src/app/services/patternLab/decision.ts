@@ -148,7 +148,10 @@ export class PaperOperator {
     return true;
   }
 
-  setAuto(on: boolean): void { this.auto = on; }
+  setAuto(on: boolean): void {
+    if (on !== this.auto) this.unfollowAborted(); // o ciclo era da outra execução: o resultado tardio só entra no log (R11)
+    this.auto = on;
+  }
 
   resetReal(): void { this.realLedger.reset(0); }
   /** Resumos do REAL (separados do papel). */

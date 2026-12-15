@@ -65,6 +65,39 @@ describe('clássico e a posse do REAL', () => {
     expect(buys()).toHaveLength(1);
   });
 
+  it('sair da página enquanto a posse não chega: nada é comprado e a posse não fica presa', async () => {
+    const { result, unmount } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, activeSym: 'R_100', mode: 'under', digit: 7, stake: 1 }); });
+    await act(async () => {
+      const p = result.current.executeTrade('under');
+      unmount();
+      await p;
+    });
+    expect(buys()).toHaveLength(0);
+    expect(locks.count()).toBe(0);
+  });
+
+  it('compra recusada na hora: a posse é solta e o laboratório pode ligar', async () => {
+    send.mockImplementation(async (req: { buy?: unknown }) => { if (req.buy) throw { message: 'Saldo insuficiente' }; return {}; });
+    const r = await fire(false);
+    expect(buys()).toHaveLength(1);
+    expect(r.current.state.tradeLock).toBe(false);
+    expect(await lab.acquire()).toBe(true);
+  });
+
+  it('compra parada na fila da conexão deixa de valer quando o clássico sai ou perde a posse', async () => {
+    const { result, unmount } = renderHook(() => useBearBot());
+    act(() => { result.current.updateConfig({ paperMode: false, activeSym: 'R_100', mode: 'under', digit: 7, stake: 1 }); });
+    await act(async () => { await result.current.executeTrade('under'); });
+    const stillValid = buys()[0][1] as () => boolean;
+    expect(stillValid()).toBe(true);
+    ctx.classic.release();
+    expect(stillValid()).toBe(false);
+    await ctx.classic.acquire();
+    unmount();
+    expect(stillValid()).toBe(false);
+  });
+
   it('robô ligado em REAL segura a posse e solta ao parar', async () => {
     const props = { realActive: true, setExternalHold: vi.fn() };
     const { rerender } = renderHook((p: typeof props) => useClassicTradingLock(p), { initialProps: props });

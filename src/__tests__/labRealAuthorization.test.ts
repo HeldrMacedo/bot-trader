@@ -118,6 +118,21 @@ describe('R01 — o REAL vale só para a conta confirmada', () => {
     expect(exec(t.e).mode).toBe('PAPEL');
   });
 
+  it('canal cai com o REAL pendente: o pedido vale no fim do ciclo e só a ordem espera o canal', () => {
+    const t = withBridge();
+    t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ });
+    t.feed(SYM, FORM);
+    t.e.requestMode('REAL');
+    t.setAccount(null);
+    t.feed(SYM, [9]);                               // papel termina com o canal fora do ar
+    expect(exec(t.e).mode).toBe('REAL');
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([]);
+    t.setAccount('CR1');
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+  });
+
   it('não dá para reconfirmar enquanto a ordem da conta anterior está aberta; depois dá', () => {
     const t = withBridge();
     armManual(t);
@@ -241,6 +256,29 @@ describe('R11 — manual × automático não troca no meio do ciclo', () => {
     expect(t.stakes()).toEqual([1]);
   });
 
+  it('ordem automática em timeout: trocar para manual não deixa o resultado tardio retomar o gale', () => {
+    const t = withBridge(pausing);
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.realAborted({ late: true });
+    t.e.updateConfig({ exec: 'manual' });
+    expect(t.e.recordLateRealResult(LOSS)).toMatchObject({ mode: 'REAL', result: 'LOSS' }); // entra no log e no stop
+    expect(exec(t.e).galeLevel).toBe(0);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).not.toContain(2.1);
+    expect(t.e.realLimits().pnlToday).toBe(-1);
+  });
+
+  it('sem troca de execução, o resultado tardio segue o ciclo', () => {
+    const t = withBridge({ exec: 'auto' });
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.realAborted({ late: true });
+    t.e.updateConfig({ exec: 'auto', stake: 1 });
+    t.e.recordLateRealResult(LOSS);
+    expect(exec(t.e).galeLevel).toBe(1);
+  });
+
   it('fora de ciclo a troca vale', () => {
     const t = withBridge(pausing);
     expect(t.e.execBlock('manual')).toBeNull();
@@ -250,6 +288,16 @@ describe('R11 — manual × automático não troca no meio do ciclo', () => {
 });
 
 describe('R05 — botão com modo velho não arma ordem no outro modo', () => {
+  it('ZERAR PAPEL com REAL pendente resolve o pedido já: o botão "papel" não arma ordem real depois', () => {
+    const t = withBridge();
+    t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ });
+    t.feed(SYM, FORM);
+    expect(t.e.requestMode('REAL')).toEqual({ ok: true, applied: false });
+    t.e.resetPaper();
+    expect(exec(t.e)).toMatchObject({ mode: 'REAL', pendingMode: null });
+    expect(t.e.selectManual({ sym: OTHER, key: KEY, pattern: SEQ }, { mode: 'PAPEL' })).toMatchObject({ ok: false });
+  });
+
   it('clique rotulado PAPEL depois que o REAL ligou é recusado', () => {
     const t = withBridge();
     t.e.requestMode('REAL');

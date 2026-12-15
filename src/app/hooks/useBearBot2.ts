@@ -50,6 +50,7 @@ export function useBearBot() {
   const proposalsRef = useRef<Record<string, ProposalEntry>>({});
   const playWinSoundRef = useRef<() => void>(() => { });
   const playLossSoundRef = useRef<() => void>(() => { });
+  const mountedRef = useRef(true);
   const executeTradeRef = useRef<(kind: string) => Promise<void>>(async () => { });
 
   const clearSafetyTimeouts = useCallback(() => {
@@ -170,7 +171,7 @@ export function useBearBot() {
   }, [getProp]);
 
   // ── Trade Execution ──
-  const executeTrade = useCallback(async (kind: string): Promise<number | null> => {
+  const placeTrade = useCallback(async (kind: string): Promise<number | null> => {
     const engine = engineRef.current;
     // REAL: a posse é confirmada antes da compra (R08). Sem Web Locks vale só o aviso do `tradingLock`, como antes.
     const lease = classicLease();
@@ -178,11 +179,10 @@ export function useBearBot() {
       engine.addLog('⛔ Laboratório W/L operando REAL em outra aba: ordem não enviada.', 'warn');
       return null;
     }
+    if (!mountedRef.current) return null; // saiu da página durante a espera (ou antes do disparo agendado)
     const prep = engine.prepareTrade(kind, buildProposalMap());
-    if (!prep) {
-      if (!engine.getConfig().autoOn && !engine.getState().tradeLock) lease.release();
-      return null;
-    }
+    if (!prep) return null;
+    const stillOurs = () => mountedRef.current && (!lease.supported || lease.held());
 
     pendingKindRef.current = prep.kind;
 
@@ -210,7 +210,7 @@ export function useBearBot() {
 
       // Send both legs at once so they start on the same tick (1-tick contracts)
       const responses = await Promise.all(prep.legs.map((leg) =>
-        derivService.send(leg.payload).catch((e: unknown) => {
+        derivService.send(leg.payload, stillOurs).catch((e: unknown) => {
           console.error('Combo leg error:', e);
           return null;
         })
@@ -264,7 +264,7 @@ export function useBearBot() {
         pendingKindRef.current = null;
         return null;
       }
-      const response = await derivService.send(prep.payload);
+      const response = await derivService.send(prep.payload, stillOurs);
       if (response?.buy?.contract_id != null) {
         const contractId = Number(response.buy.contract_id);
         openContractsRef.current.set(contractId, prep.kind);
@@ -299,6 +299,22 @@ export function useBearBot() {
     }
     return null;
   }, [armSafetyTimeout, clearSafetyTimeouts, buildProposalMap, invalidateConsumedProposals, refreshProposals]);
+
+  const executeTrade = useCallback(async (kind: string): Promise<number | null> => {
+    try {
+      return await placeTrade(kind);
+    } finally {
+      // nada ficou aberto e o robô está desligado: a posse não pode sobrar (o efeito da trava pode nem ter visto a ordem)
+      const engine = engineRef.current;
+      if (!engine.getConfig().autoOn && !engine.getState().tradeLock) classicLease().release();
+    }
+  }, [placeTrade]);
+
+  // Saiu da página: nenhuma compra pendente vale mais, nem a que ainda espera a posse.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; classicLease().release(); };
+  }, []);
 
   executeTradeRef.current = async (kind: string) => { await executeTrade(kind); };
 

@@ -392,7 +392,10 @@ export class PatternLabEngine {
   resetPaper(): void {
     this.ledger.reset(this.cfg.paperBalanceStart);
     // um ciclo REAL em andamento não é do papel: ZERAR PAPEL não o solta
-    if (this.operator.mode === 'PAPEL') this.operator.resetCycle();
+    if (this.operator.mode === 'PAPEL') {
+      this.operator.resetCycle();
+      this.afterCycle(); // o ciclo acabou: um REAL pedido vale já, não depois de outra seleção feita no papel (R05)
+    }
     this.touchPaper();
   }
 
@@ -1122,8 +1125,10 @@ export class PatternLabEngine {
     if (this.pendingMode && !op.isLocked()) {
       const target = this.pendingMode;
       this.pendingMode = null;
-      const allowed = target !== 'REAL'
-        || (this.bridge && this.bridge.available() === null && this.realAccount !== null && this.bridge.account() === this.realAccount);
+      // canal fora do ar (conta null) não derruba o pedido confirmado: cada ordem já espera o canal (`realEntryBlock`)
+      const account = this.bridge?.account() ?? null;
+      const allowed = target !== 'REAL' || (this.bridge !== null && this.realAccount !== null
+        && (account === null || (account === this.realAccount && this.bridge.available() === null)));
       if (allowed) op.setMode(target);
     }
     if (this.cfg.exec === 'auto' && !op.isLocked() && op.selection && op.phase() === 'waiting') op.clear();

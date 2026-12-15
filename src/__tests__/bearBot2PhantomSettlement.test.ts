@@ -134,7 +134,7 @@ describe('useBearBot2 - liquidação só de contratos comprados por este bot', (
 
     act(() => { result.current.updateConfig({ stake: 3 }); });
     await act(async () => { result.current.manualFire('over'); });
-    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ buy: 1, price: 3 }));
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ buy: 1, price: 3 }), expect.any(Function));
 
     act(() => { result.current.updateConfig({ stake: 10 }); });
     act(() => { emitPoc(soldPoc(5000, -3)); });
