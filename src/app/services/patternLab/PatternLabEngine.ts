@@ -15,6 +15,7 @@ import { wilsonLowerBound } from './stats';
 import { rngHealth, type RngHealth } from './rngHealth';
 import { buildSymRanking } from './ranking';
 import { breakEven, naturalRate, normalizePattern, scanPatterns, scorePattern, toTape } from './patternMath';
+import type { RealTrade } from './realTradeStore';
 import type { TickStore } from './tickStore';
 import { DigitLabAnalyzer, computeDigitView, digitSettingsOf, type DigitComputeInput, type DigitJob, type DigitLabView } from '../digitLab/DigitLabAnalyzer';
 import { nominate, DIGIT_PICKS_PER_SYM } from '../digitLab/nominate';
@@ -141,6 +142,11 @@ export class PatternLabEngine {
   private realAccount: string | null = null;
   /** Por que o REAL foi desligado sem o usuário pedir; some no próximo pedido de modo. */
   private revoked: string | null = null;
+  /** Liquidações REAL da conta carregada, por contrato: a base do resultado do dia e dos stops. */
+  private realTrades = new Map<number, RealTrade>();
+  private realLoadedFor: string | null = null;
+  /** Bloco `real` de snapshots antigos: só é copiado adiante; as linhas migram para o registro durável. */
+  private legacyReal: unknown = undefined;
   private pause = new VolatilityPause();
   /** Contadores de loss virtual por padrão (sym × contrato × padrão). */
   private vl: VirtualLossTracker;
@@ -406,13 +412,13 @@ export class PatternLabEngine {
   }
 
   /** Papel operacional e controle no mesmo snapshot, para o comparativo valer entre sessões. */
-  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot(), real: this.operator.snapshotReal(), operator: this.operator.snapshotState() }; }
+  snapshotPaper() { return { ...this.ledger.snapshot(), control: this.control.snapshot(), real: this.legacyReal, operator: this.operator.snapshotState() }; }
 
   restorePaper(snap: unknown): void {
     this.ledger.restore(snap);
     if (snap && typeof snap === 'object') {
       this.control.restore((snap as { control?: unknown }).control);
-      this.operator.restoreReal((snap as { real?: unknown }).real);
+      this.legacyReal = (snap as { real?: unknown }).real;
       this.operator.restoreState((snap as { operator?: unknown }).operator);
       // a config pode ter mudado desde a gravação (#38): mesmas travas do selectManual. O livro não é
       // checado aqui: no automático o abandonStaleCycle solta o ciclo de padrão que saiu dele.
@@ -422,6 +428,33 @@ export class PatternLabEngine {
         || (patternFamily(sel.pattern) === 'wl' && validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen)))) this.operator.dropRestored();
     }
     this.touchPaper();
+  }
+
+  /** Entradas REAL do snapshot antigo, com contrato negativo (não havia `contract_id`). */
+  legacyRealTrades(): RealTrade[] {
+    const old = new PaperLedger(0, true);
+    old.restore(this.legacyReal);
+    return old.records.map(({ id, balance: _b, ...r }) => ({ ...r, contractId: -id }));
+  }
+
+  /**
+   * Resultado REAL gravado da conta. Une com o que já está em memória: uma liquidação que chegou enquanto a
+   * leitura corria não se perde. Trocar de conta descarta o da anterior.
+   */
+  loadRealTrades(account: string, trades: RealTrade[]): void {
+    if (account !== this.realLoadedFor) this.realTrades.clear();
+    this.realLoadedFor = account;
+    for (const t of trades) this.realTrades.set(t.contractId, t);
+    this.operator.loadReal([...this.realTrades.values()]);
+    this.touchPaper();
+  }
+
+  /** Guarda a liquidação da conta carregada; a de outra conta sai do resumo em memória (fica no registro dela). */
+  private keepReal(rec: LabTradeRecord, res: Omit<ExternalResult, 'now'>): void {
+    if (res.contractId === undefined || res.account === undefined) return;
+    this.realLoadedFor ??= res.account; // liquidação antes da primeira carga: a carga une, não apaga
+    if (res.account === this.realLoadedFor) this.realTrades.set(res.contractId, { ...rec, contractId: res.contractId });
+    else this.operator.loadReal([...this.realTrades.values()]);
   }
 
   /** Recarrega o saldo e o log de papel gravados. Nunca lança. */
@@ -1082,6 +1115,7 @@ export class PatternLabEngine {
     const now = new Date(nowMs).toISOString();
     const rec = this.operator.settleExternal({ ...res, now }, this.operatorCtx(sel.sym, sel.key, this.tickSeq[sel.sym] ?? 0, now));
     if (!rec) return null;
+    this.keepReal(rec, res);
     this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: this.operator.lastBust }, nowMs, this.pauseCfg());
     if (this.operator.lastBust) this.bridge?.resetGale();
     this.endVirtualCycle(rec);
@@ -1099,7 +1133,7 @@ export class PatternLabEngine {
     const now = new Date(this.deps.now()).toISOString();
     const sel = this.operator.selection;
     const rec = this.operator.logLate({ ...res, now }, this.operatorCtx(sel?.sym ?? '', sel?.key ?? null, 0, now));
-    if (rec) this.touchPaper();
+    if (rec) { this.keepReal(rec, res); this.touchPaper(); }
     return rec;
   }
 

@@ -2,6 +2,7 @@ import { outcomeOf, toDerivContract, validateContract } from './contracts';
 import { PaperLedger } from './ledger';
 import { normalizePattern, validatePattern } from './patternMath';
 import { formsNow, isDigitPattern } from './patternKind';
+import type { RealTrade } from './realTradeStore';
 import type { LabMode, LabTradeMeta, LabTradeRecord } from './types';
 
 /**
@@ -157,15 +158,17 @@ export class PaperOperator {
     this.auto = on;
   }
 
-  resetReal(): void { this.realLedger.reset(0); }
+  /** Troca o resultado REAL em memória pelo da conta (linhas do registro durável, em qualquer ordem). */
+  loadReal(trades: RealTrade[]): void {
+    this.realLedger.reset(0);
+    for (const t of [...trades].sort((a, b) => Date.parse(a.t) - Date.parse(b.t))) this.realLedger.add(t);
+  }
   /** Resumos do REAL (separados do papel). */
   realSummaryToday(nowMs: number) { return this.realLedger.summaryToday(nowMs); }
   realByPattern() { return this.realLedger.byPattern(); }
   realPnl(): number { return this.realLedger.totals().pnl; }
   realTotals() { return this.realLedger.totals(); }
   realByContract(nowMs: number) { return this.realLedger.summaryByContract(nowMs); }
-  snapshotReal() { return this.realLedger.snapshot(); }
-  restoreReal(snap: unknown): void { this.realLedger.restore(snap); }
 
   phase(): OperatorPhase {
     if (!this.selection) return 'idle';

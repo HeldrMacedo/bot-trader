@@ -626,4 +626,39 @@ describe('registro do REAL (R03, R10)', () => {
     e.endCycle();
     expect(e.recordLateRealResult({ win: false, profit: -2.1, stake: 2.1, entryDigit: L, exitDigit: 0 })).toMatchObject({ baseStake: 1, stake: 2.1, payout: 0.2 });
   });
+
+  it('carregar une com o que já está em memória e não conta o mesmo contrato duas vezes', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0, account: 'CR1', contractId: 2 });
+    e.loadRealTrades('CR1', [trade(1, -3)]);
+    expect(e.realLimits().pnlToday).toBe(-4);
+    e.loadRealTrades('CR1', [trade(1, -3), trade(2, -1)]);
+    expect(e.realLimits().pnlToday).toBe(-4);
+    e.loadRealTrades('CR2', [trade(9, 0.2)]);
+    expect(e.realLimits().pnlToday).toBe(0.2);
+  });
+
+  it('liquidação da conta anterior não entra no resultado da conta nova', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.loadRealTrades('CR2', []);
+    expect(e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0, account: 'CR1', contractId: 3 })).not.toBeNull();
+    expect(e.realLimits().pnlToday).toBe(0);
+  });
+
+  it('o snapshot do papel não leva mais o REAL; o bloco antigo é copiado adiante e lido para a migração', () => {
+    const e = make();
+    const old = { start: 0, balance: 0, nextId: 2, records: [{ ...trade(0, -1), contractId: undefined, id: 1, balance: null }] };
+    e.restorePaper({ ...e.snapshotPaper(), real: old });
+    expect(e.legacyRealTrades()).toEqual([expect.objectContaining({ contractId: -1, profit: -1 })]);
+    expect(e.getView().paper.real.today.entries).toBe(0);
+    expect(e.snapshotPaper().real).toEqual(old);
+    e.resetPaper();
+    expect(e.snapshotPaper().real).toEqual(old);
+  });
 });
