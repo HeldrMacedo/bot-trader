@@ -1,6 +1,6 @@
 import { DERIV_CONTRACT_TYPE } from './contracts';
 import type { RealEntryRequest } from './decision';
-import type { SettledContract } from './realExecutor';
+import { REAL_TIMEOUT_MS, type SettledContract } from './realExecutor';
 import { LEGACY_ACCOUNT, type PendingReal, type RealTrade, type RealTradeStore } from './realTradeStore';
 
 /**
@@ -21,23 +21,33 @@ export type Lookup =
 
 /** Folga entre o relógio local e o da Deriv ao procurar uma compra sem resposta, em segundos. */
 const BEFORE_S = 60, AFTER_S = 180;
+/** Linhas pedidas ao `profit_table` (o máximo da API), da mais antiga para a mais nova. */
+export const PROFIT_LIMIT = 500;
+
+const isPrice = (v: unknown): boolean => v != null && v !== '' && Number.isFinite(Number(v));
 
 /** Acha no `profit_table` o contrato de uma ordem sem id. Mais de um candidato nunca é escolhido no palpite. */
 export function matchProfitRow(p: PendingReal, rows: ProfitRow[], known: Set<number>): Lookup {
   const opened = p.openedAt / 1000;
   const hits = rows.filter(r => {
     const id = Number(r.contract_id);
-    if (!id || !r.sell_time) return false;
+    if (!id || !r.sell_time || !isPrice(r.sell_price) || !isPrice(r.buy_price)) return false;
     if (p.contractId !== null) return id === p.contractId;
     return !known.has(id) && r.contract_type === DERIV_CONTRACT_TYPE[p.req.kind] && r.underlying_symbol === p.req.sym
       && Math.abs(Number(r.buy_price) - p.req.stake) < 0.005
       && Number(r.purchase_time) >= opened - BEFORE_S && Number(r.purchase_time) <= opened + AFTER_S;
   });
+  // página cheia que acaba antes do fim da janela: a nossa compra pode estar na próxima
+  if (p.contractId === null && rows.length >= PROFIT_LIMIT && Number(rows[rows.length - 1].purchase_time) <= opened + AFTER_S) return { kind: 'ambiguous' };
   if (hits.length !== 1) return { kind: hits.length ? 'ambiguous' : 'none' };
-  const buy = Number(hits[0].buy_price);
+  const h = hits[0], buy = Number(h.buy_price), profit = +(Number(h.sell_price) - buy).toFixed(2);
   return {
-    kind: 'settled', contractId: Number(hits[0].contract_id),
-    c: { profit: +(Number(hits[0].sell_price) - buy).toFixed(2), buyPrice: buy, entryDigit: null, exitDigit: null, raw: null },
+    kind: 'settled', contractId: Number(h.contract_id),
+    // `raw` no formato do POC: a operação é gravada mesmo que o POC do contrato encerrado não venha
+    c: {
+      profit, buyPrice: buy, entryDigit: null, exitDigit: null,
+      raw: { ...h, profit, status: profit > 0 ? 'won' : 'lost', barrier: String(p.req.barrier), currency: 'USD', date_expiry: h.sell_time },
+    },
   };
 }
 
@@ -52,8 +62,8 @@ export interface JournalDeps {
   changed(): void;
 }
 
-/** O executor assume a ordem que ele ainda acompanha (true = assumiu e ele mesmo liquida). */
-export type Claim = (p: PendingReal, contractId: number, c: SettledContract) => boolean;
+/** O executor assume a ordem que ele ainda acompanha: true = liquidação gravada; false = segue em aberto. null = não é dele. */
+export type Claim = (p: PendingReal, contractId: number, c: SettledContract) => Promise<boolean> | null;
 
 /** Compra sem rastro na Deriv depois deste prazo não existiu. */
 const NEVER_BOUGHT_MS = 2 * 60_000;
@@ -65,6 +75,8 @@ let seq = 0;
 export class RealJournal {
   /** Conta → ordens sem conferência; ausente = ainda não sincronizada. */
   private unresolved = new Map<string, number>();
+  /** Sobe a cada `hold`: conferência começada antes dele não libera a porta. */
+  private generation = 0;
   private store: Promise<RealTradeStore> | null = null;
 
   constructor(private deps: JournalDeps) {}
@@ -79,7 +91,7 @@ export class RealJournal {
   }
 
   /** Fecha a porta até a próxima conferência terminar (conta trocada, contrato sem resultado no prazo). */
-  hold(): void { this.unresolved.clear(); }
+  hold(): void { this.generation++; this.unresolved.clear(); }
 
   /** Rejeita se não deu para gravar: sem diário não há compra. */
   async open(account: string, req: RealEntryRequest): Promise<string> {
@@ -90,14 +102,10 @@ export class RealJournal {
     return id;
   }
 
-  async bought(id: string, account: string, contractId: number): Promise<void> {
-    const db = await this.db();
-    const p = (await db.listPending(account)).find(x => x.id === id);
-    if (p) await db.putPending({ ...p, contractId });
-  }
+  async bought(id: string, contractId: number): Promise<void> { await (await this.db()).setContract(id, contractId); }
 
   /** A Deriv recusou a compra. */
-  async failed(id: string): Promise<void> { await (await this.db()).removePending(id); }
+  async failed(id: string): Promise<void> { await (await this.db()).removePending(id, null); }
 
   /** Liquidação: true só na primeira vez que o contrato é contado. */
   async settle(id: string, account: string, req: RealEntryRequest, contractId: number, c: SettledContract, at = this.deps.now()): Promise<boolean> {
@@ -117,10 +125,11 @@ export class RealJournal {
    * libera a porta (`block`), com o resultado completo já entregue a `apply`.
    */
   async sync(account: string, claim: Claim, apply: (trades: RealTrade[]) => void): Promise<number> {
+    const gen = this.generation;
     apply(await this.load(account));
     const left = await this.reconcile(account, claim);
     apply(await this.load(account));
-    this.unresolved.set(account, left);
+    if (gen === this.generation) this.unresolved.set(account, left);
     return left;
   }
 
@@ -142,13 +151,21 @@ export class RealJournal {
     let left = 0;
     for (const p of pending) {
       const age = this.deps.now() - p.openedAt;
+      // a compra ainda pode responder com o contrato certo: não procurar um parecido no extrato
+      if (p.contractId === null && age < REAL_TIMEOUT_MS) { left++; continue; }
       const r = await this.deps.lookup(p, known).catch(() => null);
       if (!r) left++;
       else if (r.kind === 'settled') {
+        // a consulta demorou: a compra pode ter respondido (vale o contrato dela) ou outra aba ter liquidado
+        const now = (await db.listPending(account)).find(x => x.id === p.id);
+        if (!now) continue;
+        if (now.contractId !== p.contractId) { left++; continue; }
         known.add(r.contractId);
-        if (!claim(p, r.contractId, r.c)) await this.settle(p.id, account, p.req, r.contractId, r.c, p.openedAt);
-      } else if ((r.kind === 'none' && p.contractId === null && age > NEVER_BOUGHT_MS) || age > GIVE_UP_MS) {
-        await db.removePending(p.id);
+        const mine = claim(p, r.contractId, r.c);
+        if (!mine) await this.settle(p.id, account, p.req, r.contractId, r.c, p.openedAt);
+        else if (!await mine) left++;
+      } else if ((r.kind === 'none' && p.contractId === null && age > NEVER_BOUGHT_MS) || (r.kind !== 'open' && age > GIVE_UP_MS)) {
+        if (!await db.removePending(p.id, p.contractId)) left++;
       } else left++;
     }
     return left;

@@ -265,10 +265,29 @@ describe('LabRealExecutor — diário e posse exclusiva', () => {
     t.ex.fire(REQ);
     await t.buyOk(70);
     const p = { id: 'p1', account: ACC_A, contractId: 70, openedAt: 0, req: REQ };
-    expect(t.ex.claim(p, 70, settled(-1))).toBe(true);
-    expect(t.ex.claim(p, 70, settled(-1))).toBe(false);
+    expect(await t.ex.claim(p, 70, settled(-1))).toBe(true);
+    expect(t.ex.claim(p, 70, settled(-1))).toBeNull();
     expect(t.sink.recordRealResult).toHaveBeenCalledTimes(1);
-    expect(t.ex.claim({ ...p, id: 'outra' }, 71, settled(-1))).toBe(false);
+    expect(t.ex.claim({ ...p, id: 'outra' }, 71, settled(-1))).toBeNull();
+  });
+
+  it('a conferência não troca o contrato que a compra já informou', async () => {
+    const t = setup();
+    t.ex.fire(REQ);
+    await t.buyOk(555);
+    expect(await t.ex.claim({ id: 'p1', account: ACC_A, contractId: null, openedAt: 0, req: REQ }, 444, settled(0.2))).toBe(false);
+    expect(t.sink.recordRealResult).not.toHaveBeenCalled();
+    t.watchers.get(555)!(settled(-1));
+    expect(t.sink.recordRealResult).toHaveBeenCalledWith(expect.objectContaining({ contractId: 555, profit: -1 }));
+  });
+
+  it('falha ao gravar a liquidação: avisa a conferência e pede outra', async () => {
+    const t = setup();
+    t.journal.settle.mockRejectedValue(new Error('cota'));
+    t.ex.fire(REQ);
+    await t.buyOk(70);
+    expect(await t.ex.claim({ id: 'p1', account: ACC_A, contractId: 70, openedAt: 0, req: REQ }, 70, settled(-1))).toBe(false);
+    expect(t.recheck).toHaveBeenCalled();
   });
 });
 

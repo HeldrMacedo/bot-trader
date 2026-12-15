@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi } from 'vitest';
 import { memoryRealTradeStore, openRealTradeStore, LEGACY_ACCOUNT, type PendingReal, type RealTradeStore } from '../app/services/patternLab/realTradeStore';
-import { RealJournal, matchProfitRow, tradeOf, type Lookup } from '../app/services/patternLab/realJournal';
+import { PROFIT_LIMIT, RealJournal, matchProfitRow, tradeOf, type Lookup } from '../app/services/patternLab/realJournal';
 import type { RealEntryRequest } from '../app/services/patternLab/decision';
 import type { SettledContract } from '../app/services/patternLab/realExecutor';
 import type { LabTradeMeta } from '../app/services/patternLab/types';
@@ -53,7 +53,7 @@ describe('RealJournal', () => {
     const mk = () => new RealJournal({ store: async () => store, lookup, persist, now: () => now, changed });
     return { store, persist, changed, j: mk(), reload: mk, tick: (ms: number) => { now += ms; } };
   }
-  const noClaim = () => false;
+  const noClaim = () => null;
 
   it('sem carga o REAL espera; carregado e sem pendência, libera', async () => {
     const t = setup();
@@ -70,7 +70,7 @@ describe('RealJournal', () => {
   it('página fechada com contrato vivo: na volta o resultado é achado, contado e gravado uma vez', async () => {
     const t = setup(async (p) => ({ kind: 'settled', contractId: p.contractId!, c: settled(-2.1) }));
     const id = await t.j.open('CR1', REQ);
-    await t.j.bought(id, 'CR1', 77);
+    await t.j.bought(id, 77);
     const back = t.reload();
     expect(await back.sync('CR1', noClaim, () => {})).toBe(0);
     expect(await back.sync('CR1', noClaim, () => {})).toBe(0);
@@ -111,7 +111,7 @@ describe('RealJournal', () => {
   it('sem resposta da Deriv a ordem nunca é descartada, nem depois de 24 h', async () => {
     let online = false;
     const t = setup(async (p) => { if (!online) throw new Error('rede'); return { kind: 'settled', contractId: p.contractId!, c: settled(-2.1) }; });
-    await t.j.bought(await t.j.open('CR1', REQ), 'CR1', 77);
+    await t.j.bought(await t.j.open('CR1', REQ), 77);
     t.tick(3 * 24 * 60 * 60_000);
     expect(await t.j.sync('CR1', noClaim, () => {})).toBe(1);
     online = true;
@@ -123,7 +123,8 @@ describe('RealJournal', () => {
     const seen: number[][] = [];
     const t = setup(async (_p, known) => { seen.push([...known]); return { kind: 'open' }; });
     await t.j.open('CR1', REQ);
-    await t.j.bought(await t.j.open('CR1', REQ), 'CR1', 88);
+    await t.j.bought(await t.j.open('CR1', REQ), 88);
+    t.tick(60_000);
     await t.j.sync('CR1', noClaim, () => {});
     expect(seen).toEqual([[88], [88]]);
   });
@@ -140,10 +141,78 @@ describe('RealJournal', () => {
   it('contrato que o executor ainda acompanha é entregue a ele', async () => {
     const t = setup(async () => ({ kind: 'settled', contractId: 9, c: settled(0.42) }));
     const id = await t.j.open('CR1', REQ);
-    const claim = vi.fn(() => true);
+    await t.j.bought(id, 9);
+    const claim = vi.fn(async () => true);
     await t.j.sync('CR1', claim, () => {});
     expect(claim).toHaveBeenCalledWith(expect.objectContaining({ id }), 9, settled(0.42));
     expect(await t.j.load('CR1')).toEqual([]); // quem grava é o executor
+  });
+
+  it('executor que não conseguiu gravar a liquidação mantém a porta fechada', async () => {
+    const t = setup(async () => ({ kind: 'settled', contractId: 9, c: settled(-1) }));
+    await t.j.bought(await t.j.open('CR1', REQ), 9);
+    expect(await t.j.sync('CR1', async () => false, () => {})).toBe(1);
+    expect(t.j.block('CR1')).toMatch(/Conferindo 1/);
+  });
+
+  it('a compra responde durante a conferência: o palpite do extrato é largado e vale o contrato dela', async () => {
+    let answer = async () => {};
+    const t = setup(async () => { await answer(); return { kind: 'settled', contractId: 444, c: settled(0.42) }; });
+    const id = await t.j.open('CR1', REQ);
+    t.tick(60_000);
+    answer = () => t.j.bought(id, 555);
+    expect(await t.j.sync('CR1', noClaim, () => {})).toBe(1);
+    expect(await t.j.load('CR1')).toEqual([]);
+    expect(await t.store.listPending('CR1')).toEqual([expect.objectContaining({ contractId: 555 })]);
+  });
+
+  it('a compra responde durante a conferência que não achou nada: a ordem não é descartada', async () => {
+    let answer = async () => {};
+    const t = setup(async () => { await answer(); return { kind: 'none' }; });
+    const id = await t.j.open('CR1', REQ);
+    t.tick(5 * 60_000);
+    answer = () => t.j.bought(id, 555);
+    expect(await t.j.sync('CR1', noClaim, () => {})).toBe(1);
+    expect(await t.store.listPending('CR1')).toEqual([expect.objectContaining({ contractId: 555 })]);
+  });
+
+  it('compra que ainda pode responder não é procurada no extrato', async () => {
+    const lookup = vi.fn(async (): Promise<Lookup> => ({ kind: 'settled', contractId: 444, c: settled(0.42) }));
+    const t = setup(lookup);
+    await t.j.open('CR1', REQ);
+    t.tick(29_000);
+    expect(await t.j.sync('CR1', noClaim, () => {})).toBe(1);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('contrato que a Deriv confirma aberto nunca é descartado', async () => {
+    const t = setup(async () => ({ kind: 'open' }));
+    await t.j.bought(await t.j.open('CR1', REQ), 77);
+    t.tick(48 * 60 * 60_000);
+    expect(await t.j.sync('CR1', noClaim, () => {})).toBe(1);
+  });
+
+  it('conferência antiga não reabre a porta fechada depois que ela começou', async () => {
+    let release: (() => void) | null = null;
+    const t = setup(() => new Promise<Lookup>(r => { release = () => r({ kind: 'none' }); }));
+    await t.j.open('CR1', REQ);
+    t.tick(5 * 60_000);
+    const old = t.j.sync('CR1', noClaim, () => {});
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    t.j.hold();
+    release!();
+    await old;
+    expect(t.j.block('CR1')).toMatch(/Carregando/);
+    await t.j.sync('CR1', noClaim, () => {});
+    expect(t.j.block('CR1')).toBeNull();
+  });
+
+  it('id da compra gravado junto com a liquidação não ressuscita a ordem', async () => {
+    const store = await openRealTradeStore('real_bought_race');
+    const j = new RealJournal({ store: async () => store, lookup: async () => ({ kind: 'none' }), persist: () => {}, now: () => T0, changed: () => {} });
+    const id = await j.open('CR1', REQ);
+    await Promise.all([j.bought(id, 5), j.settle(id, 'CR1', REQ, 5, settled(-1))]);
+    expect(await store.listPending('CR1')).toEqual([]);
   });
 
   it('sem armazenamento durável não há ordem', async () => {
@@ -167,6 +236,19 @@ describe('matchProfitRow', () => {
   it('contrato já contado é ignorado; dois candidatos são ambíguos', () => {
     expect(matchProfitRow(p, [row()], new Set([50]))).toEqual({ kind: 'none' });
     expect(matchProfitRow(p, [row(), row({ contract_id: 51 })], new Set())).toEqual({ kind: 'ambiguous' });
+  });
+  it('página cheia que não cobre a janela da compra é ambígua, com ou sem candidato', () => {
+    const page = (last: number) => Array.from({ length: PROFIT_LIMIT }, (_, i) => row({ contract_id: 1000 + i, buy_price: 9, purchase_time: i === PROFIT_LIMIT - 1 ? last : T0 / 1000 }));
+    expect(matchProfitRow(p, page(T0 / 1000 + 5), new Set())).toEqual({ kind: 'ambiguous' });
+    expect(matchProfitRow(p, [row(), ...page(T0 / 1000 + 5).slice(1)], new Set())).toEqual({ kind: 'ambiguous' });
+    expect(matchProfitRow(p, page(T0 / 1000 + 600), new Set())).toEqual({ kind: 'none' });
+  });
+  it.each([null, undefined, 'x'])('linha sem preço de venda válido (%s) não vira resultado', (sell_price) => {
+    expect(matchProfitRow({ ...p, contractId: 50 }, [row({ sell_price })], new Set())).toEqual({ kind: 'none' });
+  });
+  it('o extrato basta para gravar a operação quando o POC não vem', () => {
+    const r = matchProfitRow(p, [row()], new Set());
+    expect(r.kind === 'settled' && r.c.raw).toMatchObject({ contract_id: 50, underlying_symbol: 'R_100', contract_type: 'DIGITOVER', buy_price: 2.1, profit: 0.42, barrier: '1', currency: 'USD' });
   });
   it('com o id conhecido, vale só o id', () => {
     expect(matchProfitRow({ ...p, contractId: 60 }, [row(), row({ contract_id: 60, buy_price: 9, sell_price: 0 })], new Set())).toMatchObject({ kind: 'settled', contractId: 60, c: { profit: -9 } });

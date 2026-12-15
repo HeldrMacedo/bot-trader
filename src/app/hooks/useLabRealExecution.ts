@@ -7,7 +7,7 @@ import { persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
 import { REAL_ACCOUNT_CHANGED } from '../services/patternLab/PatternLabEngine';
 import { LabRealExecutor, errorText, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
-import { RealJournal, matchProfitRow, type Lookup } from '../services/patternLab/realJournal';
+import { PROFIT_LIMIT, RealJournal, matchProfitRow, type Lookup } from '../services/patternLab/realJournal';
 import { openRealTradeStore, type PendingReal, type RealTradeStore } from '../services/patternLab/realTradeStore';
 import { DERIV_CONTRACT_TYPE } from '../services/patternLab/contracts';
 import type { LabActions } from './useBearPatternLab';
@@ -56,8 +56,9 @@ function lastDigitOf(display: unknown, raw: unknown, sym: string): number | null
   return Number.isFinite(n) ? extractLastDigit(n, sym) : null;
 }
 
-/** POC terminal no formato do executor. A API Options manda `exit_spot` em texto e `underlying_symbol`. */
-function toSettled(c: any): SettledContract {
+/** POC terminal no formato do executor; null = ainda aberto ou sem lucro válido (o lucro é opcional na API). A API Options manda `exit_spot` em texto e `underlying_symbol`. */
+function toSettled(c: any): SettledContract | null {
+  if (!isTerminal(c) || c.profit == null || c.profit === '' || !Number.isFinite(Number(c.profit))) return null;
   const sym = String(c.underlying_symbol ?? c.underlying ?? '');
   const buy = Number(c.buy_price);
   return {
@@ -85,19 +86,24 @@ async function lookupOrder(p: PendingReal, known: Set<number>): Promise<Lookup> 
   if (p.contractId !== null) {
     const res = await ask({ proposal_open_contract: 1, contract_id: p.contractId }).catch(() => null);
     const c = res?.proposal_open_contract;
-    if (c?.contract_id != null) return isTerminal(c) ? { kind: 'settled', contractId: p.contractId, c: toSettled(c) } : { kind: 'open' };
+    if (c?.contract_id != null) {
+      const s = toSettled(c);
+      if (s) return { kind: 'settled', contractId: p.contractId, c: s };
+      if (!isTerminal(c)) return { kind: 'open' };
+    }
   }
   const from = Math.floor(p.openedAt / 1000) - 60;
   const res = await ask({
-    profit_table: 1, description: 1, limit: 100, sort: 'ASC', date_from: String(from), contract_type: [DERIV_CONTRACT_TYPE[p.req.kind]],
+    profit_table: 1, description: 1, limit: PROFIT_LIMIT, sort: 'ASC', date_from: String(from), contract_type: [DERIV_CONTRACT_TYPE[p.req.kind]],
   });
   sameAccount();
   const found = matchProfitRow(p, res?.profit_table?.transactions ?? [], known);
   if (found.kind !== 'settled') return found;
-  // o extrato basta para o resultado; o POC completa os dígitos e a gravação em Operation
+  // o extrato basta para o resultado e a gravação; o POC completa os dígitos
   const poc = await ask({ proposal_open_contract: 1, contract_id: found.contractId }).catch(() => null);
   const c = poc?.proposal_open_contract;
-  return c?.contract_id != null && isTerminal(c) ? { ...found, c: toSettled(c) } : found;
+  const s = c?.contract_id != null ? toSettled(c) : null;
+  return s ? { ...found, c: s } : found;
 }
 
 /** Uma conexão por aba, que sobrevive à página: um contrato pode liquidar depois que ela fecha. */
@@ -133,8 +139,9 @@ function derivPort(): LabTradingPort {
     watch: (contractId, onSettled) => {
       const listener = deriv.observerInstance.on('deriv.proposal_open_contract', (data: any) => {
         const c = data?.proposal_open_contract;
-        if (!c || Number(c.contract_id) !== contractId || !isTerminal(c)) return;
-        onSettled(toSettled(c));
+        if (!c || Number(c.contract_id) !== contractId) return;
+        const s = toSettled(c);
+        if (s) onSettled(s);
       });
       deriv.subscribe({ proposal_open_contract: 1, contract_id: contractId }).catch(() => { /* o POC também chega pelo stream da compra */ });
       return () => deriv.observerInstance.removeById(listener);
@@ -239,7 +246,11 @@ export function useLabRealExecution({ enabled, ready, accountInfo, actions, mode
     if (mode !== 'REAL' || !lease) { lock.release('laboratorio'); return; }
     // até a posse ser confirmada a porta recusa toda ordem (`leaseHeld`)
     let stale = false;
-    void lease.acquire().then((ok) => { if (!ok && !stale) actionsRef.current.revokeReal(LEASE_LOST); });
+    void lease.acquire().then((ok) => {
+      if (stale) return;
+      // quem tinha a posse antes pode ter deixado contrato sem resultado: conferir antes de comprar
+      if (ok) recheckRef.current(); else actionsRef.current.revokeReal(LEASE_LOST);
+    });
     lock.acquire('laboratorio', LAB_LOCK_REASON);
     const id = setInterval(() => lock.acquire('laboratorio', LAB_LOCK_REASON), LOCK_HEARTBEAT_MS);
     return () => { stale = true; clearInterval(id); lease.release(); lock.release('laboratorio'); };

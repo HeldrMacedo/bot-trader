@@ -32,7 +32,10 @@ export interface RealTradeStore {
   settle(account: string, trade: RealTrade, pendingId?: string): Promise<boolean>;
   list(account: string): Promise<RealTrade[]>;
   putPending(p: PendingReal): Promise<void>;
-  removePending(id: string): Promise<void>;
+  /** Anota o contrato da ordem, se ela ainda estiver em aberto (nunca recria uma já liquidada). */
+  setContract(id: string, contractId: number): Promise<void>;
+  /** Apaga a ordem só se o contrato dela ainda for `contractId`. false = mudou desde a leitura. */
+  removePending(id: string, contractId: number | null): Promise<boolean>;
   listPending(account: string): Promise<PendingReal[]>;
   close(): void;
 }
@@ -51,7 +54,8 @@ export function memoryRealTradeStore(fallback = false): RealTradeStore {
     },
     async list(account) { return [...trades.values()].filter(r => r.account === account).map(r => structuredClone(r.trade)); },
     async putPending(p) { pending.set(p.id, structuredClone(p)); },
-    async removePending(id) { pending.delete(id); },
+    async setContract(id, contractId) { const p = pending.get(id); if (p) p.contractId = contractId; },
+    async removePending(id, contractId) { const same = pending.get(id)?.contractId === contractId; if (same) pending.delete(id); return same; },
     async listPending(account) { return [...pending.values()].filter(p => p.account === account).map(p => structuredClone(p)); },
     close() { /* nada a liberar */ },
   };
@@ -84,7 +88,18 @@ function idbStore(db: IDBDatabase): RealTradeStore {
       return rows.map(r => r.trade);
     },
     async putPending(p) { const tx = db.transaction(PENDING, 'readwrite'); tx.objectStore(PENDING).put(p); await done(tx); },
-    async removePending(id) { const tx = db.transaction(PENDING, 'readwrite'); tx.objectStore(PENDING).delete(id); await done(tx); },
+    async setContract(id, contractId) {
+      const tx = db.transaction(PENDING, 'readwrite'), s = tx.objectStore(PENDING), r = s.get(id);
+      r.onsuccess = () => { if (r.result) s.put({ ...r.result, contractId }); };
+      await done(tx);
+    },
+    async removePending(id, contractId) {
+      const tx = db.transaction(PENDING, 'readwrite'), s = tx.objectStore(PENDING), r = s.get(id);
+      let same = false;
+      r.onsuccess = () => { same = r.result?.contractId === contractId; if (same) s.delete(id); };
+      await done(tx);
+      return same;
+    },
     async listPending(account) {
       const all = await req(db.transaction(PENDING).objectStore(PENDING).getAll()) as PendingReal[];
       return all.filter(p => p.account === account);

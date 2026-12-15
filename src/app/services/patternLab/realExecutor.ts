@@ -61,7 +61,7 @@ export interface ExecutorDeps {
   sink: ExecutorSink;
   /** Registro durável: a ordem entra nele antes da compra e só sai liquidada ou desmentida pela Deriv. */
   journal: Pick<RealJournal, 'open' | 'bought' | 'failed' | 'settle' | 'block'>;
-  /** Um contrato ficou sem resultado no prazo: fecha a porta até a Deriv ser consultada. */
+  /** Um contrato ficou sem resultado no prazo, ou a liquidação não foi gravada: fecha a porta até a Deriv ser consultada. */
   recheck(): void;
   /** Id estável (`acct`) da conta da tela, só se o canal de trading aberto for dela; senão null. */
   accountId(): string | null;
@@ -137,12 +137,12 @@ export class LabRealExecutor implements RealBridge {
   }
 
   /** A conferência com a Deriv achou o resultado de uma ordem que ainda acompanhamos (POC perdido na queda). */
-  claim(p: PendingReal, contractId: number, c: SettledContract): boolean {
+  claim(p: PendingReal, contractId: number, c: SettledContract): Promise<boolean> | null {
     const e = [this.open, this.late].find(x => x?.id === p.id);
-    if (!e) return false;
+    if (!e) return null;
+    if (e.contractId !== null && e.contractId !== contractId) return Promise.resolve(false); // vale o contrato que a compra informou
     e.contractId = contractId;
-    this.onSettled(e, c);
-    return true;
+    return this.onSettled(e, c);
   }
 
   resetGale(): void { /* o gale é do próprio laboratório (operador do engine) */ }
@@ -178,8 +178,8 @@ export class LabRealExecutor implements RealBridge {
       return;
     }
     e.contractId = r.contractId;
-    this.deps.journal.bought(e.id!, e.account, r.contractId).catch(() => { /* a conferência acha pelo profit_table */ });
-    const unwatch = this.deps.port.watch(r.contractId, (c) => this.onSettled(e, c));
+    this.deps.journal.bought(e.id!, r.contractId).catch(() => { /* a conferência acha pelo profit_table */ });
+    const unwatch = this.deps.port.watch(r.contractId, (c) => { void this.onSettled(e, c); });
     // o resultado pode chegar dentro do próprio watch (POC já terminal): aí a escuta já não serve
     if ((e.phase as Entry['phase']) === 'done') unwatch(); else e.unwatch = unwatch;
   }
@@ -198,13 +198,14 @@ export class LabRealExecutor implements RealBridge {
     this.deps.sink.realAborted({ late: true });
   }
 
-  private onSettled(e: Entry, c: SettledContract): void {
-    if (e.phase === 'done') return;
+  /** Resolve true quando a liquidação está gravada. */
+  private onSettled(e: Entry, c: SettledContract): Promise<boolean> {
+    if (e.phase === 'done') return Promise.resolve(false);
     const phase = e.phase;
     this.finish(e);
-    // falha ao gravar deixa a ordem no diário: a próxima conferência grava
-    this.deps.journal.settle(e.id!, e.account, e.req, e.contractId!, c).catch(() => {});
-    if (phase === 'detached') return;
+    // falha ao gravar deixa a ordem no diário: a porta fecha e a próxima conferência grava
+    const saved = this.deps.journal.settle(e.id!, e.account, e.req, e.contractId!, c).then(() => true, () => { this.deps.recheck(); return false; });
+    if (phase === 'detached') return saved;
     const wasLate = phase === 'late';
     const stake = c.buyPrice !== null && c.buyPrice > 0 ? c.buyPrice : e.req.stake;
     const win = c.profit > 0;
@@ -219,6 +220,7 @@ export class LabRealExecutor implements RealBridge {
       if (this.open === e) this.open = null;
       this.deps.sink.recordRealResult(res);
     }
+    return saved;
   }
 
   private finish(e: Entry): void {

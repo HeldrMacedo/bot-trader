@@ -198,6 +198,32 @@ describe('contrato que liquida longe da tela (R06, dívida 47)', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('aba que assume o REAL depois confere a ordem da que fechou, e a perda fecha o stop', async () => {
+    const one = mount(), two = mount({ mode: 'PAPEL' });
+    // PnL do dia = soma do que o laboratório carregou, como no engine
+    two.a.realLimits.mockImplementation(() => ({ stopWin: 20, stopLoss: 1.5, pnlToday: ((two.a.loadRealTrades.mock.lastCall as any)?.[1] ?? []).reduce((s: number, t: any) => s + t.profit, 0) }));
+    await one.open();
+    await waitFor(() => expect(two.a.loadRealTrades).toHaveBeenCalledTimes(2)); // já conferida, com PnL zero
+    one.bridge().fire(REQ);
+    await waitFor(() => expect(fake.subscribe).toHaveBeenCalled());
+    one.unmount();
+    two.rerender({ ...two.props, mode: 'REAL' });
+    await waitFor(() => expect(two.bridge().gate()).toMatch(/Conferindo 1 ordem/));
+    act(() => fake.emit('deriv.proposal_open_contract', poc(555, { status: 'lost', profit: '-1.50' })));
+    await waitFor(() => expect(two.bridge().gate()).toBe('Stop Loss do REAL do laboratório atingido.'));
+  });
+
+  it('POC terminal sem lucro válido não liquida: espera o que traz o número', async () => {
+    const { a, bridge, open } = mount();
+    await open();
+    bridge().fire(REQ);
+    await waitFor(() => expect(fake.subscribe).toHaveBeenCalled());
+    for (const profit of [undefined, null, 'x']) act(() => fake.emit('deriv.proposal_open_contract', poc(555, { profit })));
+    expect(a.recordRealResult).not.toHaveBeenCalled();
+    act(() => fake.emit('deriv.proposal_open_contract', poc(555, { status: 'lost', profit: '-1.50' })));
+    expect(a.recordRealResult).toHaveBeenCalledWith(expect.objectContaining({ profit: -1.5 }));
+  });
+
   it('antes de o engine existir nada é carregado nem liberado', async () => {
     const t = mount({ ready: false });
     act(() => fake.emit('open'));
@@ -249,7 +275,7 @@ describe('contrato que liquida longe da tela (R06, dívida 47)', () => {
     await db.putPending({ id: 'y', account: 'CR1', contractId: null, openedAt: Date.now() - 3_600_000, req: REQ });
     fake.send.mockImplementation(async (p: any) => { if (p.profit_table) { fake.tradingAccount = 'CR2'; return { profit_table: { transactions: [] } }; } return {}; });
     const t = mount();
-    await waitFor(() => expect(t.a.loadRealTrades).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(t.a.loadRealTrades).toHaveBeenCalledTimes(4)); // abertura e posse: duas conferências
     expect(await db.listPending('CR1')).toHaveLength(1);
     fake.tradingAccount = 'CR1';
     expect(t.bridge().gate()).toMatch(/Conferindo 1 ordem/);
