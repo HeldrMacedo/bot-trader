@@ -115,20 +115,24 @@ Escolha **Execução = Automático**. A cada tick o laboratório escolhe entre o
 - no **papel**, aceita APROVADO e EM PROVA;
 - no **REAL**, só APROVADO com margem validada positiva (regra fixa, sem exceção).
 
+A troca manual × automático é recusada com ciclo aberto (`Ciclo em andamento: termine ou encerre o ciclo antes de trocar a execução.`).
+
 Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de estouros, máximo de loss seguido, só um contrato, priorizar menor custo, só os N contratos de menor custo. Sem padrão aprovado o status fica `Aguardando padrão validado`, o que é o normal com gerador justo.
 
 #### REAL
 
 1. Requisitos:
    - conta conectada e nenhum outro módulo operando REAL. Se o bot clássico estiver operando real em outra aba, o REAL do laboratório não liga e mostra o motivo; com o laboratório em REAL, o clássico não liga o robô, não dispara manual nem troca de conta. Se o robô do clássico já estava ligado em REAL (a trava dele expirou), ele é desligado e não abre ordem REAL enquanto o laboratório segura a trava.
+   - página aberta em HTTPS ou `localhost`: a trava exclusiva entre abas é do navegador (Web Locks) e não existe fora disso. Sem ela o REAL do laboratório não liga e a tela diz o motivo. Duas abas do laboratório também não operam REAL juntas: a segunda volta ao papel.
 2. Clique em **Operar no real** e confirme `Você vai operar com dinheiro real. Confirmar?`.
 3. No manual, travar um padrão que não é APROVADO com margem > 0 pede uma segunda confirmação com a expectativa estimada por $1.
 4. Quem envia a ordem: o próprio laboratório, com o stake, o gale e os stops do painel **Operação (papel e REAL)**. Os stops olham o resultado REAL do dia. A operação é gravada no histórico (`/operations`) com a conta em que foi comprada.
-5. O modo REAL **não é gravado**: toda carga da página volta para PAPEL. Trocar de modo no meio de um ciclo de gale só vale quando o ciclo terminar (ou use **Encerrar ciclo**).
+5. O modo REAL **não é gravado**: toda carga da página volta para PAPEL. Trocar de modo no meio de um ciclo de gale só vale quando o ciclo terminar (ou use **Encerrar ciclo**). A confirmação do REAL vale só para a conta em que foi feita: trocar ou desconectar a conta desliga o REAL (`A conta mudou: confirme o REAL de novo nesta conta.`). A ordem aberta liquida na conta dela, o gale não continua e é preciso confirmar de novo. Se só o canal de trading cair, as ordens ficam seguras até ele voltar, sem nova confirmação.
 6. Se o contrato passar do timeout de 30 s, o laboratório espera o resultado por até 10 min e não manda outra ordem real enquanto isso.
 7. Compra recusada pela Deriv (saldo insuficiente, stake abaixo do mínimo, mercado fechado) não conta entrada nem gale e aparece no painel **Execução** como `Compra recusada pela Deriv: <texto da Deriv>`.
 8. Desligar o laboratório ou sair da página com um contrato REAL aberto não perde a operação: o contrato segue ouvido por até 10 min só para ser gravado em `/operations`. Ele **não** entra no resultado REAL do laboratório (os stops não o veem): confira em `/operations` antes de religar.
 9. Queda da conexão com a Deriv durante o contrato ainda pode deixar a operação sem registro (dívida 47).
+10. A cada ordem, inclusive no gale, o laboratório confere de novo a aprovação e a margem. No automático e em Dígitos, o padrão que deixa de ser APROVADO com margem validada > 0 encerra o ciclo e o motivo aparece no painel **Execução**. No W/L manual, o ciclo aberto com a sua confirmação segue até o fim.
 
 #### Loss virtual (opcional)
 
@@ -174,17 +178,17 @@ Isso ainda é dentro da amostra. Quem decide é a **validação sombra** (SPRT s
 ### 5.3 Operar
 
 - O seletor **W/L | Dígitos** escolhe a família que opera. A troca é recusada com ciclo de gale aberto ("Ciclo em andamento: termine o gale antes de trocar de modo.").
-- **Papel manual:** botão **Operar em papel** na linha da sequência. A entrada sai na próxima formação.
+- **Manual:** botão **Operar em papel** na linha da sequência; com o REAL ligado ele vira **Operar em real**, e as sequências que não podem operar no real mostram **Não aprovada** (desabilitado). A entrada sai na próxima formação. Se o modo mudou entre o desenho da tela e o clique, o clique é recusado.
 - **Automático:** escolhe só entre os padrões da família do modo ativo, pelas mesmas regras do W/L.
 - **Loss virtual e pausa por volatilidade** valem igual ao W/L.
 - **Log e CSV:** a entrada de uma sequência de dígito grava as métricas do último ranking de dígitos: `posicao_ranking` é a posição no ranking da volatilidade, `wilson`, `margem` (sempre `estimada` antes da validação) e `expectativa_por_1` vêm do histórico inteiro analisado, e `janela` é o número de ticks desse histórico. Com a sequência validada, valem as métricas validadas, como no W/L.
-- **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta Deriv ativa (virtual ou real); a troca de conta é feita fora desta página e volta o laboratório ao papel.
+- **REAL:** o modo Dígitos pode ligar o REAL, mas uma sequência de dígito só opera no real quando está APROVADA com margem validada > 0, no manual e no automático. Diferente do W/L, não há confirmação para operar sem validação: travar a sequência no REAL, ligar o REAL com ela travada ou disparar uma entrada manual com ela fora de APROVADO é recusado com "Sequência de dígito no REAL só quando APROVADA com margem validada positiva." O REAL usa a conta Deriv ativa (virtual ou real); a troca de conta é feita fora desta página e desliga o REAL do laboratório (seção 4.4).
 
 ### 5.4 Tela
 
 1. Clique em **Dígitos** no seletor do topo.
 2. Ajuste, se quiser: **Ciclos mínimos** (10), **Recalcular a cada (ticks)** (200), **Payout fixo %** (0 = payout real) e **Máx. padrões de dígito no livro** (40). O stake base, o multiplicador e o número de gales vêm da configuração do laboratório.
-3. Cada card de volatilidade mostra os padrões de dígito do livro: **Ação**, **Contrato**, **Sequência** (● = falta 1 dígito para formar), **Status**, **Ciclos**, **Lucro D / S / V**, **Validação** (entradas · assertividade), **Loss virtual** (com ela ligada) e **Resultado papel**.
+3. Cada card de volatilidade mostra os padrões de dígito do livro: **Ação** (**Operar em papel**, **Operar em real** ou **Não aprovada**, conforme o modo), **Contrato**, **Sequência** (● = falta 1 dígito para formar), **Status**, **Ciclos**, **Lucro D / S / V**, **Validação** (entradas · assertividade), **Loss virtual** (com ela ligada) e **Resultado papel**.
 4. Card sem padrões diz o motivo: aguardando a primeira análise, payout fixo, histórico curto, cota cheia ou nenhuma sequência consistente.
 5. **Analisar agora** recalcula as 7 volatilidades. O recálculo também acontece sozinho a cada `Recalcular a cada` ticks, na carga do histórico, no LIMPAR e quando o payout aparece ou some.
 

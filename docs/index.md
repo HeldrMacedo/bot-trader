@@ -51,6 +51,7 @@ Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oport
 | Doc | Conteúdo |
 |-----|----------|
 | [exec-plans/active/README.md](exec-plans/active/README.md) | Planos ativos |
+| [ordem-execucao.md](ordem-execucao.md) | Ordem das 21 tarefas dos planos de 2026-12-15 |
 | [exec-plans/active/2026-11-28-laboratorio-padroes-wl.md](exec-plans/active/2026-11-28-laboratorio-padroes-wl.md) | Exec-plan do Laboratório de Padrões W/L |
 | [exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md](exec-plans/active/2026-12-10-modulo-proprio-laboratorio.md) | Exec-plan: laboratório W/L fora do Ultra 2, como módulo próprio |
 | [exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md](exec-plans/active/2026-12-10-loss-virtual-laboratorio-wl.md) | Exec-plan do loss virtual no laboratório W/L |

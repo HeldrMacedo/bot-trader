@@ -4,7 +4,7 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 - Commitar os docs desta sessão.
 - Mandar C1 e C2 ao cliente. Só travam as tarefas 16 e 17.
 
-**A. [Execução REAL](docs/exec-plans/active/2026-12-15-lab-execucao-real.md)**
+**A. [Execução REAL](exec-plans/active/2026-12-15-lab-execucao-real.md)**
 1. Conta do canal de trading no `DerivService` (R01)
 2. Conta, padrão e execução conferidos no engine (R01, R02, R11)
 3. Posse exclusiva do REAL com Web Locks (R08)
@@ -12,7 +12,7 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 5. Tela: botão diz PAPEL ou REAL (R05, R11)
 6. Docs e verificação completa
 
-**B. [Persistência](docs/exec-plans/active/2026-12-15-lab-persistencia-real.md)**
+**B. [Persistência](exec-plans/active/2026-12-15-lab-persistencia-real.md)**
 
 7. Resumo do dia sem o limite de 2.000 registros (R09)
 8. Base e payout cotado no log (R10)
@@ -21,11 +21,11 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 11. Compra, liquidação e conferência pelo diário (R03, R06, dívida 47)
 12. Docs e verificação completa
 
-**C. [Combo no timeout](docs/exec-plans/active/2026-12-15-classico-combo-timeout.md)**
+**C. [Combo no timeout](exec-plans/active/2026-12-15-classico-combo-timeout.md)**
 
 13. Somar a perna já liquidada (R07)
 
-**D. [Conformidade e homologação](docs/exec-plans/active/2026-12-15-lab-conformidade-homologacao.md)**
+**D. [Conformidade e homologação](exec-plans/active/2026-12-15-lab-conformidade-homologacao.md)**
 
 14. LIMPAR e parâmetros refazem a análise de dígitos (R12)
 15. Laboratório desligado não pede ticks (R13)

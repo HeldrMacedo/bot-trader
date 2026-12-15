@@ -13,7 +13,8 @@
 - **Persistência tolerante a falha**: `persistBotOperation` nunca lança; falha de DB só gera log.
 - **Combo (Over+Under)**: falha de uma perna degrada para perna única (*demotion*) com PnL unificado.
 - Estado de config em `localStorage`; o que não existir ou for inválido cai em default.
-- **Trava de REAL entre módulos** (`services/tradingLock.ts`): clássico (Ultra 2) e Laboratório W/L (`/laboratorio-wl`) não operam real ao mesmo tempo. Vive no `localStorage` com validade de 15 s renovada a cada 5 s, então vale entre abas e solta sozinha se a aba fechar. Storage negado conta como livre.
+- **Trava de REAL entre módulos**: clássico (Ultra 2) e Laboratório W/L (`/laboratorio-wl`) não operam real ao mesmo tempo. Quem decide é a Web Locks API (`services/realLease.ts`, ligada em `hooks/realLeases.ts`): o laboratório pede a trava `exclusive` e o clássico, `shared` (duas abas do clássico convivem). O navegador concede de forma atômica e solta quando a aba morre; não expira por tempo. O laboratório confere a posse em cada ordem. O `tradingLock` (`localStorage`, validade de 15 s) só informa quem está operando e trava o botão do clássico. Sem Web Locks (página fora de HTTPS ou `localhost`) o REAL do laboratório não liga e o clássico segue só com o `tradingLock`.
+- **Conta da ordem REAL do laboratório**: `DerivService.getTradingAccountId()` diz a conta do socket de trading aberto. A ordem só sai se ela for a conta da tela e a confirmada no REAL; trocar de conta desliga o REAL, e canal fora do ar só segura as ordens.
 - **REAL do Laboratório W/L na página própria** (`patternLab/realExecutor.ts`): uma ordem por vez, casamento pelo `contract_id`, timeout de 30 s com espera do resultado tardio por até 10 min (sem nova ordem nesse meio-tempo) e gravação com a conta da compra.
 
 ## BotTrader (servidor)
