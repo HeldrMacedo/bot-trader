@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { WIN_TONES, LOSS_TONES } from './resultTones';
 import { BearBotEngine, createEngine } from '../services/BearBot2Engine';
+import { classicLease } from './realLeases';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import {
@@ -171,8 +172,17 @@ export function useBearBot() {
   // ── Trade Execution ──
   const executeTrade = useCallback(async (kind: string): Promise<number | null> => {
     const engine = engineRef.current;
+    // REAL: a posse é confirmada antes da compra (R08). Sem Web Locks vale só o aviso do `tradingLock`, como antes.
+    const lease = classicLease();
+    if (!engine.getConfig().paperMode && lease.supported && !lease.held() && !(await lease.acquire())) {
+      engine.addLog('⛔ Laboratório W/L operando REAL em outra aba: ordem não enviada.', 'warn');
+      return null;
+    }
     const prep = engine.prepareTrade(kind, buildProposalMap());
-    if (!prep) return null;
+    if (!prep) {
+      if (!engine.getConfig().autoOn && !engine.getState().tradeLock) lease.release();
+      return null;
+    }
 
     pendingKindRef.current = prep.kind;
 

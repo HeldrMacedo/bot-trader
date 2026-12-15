@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from 'react';
+import { classicLease } from './realLeases';
 import { LOCK_HEARTBEAT_MS, TradingLock } from '../services/tradingLock';
 
 /** Intervalo para conferir se o laboratório entrou ou saiu do REAL em outra aba. */
@@ -62,7 +63,8 @@ export function useClassicTradingLock({ realActive, setExternalHold }: Args): vo
     // trava tomada pelo laboratório (a nossa expirou ou corrida ao ligar): trava o clássico já
     const hold = () => { if (!lock.acquire('classico', CLASSIC_LOCK_REASON)) check(); };
     hold();
+    void classicLease().acquire(); // o robô ligado segura a posse entre uma ordem e outra
     const id = setInterval(hold, LOCK_HEARTBEAT_MS);
-    return () => { clearInterval(id); lock.release('classico'); };
+    return () => { clearInterval(id); lock.release('classico'); classicLease().release(); };
   }, [realActive, check]);
 }
