@@ -17,7 +17,7 @@ As volatilidades são analisadas **separadas**: R_100, R_75, R_50, R_25, R_10, R
 
 1. Abra o laboratório pelo menu **Laboratório W/L** (página própria): papel e REAL, sem o bot clássico; no REAL valem o stake, o gale e os stops do próprio laboratório. A antiga aba **Laboratório W/L** dentro do Bear Bot Ultra 2 saiu; lá fica só um link para a página.
 
-   Histórico, padrões, saldo e log de papel ficam no navegador. Use uma aba do navegador por vez: duas abas com o laboratório ligado gravam no mesmo histórico.
+   Histórico, padrões, saldo e log de papel ficam no navegador. Prefira uma aba por vez: duas abas com o laboratório ligado gravam no mesmo histórico de ticks e de papel. O resultado REAL não corre esse risco: cada contrato é gravado uma vez por conta, seja qual for a aba.
 2. Clique em **Ativar laboratório**.
    - O laboratório baixa o histórico das volatilidades (5.000 ticks por padrão, até 20.000) e guarda no navegador (IndexedDB). Se o IndexedDB não estiver disponível, aparece um aviso amarelo e o histórico fica só na memória da sessão.
    - Enquanto o histórico não chega, cada card mostra `Coletando X/Y`.
@@ -130,8 +130,8 @@ Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de est
 5. O modo REAL **não é gravado**: toda carga da página volta para PAPEL. Trocar de modo no meio de um ciclo de gale só vale quando o ciclo terminar (ou use **Encerrar ciclo**). A confirmação do REAL vale só para a conta em que foi feita: trocar ou desconectar a conta desliga o REAL (`A conta mudou: confirme o REAL de novo nesta conta.`). A ordem aberta liquida na conta dela, o gale não continua e é preciso confirmar de novo. Se só o canal de trading cair, as ordens ficam seguras até ele voltar, sem nova confirmação.
 6. Se o contrato passar do timeout de 30 s, o laboratório espera o resultado por até 10 min e não manda outra ordem real enquanto isso.
 7. Compra recusada pela Deriv (saldo insuficiente, stake abaixo do mínimo, mercado fechado) não conta entrada nem gale e aparece no painel **Execução** como `Compra recusada pela Deriv: <texto da Deriv>`.
-8. Desligar o laboratório ou sair da página com um contrato REAL aberto não perde a operação: o contrato segue ouvido por até 10 min só para ser gravado em `/operations`. Ele **não** entra no resultado REAL do laboratório (os stops não o veem): confira em `/operations` antes de religar.
-9. Queda da conexão com a Deriv durante o contrato ainda pode deixar a operação sem registro (dívida 47).
+8. Sair da página, recarregar, desligar o laboratório ou perder a conexão com um contrato REAL aberto não perde a operação. Cada ordem é registrada no navegador antes da compra. Na volta o laboratório consulta a Deriv, soma o resultado no dia da compra (o stop o vê) e só então libera o REAL; até lá aparece `Carregando o resultado REAL desta conta.` ou `Conferindo N ordem(ns) anterior(es) na Deriv antes de operar.`. A conferência se repete a cada 15 s enquanto houver ordem sem resposta.
+9. O resultado REAL é **por conta**: trocar de conta mostra o log e o PnL da outra. Sem conta conectada o resultado REAL não é carregado; as entradas REAL anteriores a esta versão, que não guardavam a conta, aparecem em todas. **LIMPAR HISTÓRICO** e **ZERAR PAPEL** não apagam o REAL. Sem armazenamento durável no navegador (algumas janelas privadas) o REAL não envia ordens: `Sem armazenamento durável neste navegador: REAL indisponível.`.
 10. A cada ordem, inclusive no gale, o laboratório confere de novo a aprovação e a margem. No automático e em Dígitos, o padrão que deixa de ser APROVADO com margem validada > 0 encerra o ciclo e o motivo aparece no painel **Execução**. No W/L manual, o ciclo aberto com a sua confirmação segue até o fim.
 
 #### Loss virtual (opcional)
@@ -216,7 +216,7 @@ Cada sequência aparece cerca de uma vez a cada 1.000 ticks e um ciclo de gale l
 
 **O stake do real é o do painel do laboratório?** Sim (painel Operação). O bot clássico não entra mais no REAL do laboratório.
 
-**Recarreguei a página. O que se perde?** Saldo e log de papel, histórico de ticks e padrões gerados ficam no navegador. Modo REAL e contadores de loss virtual são zerados.
+**Recarreguei a página. O que se perde?** Saldo e log de papel, histórico de ticks e padrões gerados ficam no navegador. O resultado REAL também fica, e uma ordem REAL que estava aberta é conferida na Deriv. Modo REAL e contadores de loss virtual são zerados.
 
 ## 8. Onde está no código
 
@@ -230,6 +230,7 @@ Cada sequência aparece cerca de uma vez a cada 1.000 ticks e um ciclo de gale l
 | Automático, pausa, loss virtual | `patternLab/autoSelect.ts`, `pause.ts`, `virtualLoss.ts` |
 | Modo Dígitos | `src/app/services/digitLab/` |
 | Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabRealExecution.ts` (REAL próprio) |
+| Registro durável e conferência das ordens REAL | `patternLab/realJournal.ts` (diário) e `realTradeStore.ts` (banco `bb2_lab_real`) |
 | REAL próprio e trava entre módulos | `patternLab/realExecutor.ts`, `hooks/useLabRealExecution.ts`, `services/tradingLock.ts`, `hooks/useClassicTradingLock.ts` |
 | Página | `src/app/(withSidebar)/laboratorio-wl/LaboratorioWL.tsx` (rota `/laboratorio-wl`) |
 | Som de resultado | `hooks/useLabResultSound.ts` (papel e REAL próprio) e `hooks/resultTones.ts` (mesmos tons do Bear Bot Ultra 2) |
