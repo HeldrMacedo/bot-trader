@@ -42,6 +42,7 @@ const NO_ACTIONS: LabActions = {
   exportCsv: () => '',
   generateNow: async () => {},
   requestAnalysisMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  requestExec: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   analyzeDigitsNow: () => {},
   pinPattern: () => {},
   removePattern: () => false,
@@ -54,6 +55,8 @@ const NO_ACTIONS: LabActions = {
   realAborted: () => {},
   recordLateRealResult: () => {},
   requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
+  revokeReal: () => {},
+  realLimits: () => null,
   endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   releasePause: () => {},
 };

@@ -22,10 +22,11 @@ function labWithDigits(over: Partial<LabConfig> = {}) {
   return { e, cfg };
 }
 
-function renderPanel(over: Partial<LabConfig> = {}, actionsOver: Partial<LabActions> = {}) {
+function renderPanel(over: Partial<LabConfig> = {}, actionsOver: Partial<LabActions> = {}, prepare: (e: PatternLabEngine) => void = () => {}) {
   const { e, cfg } = labWithDigits(over);
+  prepare(e);
   const actions = {
-    selectManual: vi.fn((sel) => e.selectManual(sel)),
+    selectManual: vi.fn((sel, o) => e.selectManual(sel, o)),
     requestAnalysisMode: vi.fn(() => ({ ok: true as const })),
     analyzeDigitsNow: vi.fn(),
     releasePause: vi.fn(),
@@ -66,7 +67,42 @@ describe('modo Dígitos nos cards (spec dígitos 6)', () => {
   it('operar uma sequência chama selectManual com os 3 dígitos', () => {
     const { actions } = renderPanel();
     fireEvent.click(within(screen.getByTestId('vol-card-R_100')).getAllByRole('button', { name: /Operar em papel/ })[0]);
-    expect(actions.selectManual).toHaveBeenCalledWith(expect.objectContaining({ sym: 'R_100', key: 'over:1', pattern: expect.stringMatching(/^\d{3}$/) }), undefined);
+    expect(actions.selectManual).toHaveBeenCalledWith(expect.objectContaining({ sym: 'R_100', key: 'over:1', pattern: expect.stringMatching(/^\d{3}$/) }), { mode: 'PAPEL' });
+  });
+
+  describe('o botão diz onde a próxima formação vai operar (R05)', () => {
+    const goReal = (e: PatternLabEngine) => {
+      e.setRealBridge({ fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', resetGale: () => {}, holdClassic: () => {} });
+      const p = (e as any).book.get('R_100|over:1|587');
+      p.status = 'aprovado'; p.validation.entries = 150; p.validation.wins = 148;
+      e.requestMode('REAL');
+    };
+    const card = () => within(screen.getByTestId('vol-card-R_100'));
+
+    it('REAL: nada diz "papel"; só a aprovada com margem opera e as outras ficam desabilitadas', () => {
+      const { actions } = renderPanel({}, {}, goReal);
+      expect(card().queryByRole('button', { name: /papel/i })).toBeNull();
+      const ok = card().getByRole('button', { name: 'Operar em real Over 1 587' });
+      expect(ok.textContent).toBe('Operar em real');
+      const barred = card().getAllByRole('button', { name: /^Não aprovada para o real/ });
+      expect(barred).toHaveLength(3);
+      barred.forEach(b => expect(b).toBeDisabled());
+      fireEvent.click(ok);
+      expect(actions.selectManual).toHaveBeenCalledWith(expect.objectContaining({ pattern: '587' }), { mode: 'REAL' });
+    });
+
+    it('de volta ao PAPEL o texto volta e todas operam', () => {
+      renderPanel({}, {}, (e) => { goReal(e); e.requestMode('PAPEL'); });
+      expect(card().getAllByRole('button', { name: /^Operar em papel/ })).toHaveLength(4);
+    });
+
+    it('tela atrasada: o clique em "papel" com o REAL já ligado não trava nada', () => {
+      const { e } = renderPanel();
+      goReal(e); // o painel ainda mostra PAPEL
+      fireEvent.click(card().getByRole('button', { name: 'Operar em papel Over 1 587' }));
+      expect(screen.getByRole('alert').textContent).toMatch(/O modo mudou para REAL/);
+      expect(e.getView().paper.selection).toBeNull();
+    });
   });
 
   it('configurações do modo: sem multiplicador da recuperação; com a cota', () => {

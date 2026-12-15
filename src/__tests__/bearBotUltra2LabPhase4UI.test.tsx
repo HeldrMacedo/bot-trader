@@ -43,6 +43,7 @@ function actionsFor(e: PatternLabEngine) {
     setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn(),
     requestMode: vi.fn((m, o) => e.requestMode(m, o)),
     endCycle: vi.fn(() => e.endCycle()),
+    requestExec: vi.fn((x) => { const why = e.execBlock(x); return why ? { ok: false, reason: why } : { ok: true }; }),
     releasePause: vi.fn((s) => e.releasePause(s)),
   };
   return { ...spy, spy } as unknown as LabActions & { spy: typeof spy };
@@ -124,12 +125,32 @@ describe('selo e troca de modo', () => {
 });
 
 describe('automático', () => {
-  it('mostra o status "Aguardando padrão validado" e o seletor Auto/Manual grava exec', () => {
+  it('mostra o status "Aguardando padrão validado" e o seletor Auto/Manual pede a troca', () => {
     const e = engineWith({ exec: 'auto' });
-    const { updateConfig } = setup(e);
+    const { actions, updateConfig } = setup(e);
     expect(screen.getByTestId('exec-status').textContent).toBe('Aguardando padrão validado');
     fireEvent.change(screen.getByLabelText('Execução'), { target: { value: 'manual' } });
-    expect(updateConfig).toHaveBeenCalledWith({ exec: 'manual' });
+    expect(actions.spy.requestExec).toHaveBeenCalledWith('manual');
+    expect(updateConfig).not.toHaveBeenCalled();
+  });
+
+  it('com ciclo aberto a troca Auto/Manual é recusada e o motivo aparece (R11)', () => {
+    const e = engineWith();
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' });
+    let ep = 30_000;
+    [L, L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
+    setup(e);
+    fireEvent.change(screen.getByLabelText('Execução'), { target: { value: 'auto' } });
+    expect(screen.getByRole('alert').textContent).toMatch(/Ciclo em andamento/);
+  });
+
+  it('REAL desligado pelo sistema mostra o motivo (R01, R08)', () => {
+    const e = engineWith();
+    e.requestMode('REAL');
+    e.revokeReal('A conta mudou: confirme o REAL de novo nesta conta.');
+    setup(e);
+    expect(screen.getByTestId('exec-revoked').textContent).toMatch(/A conta mudou/);
+    expect(screen.getByTestId('mode-badge').textContent).toMatch(/PAPEL/);
   });
 
   it('filtros do automático gravam na config', () => {
@@ -202,7 +223,7 @@ describe('manual em REAL com padrão não validado', () => {
     expect(actions.spy.selectManual).toHaveBeenCalledTimes(1);
     fireEvent.click(within(screen.getByTestId('confirm-unvalidated')).getByRole('button', { name: 'Confirmar' }));
     expect(actions.spy.selectManual).toHaveBeenCalledTimes(2);
-    expect(actions.spy.selectManual.mock.calls[1][1]).toEqual({ confirmUnvalidated: true });
+    expect(actions.spy.selectManual.mock.calls[1][1]).toEqual({ mode: 'REAL', confirmUnvalidated: true });
   });
 
   it('Cancelar não trava o padrão', () => {

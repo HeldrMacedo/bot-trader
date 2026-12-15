@@ -103,6 +103,9 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
       {exec.mode === 'REAL' && (
         <p className="text-[10px] text-[#8593aa]">No REAL valem o stake, o gale e os stops do painel Operação desta página (stops sobre o resultado REAL do dia).</p>
       )}
+      {exec.revoked && (
+        <p data-testid="exec-revoked" role="alert" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">{exec.revoked}</p>
+      )}
       {exec.pendingMode && (
         <p data-testid="exec-pending" className="text-[11px] text-yellow-300 bg-yellow-500/10 border border-yellow-500/30 rounded px-2 py-1">
           {`Troca para ${exec.pendingMode} pedida: vale no fim do ciclo de gale.`}
@@ -116,7 +119,7 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
 
       <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">
         <span>Execução</span>
-        <select aria-label="Execução" value={config.exec} onChange={(e) => updateConfig({ exec: e.target.value as LabConfig['exec'] })} className={SELECT}>
+        <select aria-label="Execução" value={config.exec} onChange={(e) => { const r = actions.requestExec(e.target.value as LabConfig['exec']); setNotice('reason' in r ? r.reason : null); }} className={SELECT}>
           <option value="manual">Manual</option>
           <option value="auto">Automático</option>
         </select>

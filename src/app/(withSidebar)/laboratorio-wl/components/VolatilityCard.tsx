@@ -83,10 +83,13 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
   const realBy = new Map(paper.real.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const real = mode === 'REAL';
+  /** Aprovados com margem validada > 0: os únicos que a sequência de dígito pode operar no REAL. */
+  const approvedIds = new Set((generated ?? []).filter(g => g.status === 'aprovado' && (g.validatedMargin ?? 0) > 0).map(g => g.id));
   /** Padrão não validado no REAL: espera a confirmação do usuário (Fase 4). */
   const [confirm, setConfirm] = useState<{ key: string; pattern: string; reason: string } | null>(null);
   const operate = (key: string, pattern: string, confirmUnvalidated = false) => {
-    const r = actions.selectManual({ sym, key, pattern }, confirmUnvalidated ? { confirmUnvalidated: true } : undefined);
+    // `mode` é o que o botão dizia: se o modo mudou desde o último desenho, o engine recusa
+    const r = actions.selectManual({ sym, key, pattern }, { mode, ...(confirmUnvalidated ? { confirmUnvalidated: true } : {}) });
     if (!r.ok && 'needsConfirm' in r && r.needsConfirm) { setConfirm({ key, pattern, reason: r.reason }); setError(null); return; }
     setConfirm(null);
     setError('reason' in r ? r.reason : null);
@@ -179,7 +182,7 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
           )}
 
           {digit ? (
-            <DigitPatternTable sym={sym} digit={digit} paper={paper} vlItems={vlItems} vlOn={config.vlOn} onOperate={(key, pattern) => operate(key, pattern)} />
+            <DigitPatternTable sym={sym} digit={digit} paper={paper} mode={mode} approved={approvedIds} vlItems={vlItems} vlOn={config.vlOn} onOperate={(key, pattern) => operate(key, pattern)} />
           ) : (<>
             {formingRow && (
               <div data-testid="forming-banner" className="border border-dashed border-amber-500/50 bg-amber-500/5 rounded-lg px-3 py-2 text-xs text-amber-200 flex flex-wrap items-center gap-2">
