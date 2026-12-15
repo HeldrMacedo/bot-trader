@@ -14,6 +14,48 @@ const rec = (over: Partial<NewRec> = {}): NewRec => ({
   result: 'WIN', profit: 0.2, meta: META, ...over,
 });
 
+describe('resumo do dia além do limite de registros (R09)', () => {
+  const NOON = new Date(2026, 11, 15, 12).getTime();
+  const at = (ms: number, over: Record<string, unknown> = {}) => rec({ t: new Date(ms).toISOString(), ...over });
+
+  it('2.001 entradas no dia: a primeira, já fora da lista, segue no resumo, por contrato e depois de recarregar', () => {
+    const l = new PaperLedger(0, true);
+    l.add(at(NOON, { profit: -1, result: 'LOSS' }));
+    for (let i = 0; i < 2000; i++) l.add(at(NOON + 1000));
+    const check = (x: PaperLedger) => {
+      expect(x.records).toHaveLength(2000);
+      expect(x.summaryToday(NOON)).toMatchObject({ entries: 2001, losses: 1 });
+      expect(x.summaryByContract(NOON)[0].today).toMatchObject({ entries: 2001, losses: 1 });
+    };
+    check(l);
+    const back = new PaperLedger(0, true);
+    back.restore(JSON.parse(JSON.stringify(l.snapshot())));
+    check(back);
+  });
+
+  it('vira na meia-noite local e guarda só dois dias', () => {
+    const l = new PaperLedger(0, true);
+    const midnight = new Date(2026, 11, 16).getTime();
+    l.add(at(midnight - 86_400_000 - 1));
+    l.add(at(midnight - 1));
+    l.add(at(midnight));
+    expect(l.summaryToday(midnight - 1).entries).toBe(1);
+    expect(l.summaryToday(midnight).entries).toBe(1);
+    expect(l.snapshot().days).toHaveLength(2);
+  });
+
+  it('snapshot antigo, sem `days`, recalcula dos registros guardados; corrompido também', () => {
+    const l = new PaperLedger(0, true);
+    l.add(at(NOON));
+    const snap = l.snapshot();
+    for (const days of [undefined, 'lixo', [['2026-12-15', [['R_100|over:1', { entries: 'x' }]]]]]) {
+      const back = new PaperLedger(0, true);
+      back.restore({ ...snap, days });
+      expect(back.summaryToday(NOON).entries).toBe(1);
+    }
+  });
+});
+
 describe('PaperLedger', () => {
   it('saldo move com cada registro e grava o saldo depois da entrada', () => {
     const l = new PaperLedger(100);
