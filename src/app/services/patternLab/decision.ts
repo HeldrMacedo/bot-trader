@@ -32,6 +32,9 @@ export interface RealEntryRequest {
   payout: number;
   /** Stake do nível com os parâmetros do ciclo do laboratório (o executor próprio compra com ele; a ponte do clássico ignora). */
   stake: number;
+  /** Stake base do ciclo e métricas do instante da entrada: congelados aqui para o log de qualquer desfecho. */
+  baseStake: number;
+  meta: LabTradeMeta;
 }
 
 /** Resultado de uma entrada REAL liquidada pelo engine clássico. */
@@ -39,11 +42,12 @@ export interface ExternalResult {
   win: boolean;
   profit: number;
   stake: number;
-  baseStake?: number;
-  payout: number | null;
   entryDigit: number | null;
   /** null = a Deriv não informou o tick de saída (só no REAL). */
   exitDigit: number | null;
+  /** Conta e contrato da compra: chave que impede contar duas vezes. */
+  account?: string;
+  contractId?: number;
   now: string;
 }
 
@@ -377,8 +381,8 @@ export class PaperOperator {
     this.sinceEntry = 0;
     const rec = this.realLedger.add({
       t: res.now, mode: 'REAL', sym: sel.sym, key: sel.key, pattern: sel.pattern,
-      galeLevel: p.galeLevel, baseStake: res.baseStake ?? res.stake, stake: res.stake, payout: res.payout,
-      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: p.meta,
+      galeLevel: p.galeLevel, baseStake: p.baseStake, stake: res.stake, payout: p.payout,
+      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: p.meta, contractId: res.contractId,
     });
     this.advance(p, res.win, ctx);
     return rec;
@@ -416,8 +420,8 @@ export class PaperOperator {
     this.aborted = null;
     return this.realLedger.add({
       t: res.now, mode: 'REAL', sym: a.sel.sym, key: a.sel.key, pattern: a.sel.pattern,
-      galeLevel: a.p.galeLevel, baseStake: res.baseStake ?? res.stake, stake: res.stake, payout: res.payout,
-      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: a.p.meta,
+      galeLevel: a.p.galeLevel, baseStake: a.p.baseStake, stake: res.stake, payout: a.p.payout,
+      entryDigit: res.entryDigit, exitDigit: res.exitDigit, result: res.win ? 'WIN' : 'LOSS', profit: res.profit, meta: a.p.meta, contractId: res.contractId,
     });
   }
 
@@ -499,7 +503,7 @@ export class PaperOperator {
     const meta = ctx.metaFor(sel);
     if (real) {
       const { kind, barrier } = toDerivContract(sel.key);
-      const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout, stake }) ?? false;
+      const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout, stake, baseStake: cp.stake, meta }) ?? false;
       if (!ok) {
         // a ponte recusou (clássico: gale fora do nível do ciclo; executor próprio: ordem ainda aberta):
         // sem motivo o ciclo ficaria mudo

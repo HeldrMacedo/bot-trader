@@ -29,7 +29,8 @@ import type { RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import type { RealEntryRequest } from '../app/services/patternLab/decision';
 
 const ACC = { name: 'Conta', activeToken: 'a', tokens: [{ token: 'a', acct: 'CR1', is_virtual: false }, { token: 'b', acct: 'CR2', is_virtual: false }] };
-const REQ: RealEntryRequest = { sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0, kind: 'over', barrier: 1, payout: 0.2, stake: 1.5 };
+const META = { kind: 'padrao', origins: ['manual'] } as unknown as RealEntryRequest['meta'];
+const REQ: RealEntryRequest = { sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0, kind: 'over', barrier: 1, payout: 0.2, stake: 1.5, baseStake: 1.5, meta: META };
 
 function actions() {
   return {
@@ -96,7 +97,7 @@ describe('useLabRealExecution', () => {
     act(() => fake.emit('deriv.proposal_open_contract', poc(555, { is_sold: 0, status: 'open' }))); // ainda aberto
     expect(a.recordRealResult).not.toHaveBeenCalled();
     act(() => fake.emit('deriv.proposal_open_contract', poc(555)));
-    expect(a.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.3, stake: 1.5, payout: 0.2, entryDigit: 6, exitDigit: 0 });
+    expect(a.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.3, stake: 1.5, entryDigit: 6, exitDigit: 0 });
     expect(persist).toHaveBeenCalledWith(poc(555).proposal_open_contract, ACC);
   });
 

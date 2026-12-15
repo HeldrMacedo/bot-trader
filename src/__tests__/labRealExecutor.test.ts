@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LabRealExecutor, REAL_TIMEOUT_MS, LATE_TTL_MS, type LabTradingPort, type SettledContract, type ExecutorDeps } from '../app/services/patternLab/realExecutor';
 import type { RealEntryRequest } from '../app/services/patternLab/decision';
 
-const REQ: RealEntryRequest = { sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0, kind: 'over', barrier: 1, payout: 0.2, stake: 1 };
+const META = { kind: 'padrao', origins: ['manual'] } as unknown as RealEntryRequest['meta'];
+const REQ: RealEntryRequest = { sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0, kind: 'over', barrier: 1, payout: 0.2, stake: 1, baseStake: 1, meta: META };
 const ACC_A = { name: 'A', activeToken: 'a', tokens: [{ token: 'a', is_virtual: false }] };
 const ACC_B = { name: 'B', activeToken: 'b', tokens: [{ token: 'b', is_virtual: false }] };
 
@@ -94,17 +95,17 @@ describe('LabRealExecutor — compra e liquidação', () => {
     await t.buyOk(42);
     expect(t.port.watch).toHaveBeenCalledWith(42, expect.any(Function));
     t.watchers.get(42)!(settled(0.42, { buyPrice: 2.1, entryDigit: 3, exitDigit: 2 }));
-    expect(t.sink.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.42, stake: 2.1, payout: 0.2, entryDigit: 3, exitDigit: 2 });
+    expect(t.sink.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.42, stake: 2.1, entryDigit: 3, exitDigit: 2 });
     expect(t.unwatched).toEqual([42]);
     expect(t.ex.gate()).toBeNull();
   });
 
-  it('loss: payout null e stake do contrato', async () => {
+  it('loss: stake do contrato', async () => {
     const t = setup();
     t.ex.fire(REQ);
     await t.buyOk(7);
     t.watchers.get(7)!(settled(-1));
-    expect(t.sink.recordRealResult).toHaveBeenCalledWith(expect.objectContaining({ win: false, profit: -1, stake: 1, payout: null }));
+    expect(t.sink.recordRealResult).toHaveBeenCalledWith(expect.objectContaining({ win: false, profit: -1, stake: 1 }));
   });
 
   it('resultado que chega dentro do próprio watch também cancela a escuta', async () => {

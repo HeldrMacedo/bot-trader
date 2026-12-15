@@ -195,7 +195,7 @@ describe('loss virtual — REAL pela ponte', () => {
   it('resultado real não conta como loss virtual', () => {
     const { e } = makeReal();
     feed(e, [...lossVirtual, ...lossVirtual, L, L, L, L]);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ count: 0 });
   });
 
@@ -203,7 +203,7 @@ describe('loss virtual — REAL pela ponte', () => {
     const { e, fired } = makeReal({ vlQty: 1, vlAfter: 'recover', maxGales: 0, autoMaxBusts: 100 });
     feed(e, [...lossVirtual, L, L, L, L]);
     expect(fired).toHaveLength(1);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(e.getView().exec.virtualLoss.find(v => v.id === ID)).toMatchObject({ open: false });
     feed(e, [W, L, L, L, L]);
     expect(fired).toHaveLength(1);

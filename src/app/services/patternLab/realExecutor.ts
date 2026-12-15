@@ -182,7 +182,6 @@ export class LabRealExecutor implements RealBridge {
     const win = c.profit > 0;
     const res = {
       win, profit: c.profit, stake,
-      payout: win && stake > 0 ? +(c.profit / stake).toFixed(4) : null,
       entryDigit: c.entryDigit, exitDigit: c.exitDigit,
     };
     if (wasLate) {

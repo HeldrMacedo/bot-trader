@@ -35,7 +35,7 @@ function setup(opts: { gate?: string | null; accept?: boolean } = {}) {
   return { ledger, real, op, tick, feed, fired, ctx, setGate: (g: string | null) => { gate = g; } };
 }
 const SEL = { sym: SYM, key: KEY, pattern: 'WWWL' };
-const done = (win: boolean, stake = 1) => ({ win, profit: win ? stake * 0.2 : -stake, stake, payout: 0.2, entryDigit: L, exitDigit: win ? 7 : 0, now: '2026-11-28T15:00:01.000Z' });
+const done = (win: boolean, stake = 1) => ({ win, profit: win ? stake * 0.2 : -stake, stake, entryDigit: L, exitDigit: win ? 7 : 0, now: '2026-11-28T15:00:01.000Z' });
 
 describe('PaperOperator — modo REAL', () => {
   it('nasce PAPEL e só vira REAL quando destravado', () => {

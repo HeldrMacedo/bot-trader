@@ -154,7 +154,7 @@ describe('modo REAL', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     const v = view(e).paper;
     expect(v.realRecords).toHaveLength(1);
     expect(v.realRecords[0]).toMatchObject({ mode: 'REAL', result: 'WIN', stake: 1, balance: null });
@@ -168,9 +168,9 @@ describe('modo REAL', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     feed(e, [W, ...LLLL]);
-    e.recordRealResult({ win: false, profit: -2.1, stake: 2.1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -2.1, stake: 2.1, entryDigit: L, exitDigit: 0 });
     expect(b.resetGale).toHaveBeenCalledTimes(1);
     expect(view(e).exec.pauses.map(p => p.sym)).toEqual([SYM]);
     const before = b.fired.length;
@@ -184,7 +184,7 @@ describe('modo REAL', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(view(e).exec.pauses).toHaveLength(1);
     e.releasePause(SYM);
     expect(view(e).exec.pauses).toHaveLength(0);
@@ -197,7 +197,7 @@ describe('modo REAL', () => {
     e.setRealBridge(bridge());
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     clock += 61_000;
     expect(view(e).exec.pauses).toHaveLength(0);
   });
@@ -343,7 +343,7 @@ describe('revisão da Fase 4 — real', () => {
     e.requestMode('REAL');
     feed(e, LLLL);
     expect(e.endCycle()).toMatchObject({ ok: false }); // entrada aberta: espera liquidar
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(view(e).paper.galeLevel).toBe(1);
     expect(e.endCycle()).toEqual({ ok: true });
     expect(view(e).paper.galeLevel).toBe(0);
@@ -357,7 +357,7 @@ describe('revisão da Fase 4 — real', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(e.requestMode('PAPEL')).toMatchObject({ ok: true, applied: true });
     expect(view(e).exec.mode).toBe('PAPEL');
     expect(view(e).paper.galeLevel).toBe(0);
@@ -370,7 +370,7 @@ describe('revisão da Fase 4 — real', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     book(e).get(ID).status = 'reprovado';
     feed(e, [W]);
     expect(view(e).paper.galeLevel).toBe(0);
@@ -400,7 +400,7 @@ describe('trava do clássico', () => {
     e.requestMode('REAL');
     feed(e, LLLL);
     expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real do laboratório/i));
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     expect(b.holdClassic).toHaveBeenLastCalledWith(null);
   });
 
@@ -410,7 +410,7 @@ describe('trava do clássico', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
   });
 
@@ -461,9 +461,9 @@ describe('resumos do REAL separados do papel (#36)', () => {
     e.setRealBridge(bridge());
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     feed(e, [W, ...LLLL]);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     const p = view(e).paper;
     expect(p.real.today).toMatchObject({ entries: 2, wins: 1, losses: 1 });
     expect(p.real.today.pnl).toBeCloseTo(-0.8, 6);
@@ -521,7 +521,7 @@ describe('pausa por N losses no meio do gale (#35)', () => {
     e.setRealBridge(b);
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     const n = b.fired.length;
     feed(e, [W, ...LLLL]);
     expect(b.fired.length).toBe(n);
@@ -556,9 +556,9 @@ describe('totais do papel e do real além do limite de registros (#19, #37)', ()
     e.setRealBridge(bridge());
     e.requestMode('REAL');
     feed(e, LLLL);
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     feed(e, [W, ...LLLL]);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     const r = view(e).paper.real;
     expect(r.pnl).toBeCloseTo(-0.8, 6);
     expect(r.totals).toMatchObject({ entries: 2, wins: 1, losses: 1 });
@@ -578,7 +578,7 @@ describe('resultado real tardio no engine (#33)', () => {
     feed(e, LLLL);
     e.realAborted({ late: true });
     expect(view(e).paper.phase).toBe('idle');
-    e.recordLateRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordLateRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     const v = view(e);
     expect(v.paper.realRecords).toHaveLength(1);
     expect(v.paper.busts).toBe(1);
@@ -590,7 +590,40 @@ describe('resultado real tardio no engine (#33)', () => {
     const e = make();
     e.setRealBridge(bridge());
     e.requestMode('REAL');
-    expect(e.recordLateRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 })).toBeNull();
+    expect(e.recordLateRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 })).toBeNull();
     expect(view(e).paper.realRecords).toHaveLength(0);
+  });
+});
+
+describe('registro do REAL (R03, R10)', () => {
+  const trade = (contractId: number, profit: number) => ({
+    contractId, t: new Date(clock).toISOString(), mode: 'REAL' as const, sym: SYM, key: KEY, pattern: PAT, galeLevel: 0, baseStake: 1, stake: 1,
+    payout: 0.2, entryDigit: 0, exitDigit: 7, result: profit > 0 ? 'WIN' as const : 'LOSS' as const, profit, meta: { kind: 'padrao', origins: [] } as never,
+  });
+
+  it('LOSS de gale grava a base do ciclo e o payout cotado, no log e no CSV', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
+    feed(e, [W, ...LLLL]);
+    const r = e.recordRealResult({ win: false, profit: -2.1, stake: 2.1, entryDigit: L, exitDigit: 0 });
+    expect(r).toMatchObject({ galeLevel: 1, baseStake: 1, stake: 2.1, payout: 0.2 });
+    const [head, row] = e.exportTradesCSV().split('\n').map(x => x.split(','));
+    const col = (n: string) => row[head.indexOf(n)];
+    expect([col('stake_base'), col('stake'), col('payout'), col('lucro')]).toEqual(['1.00', '2.10', '0.2000', '-2.10']);
+  });
+
+  it('resultado tardio fora do ciclo também leva a base e a cotação', () => {
+    const e = make();
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
+    feed(e, [W, ...LLLL]);
+    e.realAborted({ late: true });
+    e.endCycle();
+    expect(e.recordLateRealResult({ win: false, profit: -2.1, stake: 2.1, entryDigit: L, exitDigit: 0 })).toMatchObject({ baseStake: 1, stake: 2.1, payout: 0.2 });
   });
 });

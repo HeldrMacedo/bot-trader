@@ -204,4 +204,6 @@ export interface LabTradeRecord {
   /** Saldo de papel depois da entrada; null no controle (sem saldo). */
   balance: number | null;
   meta: LabTradeMeta;
+  /** REAL: contrato da Deriv. */
+  contractId?: number;
 }

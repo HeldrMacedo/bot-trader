@@ -183,7 +183,7 @@ describe('pausa por volatilidade', () => {
     e.requestMode('REAL');
     let ep = 50_000;
     [L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
-    e.recordRealResult({ win: false, profit: -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 0 });
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     return e;
   }
 
@@ -253,7 +253,7 @@ describe('log com entradas REAL', () => {
     e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }, { confirmUnvalidated: true });
     let ep = 70_000;
     [L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     setup(e);
     fireEvent.click(screen.getByRole('tab', { name: /Log/ }));
     const rows = screen.getAllByTestId('log-row');
@@ -290,7 +290,7 @@ describe('resultado real na tela (#36)', () => {
     let ep = 90_000;
     const digits = top.pattern.split('').map(c => (c === 'W' ? 5 : L));
     digits.forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, payout: 0.2, entryDigit: L, exitDigit: 7 });
+    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
     return { e, top };
   }
   it('painel mostra "real hoje" separado do papel', () => {
@@ -330,7 +330,7 @@ describe('resumos do real na tela (#37)', () => {
     let ep = 95_000;
     const run = (win: boolean) => {
       [L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
-      e.recordRealResult({ win, profit: win ? 0.2 : -1, stake: 1, payout: 0.2, entryDigit: L, exitDigit: win ? 7 : 0 });
+      e.recordRealResult({ win, profit: win ? 0.2 : -1, stake: 1, entryDigit: L, exitDigit: win ? 7 : 0 });
       [5, 5].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
     };
     run(true);
