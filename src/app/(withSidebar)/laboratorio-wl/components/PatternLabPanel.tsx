@@ -57,6 +57,8 @@ const NO_ACTIONS: LabActions = {
   requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   revokeReal: () => {},
   realLimits: () => null,
+  legacyRealTrades: () => [],
+  loadRealTrades: () => {},
   endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   releasePause: () => {},
 };

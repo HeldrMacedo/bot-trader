@@ -58,7 +58,7 @@ describe('página do laboratório fora do Ultra 2', () => {
     const { actions } = mountWith(engine());
     expect(labHook).toHaveBeenCalledWith({ hasAccount: true });
     expect(realHook).toHaveBeenCalledWith({
-      enabled: true, accountInfo: ACC, actions, mode: 'PAPEL',
+      enabled: true, ready: true, accountInfo: ACC, actions, mode: 'PAPEL',
     });
     expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true });
   });

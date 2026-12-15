@@ -7,16 +7,21 @@ import { persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
 import { REAL_ACCOUNT_CHANGED } from '../services/patternLab/PatternLabEngine';
 import { LabRealExecutor, errorText, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
+import { RealJournal, matchProfitRow, type Lookup } from '../services/patternLab/realJournal';
+import { openRealTradeStore, type PendingReal, type RealTradeStore } from '../services/patternLab/realTradeStore';
+import { DERIV_CONTRACT_TYPE } from '../services/patternLab/contracts';
 import type { LabActions } from './useBearPatternLab';
 import type { LabMode } from '../services/patternLab/types';
 import type { RealLease } from '../services/realLease';
 import { LOCK_HEARTBEAT_MS, TradingLock } from '../services/tradingLock';
 
-type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'revokeReal' | 'realLimits'>;
+type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'revokeReal' | 'realLimits' | 'legacyRealTrades' | 'loadRealTrades'>;
 
 interface Args {
   /** Laboratório ligado (`labOn`). Desligado, nada é registrado. */
   enabled: boolean;
+  /** O engine já existe (estado do papel restaurado). */
+  ready: boolean;
   /** Conta Deriv (o mesmo objeto de `account.update`); null = sem conta. */
   accountInfo: any | null;
   actions: Actions;
@@ -27,6 +32,9 @@ interface Args {
 const LAB_LOCK_REASON = 'Laboratório W/L operando REAL em outra aba: pare o REAL dele antes.';
 const LEASE_LOST = 'Outro módulo ou outra aba está operando REAL: o laboratório voltou ao papel.';
 const LEASE_UNSUPPORTED = 'REAL indisponível: este navegador não oferece a trava exclusiva entre abas (use HTTPS ou localhost).';
+const REAL_CHANNEL = 'bb2_lab_real';
+const RECHECK_MS = 15_000;
+const ASK_TIMEOUT_MS = 10_000;
 
 /** Id da conta ativa na corretora (nunca o token, que é segredo e muda a cada login); null = sem conta. */
 function activeAccountId(info: any | null): string | null {
@@ -34,10 +42,11 @@ function activeAccountId(info: any | null): string | null {
   return t?.acct ?? t?.loginid ?? null;
 }
 
-/** Conta ativa do objeto da Deriv, ou null. */
-function activeAccount(info: any | null): any | null {
-  if (!info?.tokens) return null;
-  return info.tokens.some((t: any) => t.token === info.activeToken) ? info : null;
+/** Objeto de conta para o `persistBotOperation`, com a conta da COMPRA como ativa. */
+function accountInfoFor(account: string): any | null {
+  const info = DerivService.getInstance().getStorageDerivAccount()?.[0];
+  const t = info?.tokens?.find((x: any) => (x.acct ?? x.loginid) === account);
+  return t ? { ...info, activeToken: t.token } : null;
 }
 
 /** Último dígito de um valor exibido pela Deriv (string com as casas decimais certas). */
@@ -46,6 +55,56 @@ function lastDigitOf(display: unknown, raw: unknown, sym: string): number | null
   const n = Number(raw);
   return Number.isFinite(n) ? extractLastDigit(n, sym) : null;
 }
+
+/** POC terminal no formato do executor. A API Options manda `exit_spot` em texto e `underlying_symbol`. */
+function toSettled(c: any): SettledContract {
+  const sym = String(c.underlying_symbol ?? c.underlying ?? '');
+  const buy = Number(c.buy_price);
+  return {
+    profit: Number(c.profit),
+    buyPrice: Number.isFinite(buy) && buy > 0 ? buy : null,
+    entryDigit: lastDigitOf(c.entry_tick_display_value ?? c.entry_spot_display_value ?? c.entry_spot, c.entry_tick, sym),
+    exitDigit: lastDigitOf(c.exit_tick_display_value ?? c.exit_spot_display_value ?? c.exit_spot, c.exit_tick, sym),
+    raw: c,
+  };
+}
+
+/** `send` com prazo: se a conexão cai depois do envio ele nunca responde, e a conferência ficaria presa. */
+function ask(payload: Record<string, unknown>): Promise<any> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error('Sem resposta da Deriv.')), ASK_TIMEOUT_MS); });
+  return Promise.race([DerivService.getInstance().send(payload), late]).finally(() => clearTimeout(timer));
+}
+
+/** O que houve com uma ordem que ficou no diário: primeiro o contrato, depois o extrato da conta. */
+async function lookupOrder(p: PendingReal, known: Set<number>): Promise<Lookup> {
+  const deriv = DerivService.getInstance();
+  // "não achei" só vale se a pergunta foi respondida pela conta da ordem do começo ao fim
+  const sameAccount = () => { if (deriv.getTradingAccountId() !== p.account) throw new Error('Canal de trading em outra conta.'); };
+  sameAccount();
+  if (p.contractId !== null) {
+    const res = await ask({ proposal_open_contract: 1, contract_id: p.contractId }).catch(() => null);
+    const c = res?.proposal_open_contract;
+    if (c?.contract_id != null) return isTerminal(c) ? { kind: 'settled', contractId: p.contractId, c: toSettled(c) } : { kind: 'open' };
+  }
+  const from = Math.floor(p.openedAt / 1000) - 60;
+  const res = await ask({
+    profit_table: 1, description: 1, limit: 100, sort: 'ASC', date_from: String(from), contract_type: [DERIV_CONTRACT_TYPE[p.req.kind]],
+  });
+  sameAccount();
+  const found = matchProfitRow(p, res?.profit_table?.transactions ?? [], known);
+  if (found.kind !== 'settled') return found;
+  // o extrato basta para o resultado; o POC completa os dígitos e a gravação em Operation
+  const poc = await ask({ proposal_open_contract: 1, contract_id: found.contractId }).catch(() => null);
+  const c = poc?.proposal_open_contract;
+  return c?.contract_id != null && isTerminal(c) ? { ...found, c: toSettled(c) } : found;
+}
+
+/** Uma conexão por aba, que sobrevive à página: um contrato pode liquidar depois que ela fecha. */
+let storePromise: Promise<RealTradeStore> | null = null;
+const sharedStore = () => (storePromise ??= openRealTradeStore());
+/** Só para os testes: a próxima montagem abre o banco de novo. */
+export function resetSharedStore(): void { storePromise = null; }
 
 function isTerminal(c: any): boolean {
   if (c.is_sold === 1 || c.is_sold === true) return true;
@@ -75,16 +134,7 @@ function derivPort(): LabTradingPort {
       const listener = deriv.observerInstance.on('deriv.proposal_open_contract', (data: any) => {
         const c = data?.proposal_open_contract;
         if (!c || Number(c.contract_id) !== contractId || !isTerminal(c)) return;
-        const sym = String(c.underlying ?? '');
-        const buy = Number(c.buy_price);
-        const settled: SettledContract = {
-          profit: Number(c.profit),
-          buyPrice: Number.isFinite(buy) && buy > 0 ? buy : null,
-          entryDigit: lastDigitOf(c.entry_tick_display_value ?? c.entry_spot_display_value, c.entry_tick ?? c.entry_spot, sym),
-          exitDigit: lastDigitOf(c.exit_tick_display_value ?? c.exit_spot_display_value, c.exit_tick ?? c.exit_spot, sym),
-          raw: c,
-        };
-        onSettled(settled);
+        onSettled(toSettled(c));
       });
       deriv.subscribe({ proposal_open_contract: 1, contract_id: contractId }).catch(() => { /* o POC também chega pelo stream da compra */ });
       return () => deriv.observerInstance.removeById(listener);
@@ -97,13 +147,17 @@ function derivPort(): LabTradingPort {
  * próprio, Fase 3): registra um `LabRealExecutor` como ponte do engine, compra direto na Deriv e
  * segura a trava entre módulos (`tradingLock`) enquanto o laboratório está em REAL.
  */
-export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Args): void {
+export function useLabRealExecution({ enabled, ready, accountInfo, actions, mode }: Args): void {
   const accountRef = useRef(accountInfo);
   const actionsRef = useRef(actions);
   accountRef.current = accountInfo;
   actionsRef.current = actions;
   const lockRef = useRef<TradingLock | null>(null);
   const leaseRef = useRef<RealLease | null>(null);
+  const syncRef = useRef<() => void>(() => {});
+  const recheckRef = useRef<() => void>(() => {});
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
 
   useEffect(() => {
     if (!enabled) return;
@@ -112,6 +166,15 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Arg
     lockRef.current = lock;
     const lease = labLease();
     leaseRef.current = lease;
+    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(REAL_CHANNEL);
+    const journal = new RealJournal({
+      store: sharedStore,
+      lookup: lookupOrder,
+      persist: (raw, account) => persistBotOperation(raw, accountInfoFor(account)),
+      now: () => Date.now(),
+      // canal próprio por aviso: a página pode já ter fechado o dela quando o contrato liquida
+      changed: () => { if (typeof BroadcastChannel === 'undefined') return; const c = new BroadcastChannel(REAL_CHANNEL); c.postMessage('changed'); c.close(); },
+    });
     const executor = new LabRealExecutor({
       port: derivPort(),
       sink: {
@@ -119,8 +182,8 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Arg
         realAborted: (o) => actionsRef.current.realAborted(o),
         recordLateRealResult: (r) => actionsRef.current.recordLateRealResult(r),
       },
-      persist: (raw, account) => persistBotOperation(raw, account as any),
-      account: () => activeAccount(accountRef.current),
+      journal,
+      recheck: () => recheckRef.current(),
       accountId: () => {
         const shown = activeAccountId(accountRef.current);
         return shown !== null && DerivService.getInstance().getTradingAccountId() === shown ? shown : null;
@@ -130,7 +193,35 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Arg
       limits: () => actionsRef.current.realLimits(),
     });
     actionsRef.current.setRealBridge(executor);
+
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let running: Promise<void> = Promise.resolve();
+    let dead = false;
+    let legacyDone = false;
+    const sync = async () => {
+      const account = activeAccountId(accountRef.current);
+      if (dead || !account || !readyRef.current) return;
+      if (retry) { clearTimeout(retry); retry = null; }
+      const left = await (legacyDone ? Promise.resolve() : journal.importLegacy(actionsRef.current.legacyRealTrades()))
+        .then(() => { legacyDone = true; return journal.sync(account, (p, id, c) => executor.claim(p, id, c), (rows) => {
+          if (!dead && activeAccountId(accountRef.current) === account) actionsRef.current.loadRealTrades(account, rows);
+        }); })
+        .catch(() => 1); // banco ou rede falhou: a porta segue fechada e tentamos de novo
+      if (left && !dead) retry = setTimeout(() => syncRef.current(), RECHECK_MS);
+    };
+    syncRef.current = () => { running = running.then(sync); }; // uma conferência por vez
+    recheckRef.current = () => { journal.hold(); syncRef.current(); };
+    channel?.addEventListener('message', () => syncRef.current());
+    // reconexão do canal de trading: o POC de um contrato vivo pode ter se perdido (dívida 47)
+    const onOpen = DerivService.getInstance().observerInstance.on('open', () => syncRef.current());
+
     return () => {
+      dead = true;
+      if (retry) clearTimeout(retry);
+      syncRef.current = () => {};
+      recheckRef.current = () => {};
+      DerivService.getInstance().observerInstance.removeById(onOpen);
+      channel?.close();
       lease.release();
       leaseRef.current = null;
       executor.dispose();
@@ -161,5 +252,6 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Arg
   useEffect(() => {
     if (prevAccount.current !== account) actionsRef.current.revokeReal(REAL_ACCOUNT_CHANGED);
     prevAccount.current = account;
-  }, [account]);
+    if (enabled && ready && account) recheckRef.current();
+  }, [account, enabled, ready]);
 }

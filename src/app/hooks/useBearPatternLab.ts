@@ -8,6 +8,7 @@ import { loadLabConfig, saveLabConfig } from '../services/patternLab/persistence
 import type { ExternalResult } from '../services/patternLab/decision';
 import type { LabCsvOptions } from '../services/patternLab/ledger';
 import type { LabView, RealBridge } from '../services/patternLab/PatternLabEngine';
+import type { RealTrade } from '../services/patternLab/realTradeStore';
 import type { RngHealth } from '../services/patternLab/rngHealth';
 import { openTickStore } from '../services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabMode } from '../services/patternLab/types';
@@ -75,6 +76,8 @@ export interface LabActions {
   revokeReal(reason: string): void;
   /** Stops e PnL REAL do dia lidos na hora; null = laboratório carregando. */
   realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
+  legacyRealTrades(): RealTrade[];
+  loadRealTrades(account: string, trades: RealTrade[]): void;
   /** Encerra o ciclo de gale sem entrada aberta. */
   endCycle(): { ok: true } | { ok: false; reason: string };
   releasePause(sym: string): void;
@@ -218,6 +221,8 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     requestMode: (mode, opts) => runtimeRef.current?.engine?.requestMode(mode, opts) ?? NOT_READY,
     revokeReal: (reason) => { runtimeRef.current?.engine?.revokeReal(reason); },
     realLimits: () => runtimeRef.current?.engine?.realLimits() ?? null,
+    legacyRealTrades: () => runtimeRef.current?.engine?.legacyRealTrades() ?? [],
+    loadRealTrades: (account, trades) => { runtimeRef.current?.engine?.loadRealTrades(account, trades); },
     endCycle: () => runtimeRef.current?.engine?.endCycle() ?? NOT_READY,
     releasePause: (sym) => { runtimeRef.current?.engine?.releasePause(sym); },
   };

@@ -1,6 +1,8 @@
 import type { ExternalResult, RealEntryRequest } from './decision';
 import type { RealBridge } from './PatternLabEngine';
 import { DERIV_CONTRACT_TYPE } from './contracts';
+import type { RealJournal } from './realJournal';
+import type { PendingReal } from './realTradeStore';
 
 /**
  * Executor REAL próprio do laboratório (exec-plan 2026-12-10, módulo próprio, Tarefa 3.1).
@@ -57,10 +59,10 @@ export interface ExecutorSink {
 export interface ExecutorDeps {
   port: LabTradingPort;
   sink: ExecutorSink;
-  /** Grava a operação real liquidada (na página: `persistBotOperation`). Nunca deve lançar. */
-  persist(raw: unknown, account: unknown): void;
-  /** Conta ativa agora; null = sem conta. */
-  account(): unknown | null;
+  /** Registro durável: a ordem entra nele antes da compra e só sai liquidada ou desmentida pela Deriv. */
+  journal: Pick<RealJournal, 'open' | 'bought' | 'failed' | 'settle' | 'block'>;
+  /** Um contrato ficou sem resultado no prazo: fecha a porta até a Deriv ser consultada. */
+  recheck(): void;
   /** Id estável (`acct`) da conta da tela, só se o canal de trading aberto for dela; senão null. */
   accountId(): string | null;
   /** Motivo de outro módulo estar operando REAL (trava entre módulos); null = livre. */
@@ -73,7 +75,10 @@ export interface ExecutorDeps {
 
 interface Entry {
   req: RealEntryRequest;
-  account: unknown;
+  /** Conta da compra. */
+  account: string;
+  /** Id no diário; null enquanto a ordem não foi registrada. */
+  id: string | null;
   contractId: number | null;
   /** detached = página/laboratório fechado com o contrato vivo: só grava ao liquidar. */
   phase: 'open' | 'late' | 'detached' | 'done';
@@ -101,6 +106,8 @@ export class LabRealExecutor implements RealBridge {
     const why = this.available();
     if (why) return why;
     if (!this.deps.leaseHeld()) return 'Aguardando a trava exclusiva do REAL.';
+    const waiting = this.deps.journal.block(this.deps.accountId()!);
+    if (waiting) return waiting;
     const l = this.deps.limits();
     if (!l) return 'O laboratório ainda está carregando.';
     if (l.pnlToday <= -Math.abs(l.stopLoss)) return 'Stop Loss do REAL do laboratório atingido.';
@@ -111,13 +118,30 @@ export class LabRealExecutor implements RealBridge {
   }
 
   fire(req: RealEntryRequest): boolean {
-    if (this.disposed || this.open || this.late || !this.deps.leaseHeld() || this.deps.accountId() === null) return false;
-    const e: Entry = { req, account: this.deps.account(), contractId: null, phase: 'open', unwatch: null, timer: null };
+    const account = this.deps.accountId();
+    if (this.disposed || this.open || this.late || account === null || !this.deps.leaseHeld()) return false;
+    const e: Entry = { req, account, id: null, contractId: null, phase: 'open', unwatch: null, timer: null };
     this.open = e;
     this.lastError = null;
     e.timer = setTimeout(() => this.onTimeout(e), REAL_TIMEOUT_MS);
-    this.deps.port.buy({ sym: req.sym, contractType: DERIV_CONTRACT_TYPE[req.kind], barrier: req.barrier, stake: req.stake })
-      .then((r) => this.onBought(e, r), (err: unknown) => this.onBought(e, { error: errorText(err) }));
+    void this.place(e).then((r) => this.onBought(e, r), (err: unknown) => this.onBought(e, { error: errorText(err) }));
+    return true;
+  }
+
+  /** Registra e compra. Se a página fechou ou o prazo passou durante o registro, não compra. */
+  private async place(e: Entry): Promise<{ contractId: number } | { error: string }> {
+    e.id = await this.deps.journal.open(e.account, e.req);
+    // o registro é assíncrono: a conta e a posse podem ter mudado desde a porta
+    if (e.phase !== 'open' || this.deps.accountId() !== e.account || !this.deps.leaseHeld()) return { error: 'Ordem cancelada antes do envio.' };
+    return this.deps.port.buy({ sym: e.req.sym, contractType: DERIV_CONTRACT_TYPE[e.req.kind], barrier: e.req.barrier, stake: e.req.stake });
+  }
+
+  /** A conferência com a Deriv achou o resultado de uma ordem que ainda acompanhamos (POC perdido na queda). */
+  claim(p: PendingReal, contractId: number, c: SettledContract): boolean {
+    const e = [this.open, this.late].find(x => x?.id === p.id);
+    if (!e) return false;
+    e.contractId = contractId;
+    this.onSettled(e, c);
     return true;
   }
 
@@ -145,6 +169,7 @@ export class LabRealExecutor implements RealBridge {
   private onBought(e: Entry, r: { contractId: number } | { error: string }): void {
     if (e.phase === 'done') return;
     if ('error' in r) {
+      if (e.id) this.deps.journal.failed(e.id).catch(() => { /* a conferência descarta depois */ });
       if (e.phase === 'detached') { this.finish(e); return; }
       this.lastError = r.error;
       const wasOpen = e.phase === 'open';
@@ -153,6 +178,7 @@ export class LabRealExecutor implements RealBridge {
       return;
     }
     e.contractId = r.contractId;
+    this.deps.journal.bought(e.id!, e.account, r.contractId).catch(() => { /* a conferência acha pelo profit_table */ });
     const unwatch = this.deps.port.watch(r.contractId, (c) => this.onSettled(e, c));
     // o resultado pode chegar dentro do próprio watch (POC já terminal): aí a escuta já não serve
     if ((e.phase as Entry['phase']) === 'done') unwatch(); else e.unwatch = unwatch;
@@ -167,6 +193,7 @@ export class LabRealExecutor implements RealBridge {
       if (e.phase !== 'late') return;
       this.finish(e);
       if (this.late === e) this.late = null;
+      this.deps.recheck();
     }, LATE_TTL_MS);
     this.deps.sink.realAborted({ late: true });
   }
@@ -175,13 +202,14 @@ export class LabRealExecutor implements RealBridge {
     if (e.phase === 'done') return;
     const phase = e.phase;
     this.finish(e);
-    this.deps.persist(c.raw, e.account);
+    // falha ao gravar deixa a ordem no diário: a próxima conferência grava
+    this.deps.journal.settle(e.id!, e.account, e.req, e.contractId!, c).catch(() => {});
     if (phase === 'detached') return;
     const wasLate = phase === 'late';
     const stake = c.buyPrice !== null && c.buyPrice > 0 ? c.buyPrice : e.req.stake;
     const win = c.profit > 0;
     const res = {
-      win, profit: c.profit, stake,
+      win, profit: c.profit, stake, account: e.account, contractId: e.contractId!,
       entryDigit: c.entryDigit, exitDigit: c.exitDigit,
     };
     if (wasLate) {

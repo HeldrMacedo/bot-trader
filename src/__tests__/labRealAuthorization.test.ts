@@ -220,7 +220,8 @@ describe('R04 — o stop lê o resultado na hora', () => {
         recordRealResult: (r) => { t.e.recordRealResult(r); }, realAborted: (o) => t.e.realAborted(o),
         recordLateRealResult: (r) => { t.e.recordLateRealResult(r); },
       },
-      persist: () => {}, account: () => ({}), leaseHeld: () => true, accountId: () => 'CR1', lockedBy: () => null, limits: () => t.e.realLimits(),
+      journal: { open: async () => 'p', bought: async () => {}, failed: async () => {}, settle: async () => true, block: () => null }, recheck: () => {},
+      leaseHeld: () => true, accountId: () => 'CR1', lockedBy: () => null, limits: () => t.e.realLimits(),
     });
     t.e.setRealBridge(ex);
     t.e.requestMode('REAL');

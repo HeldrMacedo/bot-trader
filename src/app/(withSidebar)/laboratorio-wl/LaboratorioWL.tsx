@@ -17,6 +17,7 @@ export default function LaboratorioWL() {
   useLabResultSound(lab.view?.paper);
   useLabRealExecution({
     enabled: lab.config.labOn,
+    ready: lab.view !== null,
     accountInfo,
     actions: lab.actions,
     mode: lab.view?.exec.mode ?? 'PAPEL',

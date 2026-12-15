@@ -78,6 +78,9 @@ export class RealJournal {
     return n ? `Conferindo ${n} ordem(ns) anterior(es) na Deriv antes de operar.` : null;
   }
 
+  /** Fecha a porta até a próxima conferência terminar (conta trocada, contrato sem resultado no prazo). */
+  hold(): void { this.unresolved.clear(); }
+
   /** Rejeita se não deu para gravar: sem diário não há compra. */
   async open(account: string, req: RealEntryRequest): Promise<string> {
     const db = await this.db();
