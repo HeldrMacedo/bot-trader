@@ -48,12 +48,13 @@ Cada `?` da tela explica o campo ao lado. O essencial:
   - **Execução:** papel × real, manual × automático, filtros do automático, loss virtual e pausa (seção 4.4).
   - **Papel operacional:** stake, gales, multiplicador do gale, stop win/loss e saldo inicial do papel (US$ 100 por padrão). Stake, gales, multiplicador e stops valem para o papel e para o REAL; o saldo inicial é só do papel.
   - **Configurações avançadas:** tamanho mínimo/máximo do padrão, ocorrências mínimas, z, parâmetros do SPRT (δ, α, β, entradas mínimas/máximas), reavaliação e suspensão, tamanho do histórico. Os valores padrão servem para a maioria dos casos.
+- **Som:** cada resultado novo (papel ou REAL) toca o mesmo som de WIN/LOSS do Bear Bot Ultra 2. O histórico carregado ao abrir a página não toca.
 - **Seletor W/L | Dígitos** no topo da área principal (seção 5). Escolhe a família de padrões que opera; a coleta, a análise e a validação das duas famílias continuam rodando. A troca é recusada com ciclo de gale aberto.
 - **Abas do modo W/L:**
 
 | Aba | Para que serve |
 |-----|----------------|
-| **Ranking** | Um card por volatilidade: fita dos últimos 60 resultados por contrato, taxa natural, empate, aviso `⚡ PADRÃO FORMANDO`, ranking exploratório da janela (TOP 5/10, filtro por contrato) e lista dos padrões validados. Cada linha tem o botão **Operar em papel** / **Operar em real**. |
+| **Ranking** | Um card por volatilidade: fita dos últimos 60 resultados por contrato, taxa natural, empate, aviso `⚡ PADRÃO FORMANDO`, ranking exploratório da janela (TOP 5/10, filtro por contrato) e lista dos padrões validados. Cada linha tem o botão **Operar em papel** / **Operar em real**. Na coluna do padrão, ● amarela = falta 1 resultado para formar; ● verde = entrada aberta neste padrão, esperando o resultado (papel ou real). |
 | **Gerados** | Padrões criados pela descoberta automática: status, p-valor, barra do SPRT, acerto validado, margem validada, estouros. Ações: fixar, remover, reativar, exportar/importar JSON, **GERAR AGORA** e **LIMPAR HISTÓRICO** (por volatilidade, contrato ou tudo; os fixados ficam). |
 | **Menor custo** | Quanto a casa cobra por $1 em cada volatilidade × contrato, com a taxa teórica e a medida. Não depende de padrão. |
 | **Controle** | Entradas aleatórias com a mesma frequência dos padrões operados (nunca enviam ordem). Se os padrões não batem o controle, a "vantagem" é sorte. |
@@ -227,4 +228,5 @@ Cada sequência aparece cerca de uma vez a cada 1.000 ticks e um ciclo de gale l
 | Ponte com React / Deriv | `src/app/hooks/useBearPatternLab.ts`, `useLabMarketFeed.ts` (ticks e conta na página própria), `useLabRealExecution.ts` (REAL próprio) |
 | REAL próprio e trava entre módulos | `patternLab/realExecutor.ts`, `hooks/useLabRealExecution.ts`, `services/tradingLock.ts`, `hooks/useClassicTradingLock.ts` |
 | Página | `src/app/(withSidebar)/laboratorio-wl/LaboratorioWL.tsx` (rota `/laboratorio-wl`) |
+| Som de resultado | `hooks/useLabResultSound.ts` (papel e REAL próprio) e `hooks/resultTones.ts` (mesmos tons do Bear Bot Ultra 2) |
 | Tela | `src/app/(withSidebar)/laboratorio-wl/components/` (`PatternLabPanel.tsx` monta as abas; `digits/DigitToolbar.tsx` e `digits/DigitPatternTable.tsx` são o modo Dígitos nos cards) |

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { WIN_TONES, LOSS_TONES } from './resultTones';
 import { BearBotEngine, createEngine } from '../services/BearBot2Engine';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
@@ -559,15 +560,11 @@ export function useBearBot() {
   }, [config.soundOn, getAudioCtx]);
 
   const playWinSound = useCallback(() => {
-    playTone(1318, 0, 0.12, 'square', 0.15);
-    playTone(1568, 0.08, 0.12, 'square', 0.15);
-    playTone(2093, 0.16, 0.18, 'square', 0.16);
+    for (const t of WIN_TONES) playTone(t.freq, t.start, t.dur, t.type, t.gain);
   }, [playTone]);
 
   const playLossSound = useCallback(() => {
-    playTone(440, 0, 0.18, 'sawtooth', 0.14);
-    playTone(330, 0.16, 0.2, 'sawtooth', 0.13);
-    playTone(220, 0.34, 0.3, 'sawtooth', 0.12);
+    for (const t of LOSS_TONES) playTone(t.freq, t.start, t.dur, t.type, t.gain);
   }, [playTone]);
 
   playWinSoundRef.current = playWinSound;

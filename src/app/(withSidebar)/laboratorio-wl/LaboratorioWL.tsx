@@ -3,6 +3,7 @@
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
 import { useLabMarketFeed } from '../../hooks/useLabMarketFeed';
 import { useLabRealExecution } from '../../hooks/useLabRealExecution';
+import { useLabResultSound } from '../../hooks/useLabResultSound';
 import PatternLabPanel from './components/PatternLabPanel';
 
 /**
@@ -12,6 +13,8 @@ import PatternLabPanel from './components/PatternLabPanel';
 export default function LaboratorioWL() {
   const { hasAccount, accountInfo } = useLabMarketFeed();
   const lab = useBearPatternLab({ hasAccount });
+  // Som de resultado igual ao do Bear Bot Ultra 2, no papel e no REAL próprio.
+  useLabResultSound(lab.view?.paper);
   useLabRealExecution({
     enabled: lab.config.labOn,
     accountInfo,

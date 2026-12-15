@@ -77,6 +77,9 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
   const rows = ranking.exploratory;
   const validated = ranking.validated;
   const sel = paper.selection;
+  /** Bolinha verde: entrada aberta (aguardando resultado) neste padrão, papel ou real. */
+  const entering = (key: string, pattern: string) =>
+    paper.phase === 'pending' && !!sel && sel.sym === sym && sel.key === key && sel.pattern === pattern;
   const realBy = new Map(paper.real.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const paperBy = new Map(paper.byPattern.filter(p => p.sym === sym).map(p => [`${p.key}|${p.pattern}`, p]));
   const real = mode === 'REAL';
@@ -270,7 +273,9 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                 </td>
                 <td className="px-2 py-1.5 text-left"><span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${contractTone(r.key)}`}>{contractLabel(r.key)}</span></td>
                 <td className="px-2 py-1.5 text-left whitespace-nowrap" title={formatPattern(r.pattern)}>
-                  <LabPatternText pattern={r.pattern} />{r.forming && <span className="ml-1 text-amber-300">●</span>}
+                  <LabPatternText pattern={r.pattern} />{entering(r.key, r.pattern)
+                    ? <span data-testid="entry-dot" title="Entrada aberta neste padrão" className="ml-1 text-green-400">●</span>
+                    : r.forming && <span data-testid="forming-dot" title="Padrão formando: falta 1 resultado" className="ml-1 text-amber-300">●</span>}
                 </td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.pattern.length}</td>
                 <td data-testid="cell-origin" className="px-2 py-1.5 text-left whitespace-nowrap">
