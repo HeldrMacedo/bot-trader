@@ -27,7 +27,7 @@ function sourceFiles(): string[] {
 /** Camada pura: engines, math, score, types e o laboratório (ARCHITECTURE.md, Camadas). */
 const PURE = /^src\/app\/services\/([^/]+(Engine|Math|\.score|\.types)\.ts|(patternLab|digitLab)\/[^/]+\.ts)$/;
 /** Adaptadores do laboratório: únicos da camada pura que falam com armazenamento do navegador. */
-const STORAGE_ADAPTERS = ['src/app/services/patternLab/persistence.ts', 'src/app/services/patternLab/tickStore.ts'];
+const STORAGE_ADAPTERS = ['src/app/services/patternLab/persistence.ts', 'src/app/services/patternLab/tickStore.ts', 'src/app/services/patternLab/realTradeStore.ts'];
 
 const stripComments = (src: string) =>
   src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
