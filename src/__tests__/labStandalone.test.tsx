@@ -54,12 +54,11 @@ function mountWith(e: PatternLabEngine) {
 }
 
 describe('página do laboratório fora do Ultra 2', () => {
-  it('liga o executor REAL próprio com a conta, o modo e os stops do laboratório', () => {
+  it('liga o executor REAL próprio com a conta, as ações e o modo do laboratório', () => {
     const { actions } = mountWith(engine());
     expect(labHook).toHaveBeenCalledWith({ hasAccount: true });
     expect(realHook).toHaveBeenCalledWith({
       enabled: true, accountInfo: ACC, actions, mode: 'PAPEL',
-      limits: { stopWin: 7, stopLoss: 4, pnlToday: 0 },
     });
     expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true });
   });

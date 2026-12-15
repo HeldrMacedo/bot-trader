@@ -24,17 +24,20 @@ function setup(over: Partial<ExecutorDeps> = {}) {
   const sink = { recordRealResult: vi.fn(), realAborted: vi.fn(), recordLateRealResult: vi.fn() };
   const persist = vi.fn();
   let account: typeof ACC_A | null = ACC_A;
+  let lease = true;
   let lockReason: string | null = null;
   let limits = { stopWin: 20, stopLoss: 20, pnlToday: 0 };
   const ex = new LabRealExecutor({
     port, sink, persist,
     account: () => account,
+    accountId: () => account?.name ?? null,
+    leaseHeld: () => lease,
     lockedBy: () => lockReason,
     limits: () => limits,
     ...over,
   });
   return {
-    ex, port, sink, persist, watchers, unwatched,
+    ex, port, sink, persist, watchers, unwatched, setLease: (v: boolean) => { lease = v; },
     buyOk: async (id: number) => { buyResolve({ contractId: id }); await Promise.resolve(); await Promise.resolve(); },
     buyErr: async (msg: string) => { buyResolve({ error: msg }); await Promise.resolve(); await Promise.resolve(); },
     buyThrow: async () => { buyReject(new Error('rede')); await Promise.resolve(); await Promise.resolve(); },
@@ -67,6 +70,17 @@ describe('LabRealExecutor — disponibilidade e porta', () => {
     expect(t.ex.gate()).toBe('Stop Win do REAL do laboratório atingido.');
     t.setLimits({ stopWin: 5, stopLoss: 3, pnlToday: 1 });
     expect(t.ex.gate()).toBeNull();
+  });
+});
+
+describe('LabRealExecutor — posse exclusiva (R08)', () => {
+  it('sem a posse nada é enviado, mesmo que ela caia depois da porta', () => {
+    const t = setup();
+    expect(t.ex.gate()).toBeNull();
+    t.setLease(false);
+    expect(t.ex.gate()).toBe('Aguardando a trava exclusiva do REAL.');
+    expect(t.ex.fire(REQ)).toBe(false);
+    expect(t.port.buy).not.toHaveBeenCalled();
   });
 });
 

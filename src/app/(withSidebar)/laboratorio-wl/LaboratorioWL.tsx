@@ -20,7 +20,6 @@ export default function LaboratorioWL() {
     accountInfo,
     actions: lab.actions,
     mode: lab.view?.exec.mode ?? 'PAPEL',
-    limits: { stopWin: lab.config.stopWin, stopLoss: lab.config.stopLoss, pnlToday: lab.view?.paper.real.today.pnl ?? 0 },
   });
 
   return (

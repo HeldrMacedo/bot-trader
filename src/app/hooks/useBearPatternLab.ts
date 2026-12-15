@@ -48,13 +48,15 @@ function createDeps(): LabRuntimeDeps {
  */
 /** Ações do papel operacional (a UI nunca fala com o engine direto). */
 export interface LabActions {
-  selectManual(sel: { sym: string; key: string; pattern: string }, opts?: { confirmUnvalidated?: boolean }): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean };
+  selectManual(sel: { sym: string; key: string; pattern: string }, opts?: { confirmUnvalidated?: boolean; mode?: LabMode }): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean };
   clearManual(): { ok: true } | { ok: false; reason: string };
   resetPaper(): void;
   exportCsv(opts?: LabCsvOptions): string;
   generateNow(): Promise<void>;
   /** Troca o modo que opera (W/L | Dígitos); recusa com ciclo aberto ou com REAL na fase 1. */
   requestAnalysisMode(mode: LabConfig['analysisMode']): { ok: true } | { ok: false; reason: string };
+  /** Troca manual × automático; recusa com ciclo aberto (itens 13 e 15). */
+  requestExec(exec: LabConfig['exec']): { ok: true } | { ok: false; reason: string };
   /** "Analisar agora" do modo Dígitos. */
   analyzeDigitsNow(): void;
   pinPattern(id: string, on: boolean): void;
@@ -69,7 +71,11 @@ export interface LabActions {
   realAborted(opts?: { late?: boolean; reason?: string }): void;
   recordLateRealResult(res: Omit<ExternalResult, 'now'>): void;
   requestMode(mode: LabMode, opts?: { confirmUnvalidated?: boolean }): { ok: true; applied: boolean } | { ok: false; reason: string; needsConfirm?: boolean };
-  /** Encerra o ciclo de gale sem entrada aberta (no real também zera o gale do clássico). */
+  /** A autorização do REAL acabou (conta, trava): nenhuma ordem nova; volta ao papel assim que puder. */
+  revokeReal(reason: string): void;
+  /** Stops e PnL REAL do dia lidos na hora; null = laboratório carregando. */
+  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
+  /** Encerra o ciclo de gale sem entrada aberta. */
   endCycle(): { ok: true } | { ok: false; reason: string };
   releasePause(sym: string): void;
 }
@@ -192,6 +198,12 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
       updateConfig({ analysisMode: mode }); // sem engine (laboratório desligado) não há ciclo: troca direto
       return { ok: true };
     },
+    requestExec: (exec) => {
+      const why = runtimeRef.current?.engine?.execBlock(exec) ?? null;
+      if (why) return { ok: false, reason: why };
+      updateConfig({ exec });
+      return { ok: true };
+    },
     analyzeDigitsNow: () => { runtimeRef.current?.engine?.analyzeDigitsNow(); },
     pinPattern: (id, on) => { runtimeRef.current?.engine?.pinPattern(id, on); },
     removePattern: (id) => runtimeRef.current?.engine?.removePattern(id) ?? false,
@@ -204,6 +216,8 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     realAborted: (opts) => { runtimeRef.current?.engine?.realAborted(opts); },
     recordLateRealResult: (res) => { runtimeRef.current?.engine?.recordLateRealResult(res); },
     requestMode: (mode, opts) => runtimeRef.current?.engine?.requestMode(mode, opts) ?? NOT_READY,
+    revokeReal: (reason) => { runtimeRef.current?.engine?.revokeReal(reason); },
+    realLimits: () => runtimeRef.current?.engine?.realLimits() ?? null,
     endCycle: () => runtimeRef.current?.engine?.endCycle() ?? NOT_READY,
     releasePause: (sym) => { runtimeRef.current?.engine?.releasePause(sym); },
   };

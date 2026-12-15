@@ -1,6 +1,7 @@
 // Autorização de cada ordem REAL do laboratório (exec-plan 2026-12-15, execução REAL): R01, R02, R04, R11.
 import { describe, it, expect } from 'vitest';
 import { PatternLabEngine, DIGIT_REAL_NEEDS_APPROVED, AUTO_REAL_NEEDS_APPROVED, REAL_ACCOUNT_CHANGED, REAL_ACCOUNT_OFFLINE, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { LabRealExecutor, type SettledContract } from '../app/services/patternLab/realExecutor';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
 import { patternId } from '../app/services/patternLab/lifecycle';
@@ -188,6 +189,41 @@ describe('R02 — cada ordem REAL exige aprovação e margem positiva', () => {
   });
 
   it('o texto do automático é o dele', () => { expect(AUTO_REAL_NEEDS_APPROVED).toMatch(/APROVADO/); });
+});
+
+describe('R04 — o stop lê o resultado na hora', () => {
+  async function withExecutor(cfg: Partial<LabConfig>) {
+    const t = make({ exec: 'auto', maxGales: 0, ...cfg });
+    const bought: string[] = [];
+    let settle: (c: SettledContract) => void = () => {};
+    const ex = new LabRealExecutor({
+      port: {
+        buy: async (p) => { bought.push(p.sym); return { contractId: bought.length }; },
+        watch: (_id, cb) => { settle = cb; return () => {}; },
+      },
+      sink: {
+        recordRealResult: (r) => { t.e.recordRealResult(r); }, realAborted: (o) => t.e.realAborted(o),
+        recordLateRealResult: (r) => { t.e.recordLateRealResult(r); },
+      },
+      persist: () => {}, account: () => ({}), leaseHeld: () => true, accountId: () => 'CR1', lockedBy: () => null, limits: () => t.e.realLimits(),
+    });
+    t.e.setRealBridge(ex);
+    t.e.requestMode('REAL');
+    const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+    return { ...t, bought, flush, settle: (profit: number) => settle({ profit, buyPrice: 1, entryDigit: 7, exitDigit: profit > 0 ? 9 : 0, raw: {} }) };
+  }
+
+  it.each([['loss', { stopLoss: 1 }, -1], ['win', { stopWin: 0.2 }, 0.2]] as const)('stop %s exato: outro mercado que dispara em seguida não compra', async (_n, cfg, profit) => {
+    const t = await withExecutor(cfg);
+    t.feed(SYM, FORM);
+    await t.flush();
+    expect(t.bought).toEqual([SYM]);
+    t.settle(profit);
+    t.feed(OTHER, FORM);                            // mesmo instante: nenhuma tela foi redesenhada
+    await t.flush();
+    expect(t.bought).toEqual([SYM]);
+    expect(exec(t.e).gateReason).toMatch(/Stop (Loss|Win) do REAL do laboratório atingido/);
+  });
 });
 
 describe('R11 — manual × automático não troca no meio do ciclo', () => {

@@ -61,10 +61,14 @@ export interface ExecutorDeps {
   persist(raw: unknown, account: unknown): void;
   /** Conta ativa agora; null = sem conta. */
   account(): unknown | null;
+  /** Id estável (`acct`) da conta da tela, só se o canal de trading aberto for dela; senão null. */
+  accountId(): string | null;
   /** Motivo de outro módulo estar operando REAL (trava entre módulos); null = livre. */
   lockedBy(): string | null;
+  /** Posse exclusiva do REAL confirmada pelo navegador, conferida a cada ordem (R08). */
+  leaseHeld(): boolean;
   /** Stops do laboratório e PnL REAL do dia. */
-  limits(): { stopWin: number; stopLoss: number; pnlToday: number };
+  limits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
 }
 
 interface Entry {
@@ -87,14 +91,18 @@ export class LabRealExecutor implements RealBridge {
   constructor(private deps: ExecutorDeps) {}
 
   available(): string | null {
-    if (!this.deps.account()) return 'Conecte uma conta para operar no real.';
+    if (!this.deps.accountId()) return 'Conecte uma conta para operar no real.';
     return this.deps.lockedBy();
   }
+
+  account(): string | null { return this.deps.accountId(); }
 
   gate(): string | null {
     const why = this.available();
     if (why) return why;
+    if (!this.deps.leaseHeld()) return 'Aguardando a trava exclusiva do REAL.';
     const l = this.deps.limits();
+    if (!l) return 'O laboratório ainda está carregando.';
     if (l.pnlToday <= -Math.abs(l.stopLoss)) return 'Stop Loss do REAL do laboratório atingido.';
     if (l.pnlToday >= Math.abs(l.stopWin)) return 'Stop Win do REAL do laboratório atingido.';
     if (this.open) return 'Operação em andamento.';
@@ -103,7 +111,7 @@ export class LabRealExecutor implements RealBridge {
   }
 
   fire(req: RealEntryRequest): boolean {
-    if (this.disposed || this.open || this.late) return false;
+    if (this.disposed || this.open || this.late || !this.deps.leaseHeld() || this.deps.accountId() === null) return false;
     const e: Entry = { req, account: this.deps.account(), contractId: null, phase: 'open', unwatch: null, timer: null };
     this.open = e;
     this.lastError = null;

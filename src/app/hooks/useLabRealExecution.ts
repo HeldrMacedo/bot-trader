@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from 'react';
+import { labLease } from './realLeases';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
+import { REAL_ACCOUNT_CHANGED } from '../services/patternLab/PatternLabEngine';
 import { LabRealExecutor, errorText, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
 import type { LabActions } from './useBearPatternLab';
 import type { LabMode } from '../services/patternLab/types';
+import type { RealLease } from '../services/realLease';
 import { LOCK_HEARTBEAT_MS, TradingLock } from '../services/tradingLock';
 
-type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'requestMode'>;
+type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'revokeReal' | 'realLimits'>;
 
 interface Args {
   /** Laboratório ligado (`labOn`). Desligado, nada é registrado. */
@@ -19,11 +22,17 @@ interface Args {
   actions: Actions;
   /** Modo atual do laboratório: em REAL a trava entre módulos fica com ele. */
   mode: LabMode;
-  /** Stops do laboratório e PnL REAL do dia. */
-  limits: { stopWin: number; stopLoss: number; pnlToday: number };
 }
 
 const LAB_LOCK_REASON = 'Laboratório W/L operando REAL em outra aba: pare o REAL dele antes.';
+const LEASE_LOST = 'Outro módulo ou outra aba está operando REAL: o laboratório voltou ao papel.';
+const LEASE_UNSUPPORTED = 'REAL indisponível: este navegador não oferece a trava exclusiva entre abas (use HTTPS ou localhost).';
+
+/** Id da conta ativa na corretora (nunca o token, que é segredo e muda a cada login); null = sem conta. */
+function activeAccountId(info: any | null): string | null {
+  const t = info?.tokens?.find((x: any) => x.token === info.activeToken);
+  return t?.acct ?? t?.loginid ?? null;
+}
 
 /** Conta ativa do objeto da Deriv, ou null. */
 function activeAccount(info: any | null): any | null {
@@ -88,20 +97,21 @@ function derivPort(): LabTradingPort {
  * próprio, Fase 3): registra um `LabRealExecutor` como ponte do engine, compra direto na Deriv e
  * segura a trava entre módulos (`tradingLock`) enquanto o laboratório está em REAL.
  */
-export function useLabRealExecution({ enabled, accountInfo, actions, mode, limits }: Args): void {
+export function useLabRealExecution({ enabled, accountInfo, actions, mode }: Args): void {
   const accountRef = useRef(accountInfo);
   const actionsRef = useRef(actions);
-  const limitsRef = useRef(limits);
   accountRef.current = accountInfo;
   actionsRef.current = actions;
-  limitsRef.current = limits;
   const lockRef = useRef<TradingLock | null>(null);
+  const leaseRef = useRef<RealLease | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
     const tabId = `lab-${Math.random().toString(36).slice(2)}`;
     const lock = new TradingLock(window.localStorage, () => Date.now(), tabId);
     lockRef.current = lock;
+    const lease = labLease();
+    leaseRef.current = lease;
     const executor = new LabRealExecutor({
       port: derivPort(),
       sink: {
@@ -111,11 +121,18 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode, limit
       },
       persist: (raw, account) => persistBotOperation(raw, account as any),
       account: () => activeAccount(accountRef.current),
-      lockedBy: () => lock.heldByOther('laboratorio')?.reason ?? null,
-      limits: () => limitsRef.current,
+      accountId: () => {
+        const shown = activeAccountId(accountRef.current);
+        return shown !== null && DerivService.getInstance().getTradingAccountId() === shown ? shown : null;
+      },
+      lockedBy: () => (lease.supported ? lock.heldByOther('laboratorio')?.reason ?? null : LEASE_UNSUPPORTED),
+      leaseHeld: () => lease.held(),
+      limits: () => actionsRef.current.realLimits(),
     });
     actionsRef.current.setRealBridge(executor);
     return () => {
+      lease.release();
+      leaseRef.current = null;
       executor.dispose();
       actionsRef.current.setRealBridge(null);
       lock.release('laboratorio');
@@ -127,18 +144,22 @@ export function useLabRealExecution({ enabled, accountInfo, actions, mode, limit
   useEffect(() => {
     const lock = lockRef.current;
     if (!enabled || !lock) return;
-    if (mode !== 'REAL') { lock.release('laboratorio'); return; }
+    const lease = leaseRef.current;
+    if (mode !== 'REAL' || !lease) { lock.release('laboratorio'); return; }
+    // até a posse ser confirmada a porta recusa toda ordem (`leaseHeld`)
+    let stale = false;
+    void lease.acquire().then((ok) => { if (!ok && !stale) actionsRef.current.revokeReal(LEASE_LOST); });
     lock.acquire('laboratorio', LAB_LOCK_REASON);
     const id = setInterval(() => lock.acquire('laboratorio', LAB_LOCK_REASON), LOCK_HEARTBEAT_MS);
-    return () => { clearInterval(id); lock.release('laboratorio'); };
+    return () => { stale = true; clearInterval(id); lease.release(); lock.release('laboratorio'); };
   }, [enabled, mode]);
 
-  // Conta trocou ou caiu em REAL: o REAL confirmado era de outra conta, então volta ao papel.
-  const token = activeAccount(accountInfo)?.activeToken ?? null;
-  const prevToken = useRef(token);
+  // Conta trocou ou caiu: a autorização era da conta anterior. Vale também com o REAL só pedido, e não
+  // depende do `mode` da tela, que chega até 250 ms atrasado.
+  const account = activeAccountId(accountInfo);
+  const prevAccount = useRef(account);
   useEffect(() => {
-    const prev = prevToken.current;
-    prevToken.current = token;
-    if (enabled && mode === 'REAL' && prev !== token) actionsRef.current.requestMode('PAPEL');
-  }, [token, enabled, mode]);
+    if (prevAccount.current !== account) actionsRef.current.revokeReal(REAL_ACCOUNT_CHANGED);
+    prevAccount.current = account;
+  }, [account]);
 }
