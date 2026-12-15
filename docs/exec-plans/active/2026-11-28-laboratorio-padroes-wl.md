@@ -24,7 +24,7 @@ Junto vêm papel, grupo de controle, ranking de menor custo e painel de saúde d
 
 ---
 
-> **Atualização de 2026-12-15.** As fases 0–4 estão implementadas, mas a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) reabriu pontos da spec. As correções têm planos próprios: [execução REAL](2026-12-15-lab-execucao-real.md), [persistência](2026-12-15-lab-persistencia-real.md) e [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md). Este plano fica em `active/` só pelos gates manuais, que passaram para o roteiro único do último.
+> **Atualização de 2026-12-15.** As fases 0–4 estão implementadas, mas a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) reabriu pontos da spec. As correções têm planos próprios: [execução REAL](../completed/2026-12-15-lab-execucao-real.md), [persistência](2026-12-15-lab-persistencia-real.md) e [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md). Este plano fica em `active/` só pelos gates manuais, que passaram para o roteiro único do último.
 >
 > **Decisões substituídas** (o texto original fica como histórico):
 >

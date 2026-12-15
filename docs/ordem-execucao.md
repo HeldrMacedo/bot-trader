@@ -4,7 +4,7 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 - Commitar os docs desta sessão.
 - Mandar C1 e C2 ao cliente. Só travam as tarefas 16 e 17.
 
-**A. [Execução REAL](exec-plans/active/2026-12-15-lab-execucao-real.md)**
+**A. [Execução REAL](exec-plans/completed/2026-12-15-lab-execucao-real.md)**
 1. Conta do canal de trading no `DerivService` (R01)
 2. Conta, padrão e execução conferidos no engine (R01, R02, R11)
 3. Posse exclusiva do REAL com Web Locks (R08)

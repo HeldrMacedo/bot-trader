@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), item **R07**. O preâmbulo de [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md) pede para preservar o Combo: por isso a mudança fica **sozinha, em commit e revisão próprios**.
 
-**Estado:** não iniciado. Independente dos outros planos da revisão. Toca `useBearBot2.ts`, que o [plano de execução REAL](2026-12-15-lab-execucao-real.md) também altera (em outra função): não executar os dois ao mesmo tempo na mesma árvore.
+**Estado:** não iniciado. Independente dos outros planos da revisão. Toca `useBearBot2.ts`, que o [plano de execução REAL](../completed/2026-12-15-lab-execucao-real.md) também altera (em outra função): não executar os dois ao mesmo tempo na mesma árvore.
 
 ## Restrições globais
 

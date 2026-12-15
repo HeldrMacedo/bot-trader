@@ -14,8 +14,8 @@
 >
 > | Aqui | Achado | Onde se corrige |
 > |---|---|---|
-> | Tarefa 10 (D8: REAL só APROVADO com margem > 0) | R02: o gale reentra mesmo com o padrão removido, em queda ou sem margem | [execução REAL](2026-12-15-lab-execucao-real.md) |
-> | Tarefa 8 (tabela nos cards) | R05: o botão diz "Operar em papel" com o REAL ligado | [execução REAL](2026-12-15-lab-execucao-real.md) |
+> | Tarefa 10 (D8: REAL só APROVADO com margem > 0) | R02: o gale reentra mesmo com o padrão removido, em queda ou sem margem | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
+> | Tarefa 8 (tabela nos cards) | R05: o botão diz "Operar em papel" com o REAL ligado | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
 > | Tarefa 7 (análise no engine) | R12: LIMPAR e mudança de parâmetro deixam a análise antiga na tela | [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md) |
 >
 > Os dois gates (papel e conta virtual) estão no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md), Tarefa 8.

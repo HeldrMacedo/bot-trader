@@ -16,10 +16,10 @@ O resultado esperado é duplo:
 >
 > | Aqui | Achado | Onde se corrige |
 > |---|---|---|
-> | 3.1 Stops próprios | R04: o stop lê a tela, até 250 ms atrasada | [execução REAL](2026-12-15-lab-execucao-real.md) |
+> | 3.1 Stops próprios | R04: o stop lê a tela, até 250 ms atrasada | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
 > | 3.1 Casamento pelo `contract_id` e timeout; 3.2 desmontar a página | R06: contrato liquidado longe da página não entra no resultado nem no stop | [persistência](2026-12-15-lab-persistencia-real.md) |
-> | 3.2 Conta trocada no meio do ciclo | R01: o gale continua na conta nova | [execução REAL](2026-12-15-lab-execucao-real.md) |
-> | 3.4 Trava entre módulos | R08: duas abas podem se achar donas; storage negado conta como livre | [execução REAL](2026-12-15-lab-execucao-real.md) |
+> | 3.2 Conta trocada no meio do ciclo | R01: o gale continua na conta nova | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
+> | 3.4 Trava entre módulos | R08: duas abas podem se achar donas; storage negado conta como livre | [execução REAL](../completed/2026-12-15-lab-execucao-real.md) |
 > | Riscos: duas instâncias no mesmo IndexedDB | R03: uma aba apaga o resultado REAL da outra. O aviso no guia não basta | [persistência](2026-12-15-lab-persistencia-real.md) |
 
 ---
@@ -223,6 +223,6 @@ Cada fase é um PR. As fases 1 e 2 não mudam comportamento do clássico e podem
 | 2026-12-11 | 4.2 | Os ramos `realVia === 'classico'` da tela (`ExecPanel`, `LabHeader`, `PaperPanel`, `PatternLabPanel`) ficam até a Fase 5, junto com os textos do guia: o único que monta a tela hoje passa `realVia="proprio"`. |
 | 2026-12-10 | — | Chaves de armazenamento (`bb2_lab_config`, IndexedDB) mantidas para não perder dados de quem já usa. |
 | 2026-12-10 | M3 | A trava entre módulos vive no `localStorage` com validade (15 s, renovada a cada 5 s): as páginas do clássico e do laboratório nunca montam juntas na mesma aba, então uma trava em memória não protegeria nada. Storage negado conta como livre (o módulo segue como antes). Sem laboratório em REAL, o clássico não recebe trava nenhuma. |
-| 2026-12-15 | M3 | Substitui a decisão abaixo no que toca à segurança: quem decide a posse do REAL passa a ser a Web Locks API; o `localStorage` fica só para o aviso. "Storage negado conta como livre" deixa de valer para o laboratório (plano de [execução REAL](2026-12-15-lab-execucao-real.md)). |
+| 2026-12-15 | M3 | Substitui a decisão abaixo no que toca à segurança: quem decide a posse do REAL passa a ser a Web Locks API; o `localStorage` fica só para o aviso. "Storage negado conta como livre" deixa de valer para o laboratório (plano de [execução REAL](../completed/2026-12-15-lab-execucao-real.md)). |
 | 2026-12-10 | M1 | Premissa aplicada: o REAL continua no laboratório, agora pelo executor próprio na página `/laboratorio-wl`. |
 | 2026-12-10 | M4 | Levantamento para M4: desde o `main`, três mudanças valem no clássico **mesmo com o laboratório desligado**: (1) papel liquida no tick seguinte com o payout real da proposta, e não no dígito do gatilho com 0,94 fixo (`220d735`); (2) TradeLog do papel grava o sym da pendência (`f223d4a`); (3) contrato real que passa do timeout de 30 s é contabilizado quando o resultado chega, por até 10 min (`9263ea1`, `2af201f`). As três corrigem resultado errado; reverter devolve os bugs. **Decisão: manter as três** (pedido de 2026-12-10). Na Fase 4 elas continuam no clássico, cobertas por `bearBot2PaperNextTick.test.ts` e pelos testes de contrato tardio. |

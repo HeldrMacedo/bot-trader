@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R03, R06, R09 e R10**; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 13, 16 e 18; dívidas 47 e 49 em [tech-debt-tracker.md](../tech-debt-tracker.md).
 
-**Estado:** não iniciado. **Depende de** [execução REAL](2026-12-15-lab-execucao-real.md) concluído (usa `accountId`, `leaseHeld` e `getTradingAccountId`).
+**Estado:** não iniciado. **Depende de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) concluído (usa `accountId`, `leaseHeld` e `getTradingAccountId`).
 
 ## Restrições globais
 

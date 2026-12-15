@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R01, R02, R04, R05, R08 e R11**; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 5.4, 12, 13, 14 e 15; [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md), D8.
 
-**Estado:** não iniciado. É o primeiro da fila: [persistência](2026-12-15-lab-persistencia-real.md) e [conformidade](2026-12-15-lab-conformidade-homologacao.md) partem dele. Enquanto este plano e o de persistência não terminarem, **não usar o REAL do laboratório com dinheiro**.
+**Estado:** concluído em 2026-12-15, com a revisão do Codex aplicada. Falta o gate em conta virtual (plano de conformidade). Era o primeiro da fila: [persistência](../active/2026-12-15-lab-persistencia-real.md) e [conformidade](../active/2026-12-15-lab-conformidade-homologacao.md) partem dele. Enquanto o de persistência não terminar, **não usar o REAL do laboratório com dinheiro**.
 
 ## Restrições globais
 
@@ -56,7 +56,7 @@ As falhas foram reproduzidas em teste em 2026-12-15 sobre `962bd86`, e os diffs 
 **Interfaces:**
 - Produz: `DerivService.getTradingAccountId(): string | null` — conta em que uma compra enviada agora sairia; `null` com o canal fechado, conectando ou trocando de conta.
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```diff
 @@ -143,2 +143,21 @@ describe('DerivService — OTP com token OAuth', () => {
@@ -83,12 +83,12 @@ As falhas foram reproduzidas em teste em 2026-12-15 sobre `962bd86`, e os diffs 
  });
 ```
 
-- [ ] **Passo 2: ver falhar**
+- [x] **Passo 2: ver falhar**
 
 Run: `npx vitest run src/__tests__/derivServiceOtpAuth.test.ts`
 Esperado: FAIL, `service.getTradingAccountId is not a function`.
 
-- [ ] **Passo 3: implementar**
+- [x] **Passo 3: implementar**
 
 ```diff
 @@ -75,2 +75,4 @@ export class DerivService {
@@ -119,9 +119,9 @@ Esperado: FAIL, `service.getTradingAccountId is not a function`.
    /**
 ```
 
-- [ ] **Passo 4: ver passar.** Mesmo comando. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Mesmo comando. Esperado: PASS.
 
-- [ ] **Passo 5: commit**
+- [x] **Passo 5: commit**
 
 ```bash
 git add src/app/services/DerivService.tsx src/__tests__/derivServiceOtpAuth.test.ts
@@ -141,7 +141,7 @@ git commit -m "feat(deriv): conta do canal de trading aberto"
 
 Até a Tarefa 4 o `LabRealExecutor` ainda não tem `account()`: o `tsc` acusa e o engine recusa toda ordem REAL. É o lado seguro.
 
-- [ ] **Passo 1: teste falhando.** Criar `src/__tests__/labRealAuthorization.test.ts` (o bloco do R04 entra na Tarefa 4):
+- [x] **Passo 1: teste falhando.** Criar `src/__tests__/labRealAuthorization.test.ts` (o bloco do R04 entra na Tarefa 4):
 
 ```ts
 // Autorização de cada ordem REAL do laboratório (exec-plan 2026-12-15, execução REAL): R01, R02, R04, R11.
@@ -376,12 +376,12 @@ describe('R05 — botão com modo velho não arma ordem no outro modo', () => {
 
 Retirar do `import` o que só o R04 usa (`LabRealExecutor`, `SettledContract`) até a Tarefa 4.
 
-- [ ] **Passo 2: ver falhar**
+- [x] **Passo 2: ver falhar**
 
 Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`
 Esperado: FAIL. Nos casos do R02 a mensagem é `expected [ 1, 2.1 ] to deeply equal [ 1 ]`: a segunda ordem saiu.
 
-- [ ] **Passo 3: implementar em `PatternLabEngine.ts`**
+- [x] **Passo 3: implementar em `PatternLabEngine.ts`**
 
 ```diff
 @@ -49,2 +49,4 @@ export interface RealBridge {
@@ -552,14 +552,14 @@ Em `labViews.ts`:
    /** Loss virtual (plano 2026-12-10): padrão travado no manual; todos os contados no automático. */
 ```
 
-- [ ] **Passo 4: dublês de teste.** Em `labEngineExec.test.ts`, `labEngineDigits.test.ts`, `labEngineVirtualLoss.test.ts`, `labStandalone.test.tsx` e `bearBotUltra2LabPhase4UI.test.tsx`, toda ponte de mentira ganha a conta: trocar `available: () => null,` por `available: () => null, account: () => 'CR1',`. Em `labVirtualLossUI.test.tsx`, o `ExecView` montado à mão ganha `revoked: null`.
+- [x] **Passo 4: dublês de teste.** Em `labEngineExec.test.ts`, `labEngineDigits.test.ts`, `labEngineVirtualLoss.test.ts`, `labStandalone.test.tsx` e `bearBotUltra2LabPhase4UI.test.tsx`, toda ponte de mentira ganha a conta: trocar `available: () => null,` por `available: () => null, account: () => 'CR1',`. Em `labVirtualLossUI.test.tsx`, o `ExecView` montado à mão ganha `revoked: null`.
 
-- [ ] **Passo 5: ver passar**
+- [x] **Passo 5: ver passar**
 
 Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab`
 Esperado: PASS.
 
-- [ ] **Passo 6: commit**
+- [x] **Passo 6: commit**
 
 ```bash
 git add src/app/services/patternLab/PatternLabEngine.ts src/app/services/patternLab/labViews.ts src/__tests__/lab*.test.ts src/__tests__/lab*.test.tsx src/__tests__/bearBotUltra2LabPhase4UI.test.tsx
@@ -577,7 +577,7 @@ git commit -m "fix(laboratorio-wl): conta e elegibilidade conferidas em cada ord
 
 Por que Web Locks: `localStorage` não tem "compare e grave", então duas abas podem ler "livre" ao mesmo tempo, e a validade de 15 s expira numa aba suspensa. A Web Locks API concede de forma atômica e solta quando a aba morre. Ela só existe em HTTPS ou `localhost`: fora disso o laboratório recusa o REAL e o clássico segue como hoje.
 
-- [ ] **Passo 1: testes falhando.** `src/__tests__/helpers/fakeLocks.ts`:
+- [x] **Passo 1: testes falhando.** `src/__tests__/helpers/fakeLocks.ts`:
 
 ```ts
 import type { LockManagerLike } from '../../app/services/realLease';
@@ -664,9 +664,9 @@ describe('RealLease', () => {
 });
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/realLease.test.ts`. Esperado: FAIL, módulo `realLease` inexistente.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/realLease.test.ts`. Esperado: FAIL, módulo `realLease` inexistente.
 
-- [ ] **Passo 3: implementar.** `src/app/services/realLease.ts`:
+- [x] **Passo 3: implementar.** `src/app/services/realLease.ts`:
 
 ```ts
 // Posse exclusiva do REAL entre abas e módulos (exec-plan 2026-12-15, execução REAL, R08).
@@ -743,7 +743,7 @@ export function labLease(): RealLease {
 }
 ```
 
-- [ ] **Passo 4: o clássico pede a posse antes de comprar.** Em `useBearBot2.ts` (a espera só acontece na primeira ordem; depois a posse já é dele):
+- [x] **Passo 4: o clássico pede a posse antes de comprar.** Em `useBearBot2.ts` (a espera só acontece na primeira ordem; depois a posse já é dele):
 
 ```diff
 @@ -3,2 +3,3 @@ import { WIN_TONES, LOSS_TONES } from './resultTones';
@@ -782,12 +782,12 @@ Em `useClassicTradingLock.ts`:
    }, [realActive, check]);
 ```
 
-- [ ] **Passo 5: ver passar**
+- [x] **Passo 5: ver passar**
 
 Run: `npx vitest run src/__tests__/realLease src/__tests__/classicTradingLock src/__tests__/tradingLock src/__tests__/bearBot2`
 Esperado: PASS, sem alterar nenhum teste do clássico.
 
-- [ ] **Passo 6: commit**
+- [x] **Passo 6: commit**
 
 ```bash
 git add src/app/services/realLease.ts src/app/hooks/realLeases.ts src/app/hooks/useBearBot2.ts src/app/hooks/useClassicTradingLock.ts src/__tests__/realLease.test.ts src/__tests__/helpers/fakeLocks.ts
@@ -805,7 +805,7 @@ git commit -m "feat(trava): posse do REAL pela Web Locks API"
 - Produz, em `ExecutorDeps`: `accountId(): string | null`, `leaseHeld(): boolean`, `limits(): {…} | null`.
 - Produz, em `LabActions`: `revokeReal(reason)`, `realLimits()`, `requestExec(exec)`. `useLabRealExecution` perde `limits`.
 
-- [ ] **Passo 1: testes falhando.** No `labRealAuthorization.test.ts`, repor os imports e acrescentar antes do bloco do R11:
+- [x] **Passo 1: testes falhando.** No `labRealAuthorization.test.ts`, repor os imports e acrescentar antes do bloco do R11:
 
 ```ts
 describe('R04 — o stop lê o resultado na hora', () => {
@@ -1032,9 +1032,9 @@ Em `labStandalone.test.tsx`:
      });
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labReal src/__tests__/labStandalone`. Esperado: FAIL; no R04, `expected [ 'R_100', 'R_75' ] to deeply equal [ 'R_100' ]` ou `accountId is not a function`.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labReal src/__tests__/labStandalone`. Esperado: FAIL; no R04, `expected [ 'R_100', 'R_75' ] to deeply equal [ 'R_100' ]` ou `accountId is not a function`.
 
-- [ ] **Passo 3: implementar o executor**
+- [x] **Passo 3: implementar o executor**
 
 ```diff
 @@ -63,6 +63,10 @@ export interface ExecutorDeps {
@@ -1072,7 +1072,7 @@ Em `labStandalone.test.tsx`:
      const e: Entry = { req, account: this.deps.account(), contractId: null, phase: 'open', unwatch: null, timer: null };
 ```
 
-- [ ] **Passo 4: implementar as pontes.** `useLabRealExecution.ts`:
+- [x] **Passo 4: implementar as pontes.** `useLabRealExecution.ts`:
 
 ```diff
 @@ -3,2 +3,3 @@
@@ -1214,9 +1214,9 @@ Em `labStandalone.test.tsx`:
 
 `LaboratorioWL.tsx`: apagar a linha `limits: { … },` da chamada de `useLabRealExecution`.
 
-- [ ] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab`. Esperado: PASS.
+- [x] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab`. Esperado: PASS.
 
-- [ ] **Passo 6: commit**
+- [x] **Passo 6: commit**
 
 ```bash
 git add src/app/services/patternLab/realExecutor.ts src/app/hooks/useLabRealExecution.ts src/app/hooks/useBearPatternLab.ts "src/app/(withSidebar)/laboratorio-wl/LaboratorioWL.tsx" src/__tests__/labReal*.test.ts src/__tests__/labStandalone.test.tsx
@@ -1233,7 +1233,7 @@ git commit -m "fix(laboratorio-wl): executor confere conta, posse e stop no envi
 - Consome: `selectManual(..., { mode })` e `ExecView.revoked` (T2), `requestExec` (T4).
 - Produz: `DigitPatternTable` com as props `mode: 'PAPEL' | 'REAL'` e `approved: Set<string>` (ids APROVADOS com margem validada > 0).
 
-- [ ] **Passo 1: testes falhando.** `labDigitCards.test.tsx`:
+- [x] **Passo 1: testes falhando.** `labDigitCards.test.tsx`:
 
 ```diff
 @@ -24,6 +24,7 @@ function labWithDigits(over: Partial<LabConfig> = {}) {
@@ -1334,9 +1334,9 @@ git commit -m "fix(laboratorio-wl): executor confere conta, posse e stop no envi
    });
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labDigitCards src/__tests__/bearBotUltra2LabPhase4UI`. Esperado: FAIL; em REAL a tabela ainda mostra "Operar em papel".
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labDigitCards src/__tests__/bearBotUltra2LabPhase4UI`. Esperado: FAIL; em REAL a tabela ainda mostra "Operar em papel".
 
-- [ ] **Passo 3: implementar.** `DigitPatternTable.tsx`:
+- [x] **Passo 3: implementar.** `DigitPatternTable.tsx`:
 
 ```diff
 @@ -3,3 +3,3 @@
@@ -1426,9 +1426,9 @@ git commit -m "fix(laboratorio-wl): executor confere conta, posse e stop no envi
    endCycle: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab` e `npx tsc --noEmit`. Esperado: PASS e nenhum erro em `src/`.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab` e `npx tsc --noEmit`. Esperado: PASS e nenhum erro em `src/`.
 
-- [ ] **Passo 5: commit**
+- [x] **Passo 5: commit**
 
 ```bash
 git add "src/app/(withSidebar)/laboratorio-wl/components" src/__tests__/labDigitCards.test.tsx src/__tests__/bearBotUltra2LabPhase4UI.test.tsx
@@ -1441,22 +1441,22 @@ git commit -m "fix(laboratorio-wl): botão de Dígitos diz o modo e barra sequê
 
 **Arquivos:** `docs/doc_laboratorio_wl/GUIA_LABORATORIO_WL.md`, `docs/doc_laboratorio_wl/README.md`, `docs/RELIABILITY.md`, `docs/exec-plans/tech-debt-tracker.md`, este plano.
 
-- [ ] **Passo 1: guia, seção 4.4 "REAL".**
+- [x] **Passo 1: guia, seção 4.4 "REAL".**
   - Item 1: o REAL também exige HTTPS ou `localhost` (trava exclusiva do navegador).
   - Item 5: trocar ou desconectar a conta desliga o REAL; a ordem aberta liquida, o gale não continua e é preciso confirmar de novo.
   - Novo item: a cada ordem, inclusive no gale, o laboratório confere a aprovação e a margem. Automático e Dígitos que deixam de ser APROVADO com margem > 0 encerram o ciclo e mostram o motivo.
   - "Automático": a troca manual × automático é recusada com ciclo aberto.
-- [ ] **Passo 2: guia, seção 5.3 e 5.4.** O botão mostra "Operar em real" no REAL e "Não aprovada" nas sequências que não podem operar.
-- [ ] **Passo 3: `RELIABILITY.md`.** Reescrever o item da trava: quem decide é a Web Locks API (`services/realLease.ts`; laboratório exclusivo, clássico compartilhado); o `tradingLock` só informa quem opera; sem Web Locks o REAL do laboratório não liga.
-- [ ] **Passo 4: dívida.** No item 49, tirar o trecho do `pnlToday` com throttle (pago aqui).
-- [ ] **Passo 5: verificação completa**
+- [x] **Passo 2: guia, seção 5.3 e 5.4.** O botão mostra "Operar em real" no REAL e "Não aprovada" nas sequências que não podem operar.
+- [x] **Passo 3: `RELIABILITY.md`.** Reescrever o item da trava: quem decide é a Web Locks API (`services/realLease.ts`; laboratório exclusivo, clássico compartilhado); o `tradingLock` só informa quem opera; sem Web Locks o REAL do laboratório não liga.
+- [x] **Passo 4: dívida.** No item 49, tirar o trecho do `pnlToday` com throttle (pago aqui).
+- [x] **Passo 5: verificação completa**
 
 Run: `npm test`, `npm run lint`, `npx tsc --noEmit`
 Esperado: tudo verde; lint com 0 erros. Testes de tempo que falharem sob carga têm de passar sozinhos; anotar no log.
 
-- [ ] **Passo 6: commit** `docs(laboratorio-wl): autorização por ordem e trava exclusiva do REAL`.
+- [x] **Passo 6: commit** `docs(laboratorio-wl): autorização por ordem e trava exclusiva do REAL`.
 
-O gate em conta virtual fica no [plano de conformidade](2026-12-15-lab-conformidade-homologacao.md), junto com os demais.
+O gate em conta virtual fica no [plano de conformidade](../active/2026-12-15-lab-conformidade-homologacao.md), junto com os demais.
 
 ## Riscos
 
@@ -1472,6 +1472,8 @@ O gate em conta virtual fica no [plano de conformidade](2026-12-15-lab-conformid
 | Data | Tarefa | Nota |
 |---|---|---|
 | 2026-12-15 | — | Plano escrito a partir da revisão. R01, R02, R04 e R11 reproduzidos em teste. Protótipo das 5 tarefas: suíte do laboratório e do clássico verde, `tsc` limpo. |
+| 2026-12-15 | 1 a 6 | Implementadas nos commits `5df923b` a `7e4cb32`. O `RealLease` do plano tinha uma corrida (o fim do pedido antigo apagava a posse nova), corrigida com teste. Acrescentado `classicLease.test.tsx`: o plano não testava o lado do clássico. |
+| 2026-12-15 | Revisão | Codex (`gpt-6.3-astra`, esforço médio) achou 7 problemas. Corrigidos com teste: compra do clássico depois de sair da página; compra na fila da conexão sem posse; posse presa depois de compra recusada; resultado tardio retomando o gale depois de trocar manual × automático; REAL pendente perdido com o canal fora do ar; ZERAR PAPEL deixando o REAL pendente. O sétimo está nas decisões. Suíte 1.891/1.891, lint com 0 erros. |
 
 ## Log de decisões
 
@@ -1481,3 +1483,5 @@ O gate em conta virtual fica no [plano de conformidade](2026-12-15-lab-conformid
 | 2026-12-15 | W/L manual: o ciclo já aberto com confirmação segue até o fim. O alcance dessa exceção é o R15, no plano de conformidade. |
 | 2026-12-15 | Web Locks com modo `shared` no clássico, para não proibir duas abas dele, que hoje funcionam. |
 | 2026-12-15 | Identidade da conta pelo `acct`, e só quando o socket de trading aberto é dela: a conta da tela chega depois da troca do socket. |
+| 2026-12-15 | Trocar de conta com a ordem aberta fecha o socket da conta anterior e o resultado pode não chegar. Nenhuma ordem nova sai, mas a perda fica fora do stop até a conferência por conta do [plano de persistência](../active/2026-12-15-lab-persistencia-real.md). É mais um motivo para não usar dinheiro antes dele. |
+| 2026-12-15 | `DerivService.send` aceita `stillValid`: a compra do clássico que esperou a conexão na fila é conferida de novo antes de sair. A fila em si não mudou. |

@@ -5,11 +5,10 @@ Mudança pequena não precisa de plano.
 
 ## Em andamento
 
-**Próximo:** os planos da [revisão do laboratório](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), nesta ordem: execução REAL, persistência, conformidade. O do Combo é independente. Até os dois primeiros terminarem, o REAL do laboratório não deve ser usado com dinheiro.
+**Próximo:** os planos da [revisão do laboratório](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), nesta ordem: persistência, conformidade. O de [execução REAL](../completed/2026-12-15-lab-execucao-real.md) terminou. O do Combo é independente. Até o de persistência terminar, o REAL do laboratório não deve ser usado com dinheiro.
 
 | Plano | Estado |
 |-------|--------|
-| [Autorização de cada ordem REAL](2026-12-15-lab-execucao-real.md) | Não iniciado. R01, R02, R04, R05, R08 e R11 |
 | [Cada liquidação REAL contada uma vez](2026-12-15-lab-persistencia-real.md) | Não iniciado; depende do anterior. R03, R06, R09, R10 e dívida 47 |
 | [Combo com uma perna liquidada antes do timeout](2026-12-15-classico-combo-timeout.md) | Não iniciado; isolado no clássico. R07 |
 | [Conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md) | Não iniciado; depende dos dois primeiros. R12 a R18 e o roteiro único dos gates manuais; decisões C1 e C2 em aberto com o cliente |

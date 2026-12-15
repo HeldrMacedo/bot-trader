@@ -8,7 +8,7 @@
 
 **Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam o gate manual em papel e as respostas do cliente (LV1–LV7).
 
-> **2026-12-15:** a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) não achou defeito neste recurso. Dois ajustes de contexto: o laboratório saiu do Ultra 2 para `/laboratorio-wl`, e a ponte da Tarefa 5 (`labExecutionBridge.test.tsx`, gale do clássico) foi removida em 2026-12-11; a porta no REAL hoje é coberta por `labEngineVirtualLoss.test.ts`. O [plano de execução REAL](2026-12-15-lab-execucao-real.md) mantém "o gale nunca é bloqueado pela porta", mas um padrão que perde a aprovação no meio do gale passa a encerrar o ciclo.
+> **2026-12-15:** a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) não achou defeito neste recurso. Dois ajustes de contexto: o laboratório saiu do Ultra 2 para `/laboratorio-wl`, e a ponte da Tarefa 5 (`labExecutionBridge.test.tsx`, gale do clássico) foi removida em 2026-12-11; a porta no REAL hoje é coberta por `labEngineVirtualLoss.test.ts`. O [plano de execução REAL](../completed/2026-12-15-lab-execucao-real.md) mantém "o gale nunca é bloqueado pela porta", mas um padrão que perde a aprovação no meio do gale passa a encerrar o ciclo.
 
 ---
 
