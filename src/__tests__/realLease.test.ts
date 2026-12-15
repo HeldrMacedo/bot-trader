@@ -49,6 +49,18 @@ describe('RealLease', () => {
     expect(count()).toBe(0);
   });
 
+  it('soltar e pegar de novo na sequência: o fim do pedido antigo não apaga a posse nova', async () => {
+    const { mgr, count } = fakeLocks();
+    const a = new RealLease(mgr, 'shared');       // shared: o novo pedido entra antes de o antigo terminar
+    await a.acquire();
+    a.release();
+    expect(await a.acquire()).toBe(true);
+    await flush();
+    expect(a.held()).toBe(true);
+    a.release(); await flush();
+    expect(count()).toBe(0);
+  });
+
   it('sem Web Locks, ou com a API falhando, nunca confirma a posse', async () => {
     const none = new RealLease(null, 'exclusive');
     expect(none.supported).toBe(false);

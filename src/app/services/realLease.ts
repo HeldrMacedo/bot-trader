@@ -31,10 +31,13 @@ export class RealLease {
     if (!locks) return Promise.resolve(false);
     if (this.acquiring) return this.acquiring;
     const p = new Promise<boolean>((resolve) => {
+      let mine: (() => void) | null = null;
       locks.request(REAL_LEASE_NAME, { mode: this.mode, ifAvailable: true }, (lock) => {
         if (!lock || !this.wanted) { resolve(false); return undefined; }
-        return new Promise<void>((done) => { this.release_ = done; resolve(true); });
-      }).catch(() => { resolve(false); }).finally(() => { this.release_ = null; }); // solta ou tomada (steal)
+        return new Promise<void>((done) => { mine = this.release_ = done; resolve(true); });
+      }).catch(() => { resolve(false); }).finally(() => {
+        if (this.release_ === mine) this.release_ = null; // solta ou tomada (steal); não apaga uma posse mais nova
+      });
     });
     this.acquiring = p;
     void p.finally(() => { if (this.acquiring === p) this.acquiring = null; });
