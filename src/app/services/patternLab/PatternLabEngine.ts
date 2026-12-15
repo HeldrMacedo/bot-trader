@@ -47,6 +47,8 @@ export interface RealBridge {
   fire(req: RealEntryRequest): boolean;
   gate(): string | null;
   available(): string | null;
+  /** Id estável (`acct`, nunca o token) da conta em que uma ordem sairia agora; null = sem conta ou sem canal de trading. */
+  account(): string | null;
   resetGale(): void;
   /** Trava (texto) ou solta (null) o clássico enquanto há ciclo REAL do laboratório aberto. */
   holdClassic(reason: string | null): void;
@@ -54,6 +56,11 @@ export interface RealBridge {
 
 /** Sequência de dígito no REAL não tem o caminho de confirmação do W/L (spec dígitos 5.4, fase 2). */
 export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quando APROVADA com margem validada positiva.';
+
+/** Regra fixa do item 13: vale também para cada gale do automático REAL. */
+export const AUTO_REAL_NEEDS_APPROVED = 'Padrão fora de APROVADO com margem validada positiva: ciclo REAL encerrado.';
+export const REAL_ACCOUNT_CHANGED = 'A conta mudou: confirme o REAL de novo nesta conta.';
+export const REAL_ACCOUNT_OFFLINE = 'Canal de trading da conta confirmada fora do ar: nenhuma ordem sai.';
 
 /** Onde a descoberta roda (o runtime passa o Web Worker, D20; dívida 45). */
 export interface DiscoveryRunner {
@@ -130,6 +137,10 @@ export class PatternLabEngine {
   private pendingMode: LabMode | null = null;
   /** Padrão (id) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
   private realAck: string | null = null;
+  /** Conta para a qual o usuário confirmou o REAL; null = autorização revogada (nenhuma ordem sai). */
+  private realAccount: string | null = null;
+  /** Por que o REAL foi desligado sem o usuário pedir; some no próximo pedido de modo. */
+  private revoked: string | null = null;
   private pause = new VolatilityPause();
   /** Contadores de loss virtual por padrão (sym × contrato × padrão). */
   private vl: VirtualLossTracker;
@@ -156,6 +167,7 @@ export class PatternLabEngine {
   updateConfig(partial: Partial<LabConfig>): void {
     const prevKeys = activeContractKeys(this.cfg);
     const prevMode = this.cfg.analysisMode;
+    if (partial.exec && this.execBlock(partial.exec)) partial = { ...partial, exec: this.cfg.exec };
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
     this.operator.setAuto(this.cfg.exec === 'auto');
@@ -340,7 +352,10 @@ export class PatternLabEngine {
   // ── papel operacional (manual) ──
 
   /** Trava volatilidade × contrato × padrão para operar em papel. */
-  selectManual(sel: OperatorSelection, opts: { confirmUnvalidated?: boolean } = {}): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean } {
+  selectManual(sel: OperatorSelection, opts: { confirmUnvalidated?: boolean; mode?: LabMode } = {}): { ok: true } | { ok: false; reason: string; needsConfirm?: boolean } {
+    if (opts.mode && opts.mode !== this.operator.mode) {
+      return { ok: false, reason: `O modo mudou para ${this.operator.mode}: confira o botão e clique de novo.` };
+    }
     if (!MARKETS.some(m => m.sym === sel.sym)) return { ok: false, reason: 'Volatilidade desconhecida.' };
     if (!activeContractKeys(this.cfg).includes(sel.key)) return { ok: false, reason: 'Contrato fora dos contratos ativos.' };
     const fam = patternFamily(sel.pattern);
@@ -745,7 +760,7 @@ export class PatternLabEngine {
         if (galeLevel === 0) this.vl.onCycleOpen(patternId(sel.sym, sel.key, sel.pattern));
       },
       fireReal: (req: RealEntryRequest) => this.bridge?.fire(req) ?? false,
-      realGate: () => (this.bridge ? (this.manualRealBlock() ?? this.bridge.gate()) : 'Ponte com o engine real indisponível.'),
+      realGate: () => (this.bridge ? (this.realEntryBlock() ?? this.bridge.gate()) : 'Ponte com o engine real indisponível.'),
     };
   }
 
@@ -804,7 +819,7 @@ export class PatternLabEngine {
     if (rec) this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
     if (rec) this.endVirtualCycle(rec);
     if (rec) this.afterCycle();
-    if (cfg.exec === 'auto') this.abandonStaleCycle();
+    this.abandonStaleCycle();
     if (cfg.exec === 'auto') triggered = this.gateVirtual(t.sym, triggered);
     let opened = false;
     if (cfg.exec === 'auto') opened = this.autoPick(t, triggered, seq, now, nowMs);
@@ -828,17 +843,24 @@ export class PatternLabEngine {
   }
 
   /**
-   * Automático no meio do gale: se o padrão travado saiu do livro ou do status que o modo aceita
-   * (REAL: APROVADO; papel: APROVADO, EM PROVA ou EM QUEDA), ele nunca mais dispararia e o ciclo
-   * ficaria preso. Encerra o ciclo (no real, zera também o gale do clássico).
+   * Ciclo no meio do gale cujo padrão deixou de poder operar: encerra, sem trocar o alvo.
+   * REAL: a mesma regra de cada ordem (`realEligibility`), com o motivo visível. Papel automático:
+   * padrão fora do livro ou do status aceito nunca mais dispararia e o ciclo ficaria preso.
    */
   private abandonStaleCycle(): void {
     const op = this.operator;
     const sel = op.selection;
     if (!sel || op.galeLevel === 0 || op.hasPending()) return;
+    if (op.mode === 'REAL') {
+      const why = this.realEligibility(sel);
+      if (!why) return;
+      this.endCycle();
+      op.gateReason = why; // depois do endCycle, que limpa o motivo
+      return;
+    }
+    if (this.cfg.exec !== 'auto') return;
     const st = this.book.get(patternId(sel.sym, sel.key, sel.pattern))?.status;
-    const ok = op.mode === 'REAL' ? st === 'aprovado' : st === 'aprovado' || st === 'em_prova' || st === 'em_queda';
-    if (ok) return;
+    if (st === 'aprovado' || st === 'em_prova' || st === 'em_queda') return;
     this.endCycle();
   }
 
@@ -934,16 +956,53 @@ export class PatternLabEngine {
     return `Padrão sem validação fora da amostra. Expectativa estimada: ${est}. Confirmar?`;
   }
 
-  /** Manual REAL: o padrão travado ainda pode operar (aprovado com margem > 0, ou confirmado pelo usuário). */
-  private manualRealBlock(): string | null {
-    const op = this.operator;
-    const sel = op.selection;
-    if (this.cfg.exec !== 'manual' || op.mode !== 'REAL' || !sel || op.galeLevel > 0) return null;
+  /** Por que nenhuma ordem REAL pode sair agora, antes de consultar a ponte; null = pode. Vale para todo nível do gale. */
+  private realEntryBlock(): string | null {
+    const account = this.bridge?.account() ?? null;
+    if (this.realAccount === null || (account !== null && account !== this.realAccount)) return REAL_ACCOUNT_CHANGED;
+    if (account === null) return REAL_ACCOUNT_OFFLINE;
+    const sel = this.operator.selection;
+    return sel ? this.realEligibility(sel) : null;
+  }
+
+  /**
+   * O padrão pode receber ordem REAL agora? Automático e dígitos: APROVADO com margem validada > 0 em
+   * cada ordem, inclusive no gale. W/L manual: aprovado, ou confirmado pelo usuário (item 12); o ciclo
+   * já aberto por ele segue até o fim.
+   */
+  private realEligibility(sel: OperatorSelection): string | null {
     const id = patternId(sel.sym, sel.key, sel.pattern);
     if (this.realSafe(id)) return null;
     if (patternFamily(sel.pattern) === 'digits') return DIGIT_REAL_NEEDS_APPROVED;
-    if (this.realAck === id) return null;
+    if (this.cfg.exec === 'auto') return AUTO_REAL_NEEDS_APPROVED;
+    if (this.operator.galeLevel > 0 || this.realAck === id) return null;
     return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
+  }
+
+  /** Stops do laboratório e PnL REAL do dia lidos na hora (a view atrasa até 250 ms). */
+  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } {
+    return { stopWin: this.cfg.stopWin, stopLoss: this.cfg.stopLoss, pnlToday: this.operator.realSummaryToday(this.deps.now()).pnl };
+  }
+
+  /** Por que não trocar manual × automático agora; null = pode (itens 13 e 15: nada muda no meio do ciclo). */
+  execBlock(exec: LabConfig['exec']): string | null {
+    if (exec === this.cfg.exec || !this.operator.isLocked()) return null;
+    return 'Ciclo em andamento: termine ou encerre o ciclo antes de trocar a execução.';
+  }
+
+  /**
+   * A autorização do REAL acabou (conta trocada ou desconectada, trava perdida). Nenhuma ordem nova sai
+   * a partir daqui; a entrada aberta ainda liquida e o ciclo termina em PAPEL logo depois.
+   */
+  revokeReal(reason: string): void {
+    const op = this.operator;
+    if (op.mode !== 'REAL' && this.pendingMode !== 'REAL') return;
+    this.realAccount = null;
+    this.realAck = null;
+    this.pendingMode = null;
+    this.revoked = reason;
+    this.afterCycle();
+    this.touchPaper();
   }
 
   /**
@@ -977,6 +1036,9 @@ export class PatternLabEngine {
       if (!this.bridge) return { ok: false, reason: 'Ponte com o engine real indisponível.' };
       const why = this.bridge.available();
       if (why) return { ok: false, reason: why };
+      const account = this.bridge.account();
+      if (account === null) return { ok: false, reason: 'Conecte uma conta para operar no real.' };
+      if (op.mode === 'REAL' && this.realAccount === null) return { ok: false, reason: 'Espere a ordem da conta anterior liquidar.' };
       // item 12: padrão manual travado sem validação exige a confirmação específica
       const sel = op.selection;
       if (this.cfg.exec === 'manual' && sel && op.mode !== 'REAL') {
@@ -987,11 +1049,13 @@ export class PatternLabEngine {
           this.realAck = id;
         }
       }
+      this.realAccount = account;
     } else if (op.mode === 'REAL' && op.galeLevel > 0 && !op.hasPending()) {
       // voltar ao papel no meio do gale real (sem entrada aberta): encerra o ciclo já
       op.endCycle();
       this.bridge?.resetGale();
     }
+    this.revoked = null;
     if (mode === this.operator.mode) {
       this.pendingMode = null;
       this.touchPaper();
@@ -1051,10 +1115,16 @@ export class PatternLabEngine {
   /** Fim de ciclo: aplica a troca de modo pedida e solta a seleção do automático. */
   private afterCycle(): void {
     const op = this.operator;
+    if (op.mode === 'REAL' && this.realAccount === null && !op.hasPending()) {
+      op.endCycle(); // autorização revogada: o gale não continua
+      op.setMode('PAPEL');
+    }
     if (this.pendingMode && !op.isLocked()) {
       const target = this.pendingMode;
       this.pendingMode = null;
-      if (target !== 'REAL' || (this.bridge && this.bridge.available() === null)) op.setMode(target);
+      const allowed = target !== 'REAL'
+        || (this.bridge && this.bridge.available() === null && this.realAccount !== null && this.bridge.account() === this.realAccount);
+      if (allowed) op.setMode(target);
     }
     if (this.cfg.exec === 'auto' && !op.isLocked() && op.selection && op.phase() === 'waiting') op.clear();
     this.releaseInactiveSelection();
@@ -1097,6 +1167,7 @@ export class PatternLabEngine {
       gateReason: op.mode === 'REAL' ? op.gateReason : null,
       pauses: this.pause.list(nowMs),
       realReady: this.bridge !== null && this.bridge.available() === null,
+      revoked: this.revoked,
       virtualLoss: this.virtualLossView(),
     };
   }

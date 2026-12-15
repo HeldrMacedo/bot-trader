@@ -20,7 +20,7 @@ function bridge(over: Partial<RealBridge> = {}) {
     fired,
     fire: (r) => { fired.push(r); return true; },
     gate: () => null,
-    available: () => null,
+    available: () => null, account: () => 'CR1',
     resetGale: vi.fn(),
     holdClassic: vi.fn(),
     ...over,

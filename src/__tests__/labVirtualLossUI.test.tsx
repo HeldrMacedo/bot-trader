@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 const EXEC: ExecView = {
   mode: 'PAPEL', pendingMode: null, exec: 'manual', galeLevel: 0, status: 'Manual: escolha um padrão',
-  gateReason: null, pauses: [], realReady: true, virtualLoss: [],
+  gateReason: null, pauses: [], realReady: true, revoked: null, virtualLoss: [],
 };
 const actions = {} as LabActions;
 

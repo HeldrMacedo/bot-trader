@@ -68,6 +68,8 @@ export interface ExecView {
   gateReason: string | null;
   pauses: { sym: string; remainingMs: number }[];
   realReady: boolean;
+  /** O REAL foi desligado pelo sistema (conta trocada, trava perdida): motivo para o aviso. */
+  revoked: string | null;
   /** Loss virtual (plano 2026-12-10): padrão travado no manual; todos os contados no automático. */
   virtualLoss: VirtualLossItem[];
 }

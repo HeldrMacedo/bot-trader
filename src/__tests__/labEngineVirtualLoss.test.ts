@@ -171,7 +171,7 @@ describe('loss virtual — REAL pela ponte', () => {
     p.approval = { at: 0, entries: 150, accuracy: 142 / 150 };
     const fired: RealEntryRequest[] = [];
     const b: RealBridge = {
-      fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => null,
+      fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => null, account: () => 'CR1',
       resetGale: vi.fn(), holdClassic: vi.fn(),
     } as never;
     e.setRealBridge(b);

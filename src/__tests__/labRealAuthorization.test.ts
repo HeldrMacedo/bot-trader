@@ -1,0 +1,225 @@
+// Autorização de cada ordem REAL do laboratório (exec-plan 2026-12-15, execução REAL): R01, R02, R04, R11.
+import { describe, it, expect } from 'vitest';
+import { PatternLabEngine, DIGIT_REAL_NEEDS_APPROVED, AUTO_REAL_NEEDS_APPROVED, REAL_ACCOUNT_CHANGED, REAL_ACCOUNT_OFFLINE, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { memoryTickStore } from '../app/services/patternLab/tickStore';
+import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
+import { patternId } from '../app/services/patternLab/lifecycle';
+import type { RealEntryRequest } from '../app/services/patternLab/decision';
+
+const SYM = 'R_100', OTHER = 'R_75', KEY = 'over:1', SEQ = '587';
+const BLOCK = [5, 8, 7, 9];            // 587 em Over 1 é consistente nos três períodos
+const FORM = [1, 5, 8, 7];             // dígito neutro + formação
+const NOW = Date.UTC(2026, 11, 15, 12);
+const LOSS = { win: false, profit: -1, stake: 1, payout: null, entryDigit: 7, exitDigit: 0 };
+
+function make(over: Partial<LabConfig> = {}) {
+  let epoch = 1000;
+  const e = new PatternLabEngine(
+    { ...DEFAULT_LAB_CONFIG, labOn: true, analysisMode: 'digits', digitMinCycles: 1, autoMaxBusts: 99, autoMaxLossStreak: 99,
+      contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }], ...over },
+    { store: memoryTickStore(), now: () => NOW, seed: 7 },
+  );
+  const book = (e as unknown as { book: { get(id: string): any } }).book;
+  for (const sym of [SYM, OTHER]) {
+    e.seed(sym, Array.from({ length: 300 }, () => BLOCK).flat().map(d => ({ sym, epoch: epoch++, digit: d })));
+    e.setPayout(sym, KEY, 0.2);
+    e.onTick({ sym, epoch: epoch++, digit: 5 }); // primeira análise: indica 587
+    const p = book.get(patternId(sym, KEY, SEQ));
+    Object.assign(p, { status: 'aprovado', approval: { at: 0, entries: 150, accuracy: 148 / 150 } });
+    Object.assign(p.validation, { entries: 150, wins: 148, losses: 2 });
+  }
+  const feed = (sym: string, ds: number[]) => ds.forEach(d => e.onTick({ sym, epoch: epoch++, digit: d }));
+  return { e, feed };
+}
+
+function withBridge(over: Partial<LabConfig> = {}) {
+  const lab = make(over);
+  const fired: RealEntryRequest[] = [];
+  let account: string | null = 'CR1';
+  const bridge: RealBridge = {
+    fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => (account ? null : 'Conecte uma conta para operar no real.'),
+    account: () => account, resetGale: () => {}, holdClassic: () => {},
+  };
+  lab.e.setRealBridge(bridge);
+  return { ...lab, fired, setAccount: (a: string | null) => { account = a; }, stakes: () => fired.map(f => f.stake) };
+}
+const armManual = (t: ReturnType<typeof withBridge>) => {
+  expect(t.e.requestMode('REAL')).toEqual({ ok: true, applied: true });
+  expect(t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ })).toEqual({ ok: true });
+};
+const exec = (e: PatternLabEngine) => e.getView().exec;
+
+describe('R01 — o REAL vale só para a conta confirmada', () => {
+  it('troca com entrada aberta: a ordem anterior liquida, o ciclo acaba e nada mais sai', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+    t.setAccount('CR2');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(exec(t.e).mode).toBe('REAL');           // a entrada aberta ainda é da conta anterior
+    expect(t.e.recordRealResult(LOSS)).toMatchObject({ mode: 'REAL', result: 'LOSS' });
+    expect(exec(t.e)).toMatchObject({ mode: 'PAPEL', galeLevel: 0, revoked: REAL_ACCOUNT_CHANGED });
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+  });
+
+  it('a ordem é recusada já no tick, antes de alguém avisar o engine da troca', () => {
+    const t = withBridge();
+    armManual(t);
+    t.setAccount('CR2');
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([]);
+    expect(exec(t.e).gateReason).toBe(REAL_ACCOUNT_CHANGED);
+  });
+
+  it('canal de trading fora do ar só segura a ordem: de volta, o REAL segue confirmado', () => {
+    const t = withBridge();
+    armManual(t);
+    t.setAccount(null);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([]);
+    expect(exec(t.e)).toMatchObject({ mode: 'REAL', gateReason: REAL_ACCOUNT_OFFLINE });
+    t.setAccount('CR1');
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+  });
+
+  it('troca entre níveis do gale: volta ao papel na hora', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    expect(exec(t.e).galeLevel).toBe(1);
+    t.setAccount('CR2');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(exec(t.e)).toMatchObject({ mode: 'PAPEL', galeLevel: 0 });
+  });
+
+  it('troca com REAL pendente: o pedido é descartado e não vale no fim do ciclo', () => {
+    const t = withBridge();
+    t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ });
+    t.feed(SYM, FORM);                              // papel com entrada aberta
+    expect(t.e.requestMode('REAL')).toEqual({ ok: true, applied: false });
+    t.setAccount('CR2');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    t.feed(SYM, [9]);                               // papel ganha: ciclo termina
+    expect(exec(t.e)).toMatchObject({ mode: 'PAPEL', pendingMode: null });
+  });
+
+  it('troca com REAL pendente sem aviso: a conta é conferida quando o pedido vai valer', () => {
+    const t = withBridge();
+    t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ });
+    t.feed(SYM, FORM);
+    t.e.requestMode('REAL');
+    t.setAccount('CR2');
+    t.feed(SYM, [9]);
+    expect(exec(t.e).mode).toBe('PAPEL');
+  });
+
+  it('não dá para reconfirmar enquanto a ordem da conta anterior está aberta; depois dá', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.setAccount('CR2');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(t.e.requestMode('REAL')).toEqual({ ok: false, reason: 'Espere a ordem da conta anterior liquidar.' });
+    t.e.recordRealResult(LOSS);
+    expect(t.e.requestMode('REAL')).toEqual({ ok: true, applied: true });
+    expect(exec(t.e).revoked).toBeNull();
+  });
+
+  it('sem REAL ligado nem pedido, revogar não muda nada', () => {
+    const t = withBridge();
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(exec(t.e)).toMatchObject({ mode: 'PAPEL', revoked: null });
+  });
+});
+
+describe('R02 — cada ordem REAL exige aprovação e margem positiva', () => {
+  const book = (e: PatternLabEngine) => (e as unknown as { book: { get(id: string): any } }).book.get(patternId(SYM, KEY, SEQ));
+  const breaks: [string, (e: PatternLabEngine) => void][] = [
+    ['removido do livro', (e) => { e.removePattern(patternId(SYM, KEY, SEQ)); }],
+    ['SUSPENSO', (e) => { book(e).status = 'suspenso'; }],
+    ['EM QUEDA', (e) => { book(e).status = 'em_queda'; }],
+    ['margem negativa (payout 0,01)', (e) => { e.setPayout(SYM, KEY, 0.01); }],
+  ];
+
+  it.each(breaks)('manual de dígitos no gale 1, %s: não reentra e o ciclo termina com motivo', (_n, breakIt) => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    breakIt(t.e);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+    expect(exec(t.e)).toMatchObject({ mode: 'REAL', galeLevel: 0, gateReason: DIGIT_REAL_NEEDS_APPROVED });
+    expect(t.e.getView().paper.selection).toMatchObject({ pattern: SEQ }); // o alvo não é trocado
+  });
+
+  it.each(breaks)('automático no gale 1, %s: não reentra', (_n, breakIt) => {
+    const t = withBridge({ exec: 'auto' });
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    breakIt(t.e);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+    expect(exec(t.e).galeLevel).toBe(0);
+  });
+
+  it('margem exatamente zero também barra', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    (t.e as unknown as { validatedMetrics(): unknown }).validatedMetrics = () => ({ accuracy: 0.9, wilson: 0.8, margin: 0, expectation: 0 });
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+  });
+
+  it('padrão que continua aprovado reentra no gale', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1, 2.1]);
+  });
+
+  it('o texto do automático é o dele', () => { expect(AUTO_REAL_NEEDS_APPROVED).toMatch(/APROVADO/); });
+});
+
+describe('R11 — manual × automático não troca no meio do ciclo', () => {
+  const pausing = { exec: 'auto' as const, pauseOn: true, pauseTrigger: 'losses' as const, pauseLosses: 1, pauseMinutes: 5 };
+
+  it('gale automático em pausa: pedir manual é recusado e nenhuma ordem sai', () => {
+    const t = withBridge(pausing);
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    expect(t.e.execBlock('manual')).toMatch(/Ciclo em andamento/);
+    t.e.updateConfig({ exec: 'manual', stake: 3 });
+    expect(t.e.getConfig()).toMatchObject({ exec: 'auto', stake: 3 }); // só a troca de execução é barrada
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+  });
+
+  it('fora de ciclo a troca vale', () => {
+    const t = withBridge(pausing);
+    expect(t.e.execBlock('manual')).toBeNull();
+    t.e.updateConfig({ exec: 'manual' });
+    expect(t.e.getConfig().exec).toBe('manual');
+  });
+});
+
+describe('R05 — botão com modo velho não arma ordem no outro modo', () => {
+  it('clique rotulado PAPEL depois que o REAL ligou é recusado', () => {
+    const t = withBridge();
+    t.e.requestMode('REAL');
+    expect(t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ }, { mode: 'PAPEL' }))
+      .toEqual({ ok: false, reason: 'O modo mudou para REAL: confira o botão e clique de novo.' });
+    expect(t.e.getView().paper.selection).toBeNull();
+    expect(t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ }, { mode: 'REAL' })).toEqual({ ok: true });
+  });
+});
