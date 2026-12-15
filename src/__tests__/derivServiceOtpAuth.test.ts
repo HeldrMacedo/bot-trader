@@ -141,4 +141,23 @@ describe('DerivService — OTP com token OAuth', () => {
     expect(FakeWebSocket.urls).toContain(OTP_URL);
     expect(reconnectSpy).not.toHaveBeenCalled();
   });
+
+  it('a conta de trading é a do socket: null na troca, e não segue o token que outra aba gravou', async () => {
+    mockOtpResponse(200, { websocket_url: OTP_URL });
+    const service = DerivService.getInstance();
+    await flush();
+    expect(service.getTradingAccountId()).toBeNull();          // conectando
+    (service as any).ws.readyState = FakeWebSocket.OPEN;
+    (service as any).isAuthorized = true;
+    expect(service.getTradingAccountId()).toBe('DOT123');
+    localStorage.setItem('active_token', 'oauth:outra_aba:CR999');
+    expect(service.getTradingAccountId()).toBe('DOT123');
+    service.cleanup();                                         // primeiro passo do switchAccount
+    expect(service.getTradingAccountId()).toBeNull();
+    service.connect();
+    await flush();
+    (service as any).ws.readyState = FakeWebSocket.OPEN;
+    (service as any).isAuthorized = true;
+    expect(service.getTradingAccountId()).toBe('CR999');
+  });
 });

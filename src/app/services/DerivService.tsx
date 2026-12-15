@@ -73,6 +73,8 @@ export class DerivService {
   private derivTokenScope = "";
   private reqId = 1;
   private isAuthorized = false;
+  /** Conta a que o socket de trading atual pertence (o OTP é por conta); null no login legado ou sem socket. */
+  private wsAccountId: string | null = null;
   private authorizeToken: string | null = null;
   private pingInterval: NodeJS.Timeout | null = null;
   private marketPingInterval: NodeJS.Timeout | null = null;
@@ -583,6 +585,7 @@ export class DerivService {
           if (!otpData) return;
           if (!otpData.websocket_url) throw new Error('OTP response without websocket_url');
           this.establishWebSocketConnection(otpData.websocket_url);
+          this.wsAccountId = accountId;
         })
         .catch((err) => {
           // Não cair no WebSocket legado: ele não autentica tokens OAuth.
@@ -857,6 +860,7 @@ export class DerivService {
     this.balanceSubscriptionId = null; // Reset para permitir nova subscription
     this.isAuthorized = false;
     this.ws = null;
+    this.wsAccountId = null;
 
     if (this.pingInterval) {
       clearInterval(this.pingInterval);
@@ -1615,6 +1619,16 @@ export class DerivService {
       (t) => t.token === account.activeToken
     );
     return activeTokenData?.acct || account.selectedLoginId || account.loginId || "";
+  }
+
+  /**
+   * Conta em que uma compra enviada AGORA sairia; null = canal de trading fechado ou trocando de conta.
+   * Não é a da tela: `switchAccount` troca o socket antes de avisar a conta nova, `send` enfileira a compra
+   * e a reconexão usa o token do localStorage, que outra aba pode ter mudado.
+   */
+  public getTradingAccountId(): string | null {
+    if (!this.isConnected || !this.isAuthorized) return null;
+    return this.wsAccountId ?? (this.getActiveLoginId() || null);
   }
 
   /**
