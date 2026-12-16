@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R12 a R18** e "Validação e ordem proposta para o PR"; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 5.3, 5.4, 7, 12, 13 e 19.
 
-**Estado:** não iniciado. **Depende de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
+**Estado:** Tarefas 1 a 7 concluídas em 2026-12-16, com a revisão do Codex aplicada. Falta a Tarefa 8 (homologação, feita por uma pessoa em conta virtual); C1 e C2 seguem sobre as premissas, à espera do cliente. Os diffs abaixo são os do plano; o que mudou na execução está nos logs. **Dependia de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
 
 ## Decisões de produto (confirmar com o cliente)
 
@@ -50,7 +50,7 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
 **Interfaces:**
 - Produz: `DigitLabAnalyzer.configure(settings): boolean` (mudou?) e `forget(sym?: string): void`.
 
-- [ ] **Passo 1: testes falhando.** `labEngineDigitsWorker.test.ts`:
+- [x] **Passo 1: testes falhando.** `labEngineDigitsWorker.test.ts`:
 
 ```diff
 @@ -24,4 +24,4 @@ function make(async = true) {
@@ -106,9 +106,9 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
      const e = make();
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineDigitsWorker.test.ts`. Esperado: FAIL; depois do LIMPAR, `ticks` continua 1200.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineDigitsWorker.test.ts`. Esperado: FAIL; depois do LIMPAR, `ticks` continua 1200.
 
-- [ ] **Passo 3: implementar.** `DigitLabAnalyzer.ts`:
+- [x] **Passo 3: implementar.** `DigitLabAnalyzer.ts`:
 
 ```diff
 @@ -112,4 +112,4 @@ export class DigitLabAnalyzer {
@@ -176,7 +176,7 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
      if (!key) {
 ```
 
-- [ ] **Passo 4: dois testes supunham livro vazio logo após a carga.** Agora a carga já indica sequências de dígito. Em `labEngineGenerated.test.ts`, olhar só os W/L:
+- [x] **Passo 4: dois testes supunham livro vazio logo após a carga.** Agora a carga já indica sequências de dígito. Em `labEngineGenerated.test.ts`, olhar só os W/L:
 
 ```diff
 @@ -40,2 +40,5 @@ const pat = (e: PatternLabEngine, id = ID) => e.getView().generated.patterns.fin
@@ -200,9 +200,9 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
      expect(m.e.getDigits(SYM).length).toBe(5000);
 ```
 
-- [ ] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/digitLab`. Esperado: PASS.
+- [x] **Passo 5: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/digitLab`. Esperado: PASS.
 
-- [ ] **Passo 6: commit** `fix(laboratorio-wl): LIMPAR, carga e parâmetros refazem a análise de dígitos na hora`.
+- [x] **Passo 6: commit** `fix(laboratorio-wl): LIMPAR, carga e parâmetros refazem a análise de dígitos na hora`.
 
 ---
 
@@ -213,7 +213,7 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
 **Interfaces:**
 - Produz: `useLabTicks(active: boolean): void`. `useLabMarketFeed()` fica só com conexão e conta.
 
-- [ ] **Passo 1: testes falhando.** `labMarketFeed.test.ts`:
+- [x] **Passo 1: testes falhando.** `labMarketFeed.test.ts`:
 
 ```diff
 @@ -22,3 +22,3 @@ vi.mock('../app/services/DerivService', () => ({ DerivService: { getInstance: ()
@@ -272,9 +272,9 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
    it('"Operar no real" fica habilitado', () => {
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labMarketFeed src/__tests__/labStandalone`. Esperado: FAIL.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labMarketFeed src/__tests__/labStandalone`. Esperado: FAIL.
 
-- [ ] **Passo 3: implementar.** `useLabMarketFeed.ts`:
+- [x] **Passo 3: implementar.** `useLabMarketFeed.ts`:
 
 ```diff
 @@ -7,6 +7,4 @@ import { MARKETS } from '../services/derivMarkets';
@@ -325,9 +325,9 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
    // Som de resultado igual ao do Bear Bot Ultra 2, no papel e no REAL próprio.
 ```
 
-- [ ] **Passo 4: ver passar.** Mesmo comando. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Mesmo comando. Esperado: PASS.
 
-- [ ] **Passo 5: commit** `fix(laboratorio-wl): ticks dos mercados só com o laboratório ligado`.
+- [x] **Passo 5: commit** `fix(laboratorio-wl): ticks dos mercados só com o laboratório ligado`.
 
 ---
 
@@ -338,7 +338,7 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
 **Interfaces:**
 - Produz: constantes `GENERATED_REAL_NEEDS_APPROVED` e `FALLEN_REAL_BLOCKED`.
 
-- [ ] **Passo 1: testes falhando**
+- [x] **Passo 1: testes falhando**
 
 ```diff
 @@ -1,3 +1,3 @@
@@ -407,9 +407,9 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
    });
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL; a confirmação ainda libera gerado em prova e padrão em queda.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labEngineExec.test.ts`. Esperado: FAIL; a confirmação ainda libera gerado em prova e padrão em queda.
 
-- [ ] **Passo 3: implementar**
+- [x] **Passo 3: implementar**
 
 ```diff
 @@ -62,2 +62,4 @@ export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quan
@@ -449,11 +449,11 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
          if (!this.realSafe(id) && this.realAck !== id) {
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab`. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab`. Esperado: PASS.
 
-- [ ] **Passo 5: guia.** Seção 4.4, REAL, item 3: dizer quais padrões aceitam a confirmação. Registrar a resposta do cliente em C1.
+- [x] **Passo 5: guia.** Seção 4.4, REAL, item 3: dizer quais padrões aceitam a confirmação. Registrar a resposta do cliente em C1.
 
-- [ ] **Passo 6: commit** `fix(laboratorio-wl): confirmação no REAL não pula a prova nem libera padrão em queda`.
+- [x] **Passo 6: commit** `fix(laboratorio-wl): confirmação no REAL não pula a prova nem libera padrão em queda`.
 
 ---
 
@@ -461,7 +461,7 @@ Os diffs saíram de um protótipo aplicado sobre os outros três planos, com a s
 
 **Arquivos:** teste `src/__tests__/labRealAuthorization.test.ts`; `docs/doc_laboratorio_wl/GUIA_LABORATORIO_WL.md`.
 
-- [ ] **Passo 1: testes que fixam o comportamento atual**
+- [x] **Passo 1: testes que fixam o comportamento atual**
 
 ```ts
 describe('R14 — disputa entre volatilidades é por mensagem de tick', () => {
@@ -494,9 +494,9 @@ describe('R14 — disputa entre volatilidades é por mensagem de tick', () => {
 
 Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS de primeira; o teste registra a interpretação.
 
-- [ ] **Passo 2: guia, seção "Automático".** Acrescentar: "Cada volatilidade manda o seu tick numa mensagem própria. Quando padrões de mercados diferentes se formam quase juntos, entra o da primeira mensagem; a maior margem decide entre os padrões do mesmo mercado."
+- [x] **Passo 2: guia, seção "Automático".** Acrescentar: "Cada volatilidade manda o seu tick numa mensagem própria. Quando padrões de mercados diferentes se formam quase juntos, entra o da primeira mensagem; a maior margem decide entre os padrões do mesmo mercado."
 
-- [ ] **Passo 3: commit** `test(laboratorio-wl): disputa entre volatilidades por mensagem de tick`.
+- [x] **Passo 3: commit** `test(laboratorio-wl): disputa entre volatilidades por mensagem de tick`.
 
 ---
 
@@ -504,7 +504,7 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
 
 **Arquivos:** modificar `labHints.ts`, `VolatilityCard.tsx`, `ExecPanel.tsx` (em `src/app/(withSidebar)/laboratorio-wl/components/`); testes `labCardSpec.test.tsx`, `bearBotUltra2LabPhase4UI.test.tsx`.
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```diff
 @@ -174,2 +174,22 @@ describe('VolatilityCard — itens 10–11 da spec (#40)', () => {
@@ -532,9 +532,9 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
    it('a tabela tem a coluna "Prova (LLR / entradas)"', () => {
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labCardSpec.test.tsx`. Esperado: FAIL, coluna não encontrada.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/labCardSpec.test.tsx`. Esperado: FAIL, coluna não encontrada.
 
-- [ ] **Passo 3: implementar.** `labHints.ts`:
+- [x] **Passo 3: implementar.** `labHints.ts`:
 
 ```diff
 @@ -24,3 +24,5 @@ export const LAB_HINTS = {
@@ -567,11 +567,11 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
            <NumField label="Máx. estouros" value={config.autoMaxBusts} step={1} onCommit={(n) => updateConfig({ autoMaxBusts: n })} />
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labCardSpec src/__tests__/bearBotUltra2Lab`. Esperado: PASS.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/labCardSpec src/__tests__/bearBotUltra2Lab`. Esperado: PASS.
 
-- [ ] **Passo 5: guia.** Seções 3 e 4.4: a janela usa a taxa medida; validados e o filtro do automático usam a teórica.
+- [x] **Passo 5: guia.** Seções 3 e 4.4: a janela usa a taxa medida; validados e o filtro do automático usam a teórica.
 
-- [ ] **Passo 6: commit** `fix(laboratorio-wl): rótulo da base de cada vantagem`.
+- [x] **Passo 6: commit** `fix(laboratorio-wl): rótulo da base de cada vantagem`.
 
 ---
 
@@ -581,7 +581,7 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
 
 `RealBridge.resetGale` e `holdClassic` não fazem nada desde 2026-12-11 (corpo vazio no executor). Em vez de comentar métodos mortos, eles saem, com a `syncHold` que os alimentava.
 
-- [ ] **Passo 1: remover e corrigir os comentários.** `PatternLabEngine.ts`:
+- [x] **Passo 1: remover e corrigir os comentários.** `PatternLabEngine.ts`:
 
 ```diff
 @@ -42,5 +42,6 @@ const LAB_SAVE_MIN_GAP_MS = 5_000;
@@ -761,15 +761,15 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
 
 `labViews.ts`: em `gateReason`, trocar "(stop, robô clássico ligado…)" por "(stop, trava, conferência de ordem…)".
 
-- [ ] **Passo 2: testes.** Tirar `resetGale` e `holdClassic` dos dublês. Apagar o `describe('trava do clássico')` e as linhas `expect(b.resetGale)`/`expect(b.holdClassic)` de `labEngineExec.test.ts`, e o caso `resetGale e holdClassic não fazem nada` de `labRealExecutor.test.ts`.
+- [x] **Passo 2: testes.** Tirar `resetGale` e `holdClassic` dos dublês. Apagar o `describe('trava do clássico')` e as linhas `expect(b.resetGale)`/`expect(b.holdClassic)` de `labEngineExec.test.ts`, e o caso `resetGale e holdClassic não fazem nada` de `labRealExecutor.test.ts`.
 
-- [ ] **Passo 3: guarda contra a volta.** Em `architectureGuard.test.ts`, acrescentar `resetGale` e `holdClassic` à lista de nomes proibidos que já barra `fireExternal` e `useLabExecution`.
+- [x] **Passo 3: guarda contra a volta.** Em `architectureGuard.test.ts`, acrescentar `resetGale` e `holdClassic` à lista de nomes proibidos que já barra `fireExternal` e `useLabExecution`.
 
-- [ ] **Passo 4: verificar.** Run: `npx tsc --noEmit` e `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab src/__tests__/architectureGuard`. Esperado: PASS.
+- [x] **Passo 4: verificar.** Run: `npx tsc --noEmit` e `npx vitest run src/__tests__/lab src/__tests__/bearBotUltra2Lab src/__tests__/architectureGuard`. Esperado: PASS.
 
-- [ ] **Passo 5: docs.** `README.md` do módulo, "Fase 4": marcar como histórico o trecho do gale do clássico. No plano de [2026-11-28](2026-11-28-laboratorio-padroes-wl.md) a nota de decisões substituídas já existe.
+- [x] **Passo 5: docs.** `README.md` do módulo, "Fase 4": marcar como histórico o trecho do gale do clássico. No plano de [2026-11-28](2026-11-28-laboratorio-padroes-wl.md) a nota de decisões substituídas já existe.
 
-- [ ] **Passo 6: commit** `refactor(laboratorio-wl): sai a ponte vazia com o bot clássico`.
+- [x] **Passo 6: commit** `refactor(laboratorio-wl): sai a ponte vazia com o bot clássico`.
 
 ---
 
@@ -777,7 +777,7 @@ Run: `npx vitest run src/__tests__/labRealAuthorization.test.ts`. Esperado: PASS
 
 Comparação com `origin/main` em 2026-12-15: `package.json`, `next.config.mjs`, `vitest.config.ts`, `.gitignore`, `prisma/dev.db` (removido) e três arquivos `.claude/.headroom_wrap_*`. Nenhum `import` de código usa os pacotes removidos (TensorFlow, axios, mysql2, uuid, react-icons, lucide-react, json-rules-engine, query-string, `@deriv/deriv-api`).
 
-- [ ] **Passo 1: tirar da branch o que é da máquina.** Os `.claude/.headroom_wrap_*` são estado local de ferramenta:
+- [x] **Passo 1: tirar da branch o que é da máquina.** Os `.claude/.headroom_wrap_*` são estado local de ferramenta:
 
 ```bash
 git restore --source=origin/main --staged --worktree -- .claude/.headroom_wrap_marker.json .claude/.headroom_wrap_owners.json
@@ -785,7 +785,7 @@ git rm --cached .claude/.headroom_wrap_settings.lock
 echo ".claude/.headroom_wrap_settings.lock" >> .gitignore
 ```
 
-- [ ] **Passo 2: validar em cópia limpa**, com `DATABASE_URL` apontando para um MySQL **descartável** (nunca o de produção):
+- [x] **Passo 2: validar em cópia limpa**, com `DATABASE_URL` apontando para um MySQL **descartável** (nunca o de produção):
 
 ```bash
 git worktree add ../bot-trader-limpo HEAD
@@ -799,14 +799,14 @@ npm test
 
 Esperado: tudo termina sem erro. Abrir com `npm start` as rotas `/laboratorio-wl`, `/bear-bot-ultra-2`, `/bear-bot-differ`, `/bear-bot-ultra` e `/bottrader`: carregam e conectam ao canal de ticks. Depois, `git worktree remove ../bot-trader-limpo`.
 
-- [ ] **Passo 3: justificar no PR.** Texto para a descrição:
+- [x] **Passo 3: justificar no PR.** Texto para a descrição:
   - dependências sem uso removidas e TensorFlow fora do `next.config.mjs`;
   - `next dev --webpack` e `lint` em `src` inteiro;
   - `allowedDevOrigins` para túnel, só em desenvolvimento;
   - `testTimeout` de 30 s;
   - **`prisma/dev.db` sai do git: quem usa esse arquivo copia antes do `git pull`, porque o merge apaga a cópia local.** Ele segue no histórico (dívidas 1 e 10).
 
-- [ ] **Passo 4: commit** `chore: estado local de ferramenta fora do git`.
+- [x] **Passo 4: commit** `chore: estado local de ferramenta fora do git`.
 
 ---
 
@@ -843,6 +843,9 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 | Data | Tarefa | Nota |
 |---|---|---|
 | 2026-12-15 | — | Plano escrito a partir da revisão. R12 reproduzido em teste, inclusive a resposta do worker durante o LIMPAR. Tarefas 1 a 6 testadas em protótipo descartado; o passo 3 da Tarefa 6 e a Tarefa 7 não foram executados. |
+| 2026-12-16 | 1 a 6 | Feitas com TDD. Além do plano: com o worker ocupado, a config e a carga novas esperavam o próximo tick (Tarefa 1); teste do manual que cai no meio do gale (Tarefa 3). |
+| 2026-12-16 | 7 | Cópia limpa com MySQL descartável: `npm ci`, `prisma generate`, `db push`, build e 1.964 testes ok. As cinco rotas abrem e recebem ticks; em `/laboratorio-wl` nenhum pedido de ticks antes de ligar, sete depois, nenhum `buy`. O build falhava, já na `main`, porque `vitest.score.config.ts` trazia o `vitest.config.ts` para a checagem de tipos: corrigido no `tsconfig.json`. O build também exige `RESEND_API_KEY` (registrado no `CLAUDE.md`). |
+| 2026-12-16 | Revisão | Codex (`gpt-6.3-astra`, esforço médio): 3 críticos, 6 importantes, 3 menores. Corrigidos com teste: gerado removido do livro continuava o gale REAL; a elegibilidade não era conferida no envio; APROVADO sem margem aceitava confirmação; a confirmação valia para outro padrão; queda só do canal público deixava todos os módulos sem ticks; resultado de ticks substituídos indicava candidatos; desconectar a conta não refazia o ranking; LIMPAR uma volatilidade descartava a análise de outra; payout fixo refazia à toa. Os menores que ficaram estão na dívida 51. |
 
 ## Log de decisões
 
@@ -850,3 +853,5 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 |---|---|
 | 2026-12-15 | R17: os métodos vazios da ponte são removidos, não só recomentados. |
 | 2026-12-15 | Ao desligar o laboratório os ticks não são desassinados: a assinatura é compartilhada por `DerivService` com os outros módulos. |
+| 2026-12-16 | No manual REAL só a confirmação do próprio padrão libera o que não está APROVADO com margem > 0; o gale aberto, sozinho, não libera mais. APROVADO que perdeu a margem espera ela voltar: já passou pela prova, então não é o caso do item 12. |
+| 2026-12-16 | Padrão removido do livro pelo usuário volta a ser padrão da janela e aceita a confirmação do item 12. REPROVADO não pode ser removido durante a quarentena. |

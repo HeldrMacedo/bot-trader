@@ -63,7 +63,7 @@ npm run lint           # ESLint em src/ (0 erros; avisos de exhaustive-deps pend
 ## Banco e ambiente
 
 Prisma/MySQL (`prisma/schema.prisma`: `User`, `SharedRule`, `Operation`, `Module`, `UserModule`). `prisma generate` roda no `npm install`.
-Variáveis: `DATABASE_URL`, `NEXT_PUBLIC_APPID`, `JWT_SECRET`, `NEXT_PUBLIC_DERIV_API_URL`.
+Variáveis: `DATABASE_URL`, `NEXT_PUBLIC_APPID`, `JWT_SECRET`, `NEXT_PUBLIC_DERIV_API_URL`, `NEXT_PUBLIC_DERIV_CLIENT_ID`, `RESEND_API_KEY` (sem ela o `npm run build` falha).
 `next.config.mjs` desliga Turbopack.
 
 ## graphify
