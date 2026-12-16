@@ -54,3 +54,6 @@ graphify-out/
 # SQLite local do Prisma (o banco do projeto é MySQL)
 prisma/*.db
 prisma/*.db-journal
+
+# Estado local de ferramenta
+.claude/.headroom_wrap_settings.lock
