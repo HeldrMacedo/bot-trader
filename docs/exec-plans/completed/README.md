@@ -9,4 +9,5 @@ Histórico, **não** descreve o estado atual do sistema. Para o estado atual use
 | [Contagem sob foco](../../superpowers/plans/2026-08-25-contagem-sob-foco.md) · [spec](../../superpowers/specs/2026-08-25-contagem-sob-foco-design.md) | Concluído |
 | [Ranking de Padrões W/L](2026-11-14-ranking-padroes-wl.md) | Substituído (nunca executado) pelo [Laboratório de Padrões W/L](../active/2026-11-28-laboratorio-padroes-wl.md) |
 | [Autorização de cada ordem REAL do laboratório](2026-12-15-lab-execucao-real.md) | Concluído (R01, R02, R04, R05, R08, R11); gate em conta virtual no plano de conformidade |
+| [Combo com uma perna liquidada antes do timeout](2026-12-15-classico-combo-timeout.md) | Concluído (R07); isolado no clássico |
 | [Cada liquidação REAL contada uma vez](2026-12-15-lab-persistencia-real.md) | Concluído (R03, R06, R09, R10 e dívida 47); gate em conta virtual no plano de conformidade |

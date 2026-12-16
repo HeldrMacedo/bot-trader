@@ -103,7 +103,7 @@ Na revisão de `09bcb40`, `npm test -- --maxWorkers=4` passou em 153 arquivos e 
 |---|---|
 | [Execução REAL](../exec-plans/completed/2026-12-15-lab-execucao-real.md) | R01, R02, R04, R05, R08, R11 |
 | [Persistência e liquidação](../exec-plans/completed/2026-12-15-lab-persistencia-real.md) | R03, R06, R09, R10 |
-| [Combo no timeout](../exec-plans/active/2026-12-15-classico-combo-timeout.md) (clássico, isolado) | R07 |
+| [Combo no timeout](../exec-plans/completed/2026-12-15-classico-combo-timeout.md) (clássico, isolado) | R07 |
 | [Conformidade e homologação](../exec-plans/active/2026-12-15-lab-conformidade-homologacao.md) | R12 a R18 e os gates manuais |
 
 **Conferência de 2026-12-15, ao escrever os planos.** R01, R02, R03, R07, R09, R10, R11 e R12 foram reproduzidos em teste; os demais, conferidos no código. Três achados novos entraram nos planos:

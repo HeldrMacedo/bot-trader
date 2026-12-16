@@ -59,7 +59,7 @@ Docs ao lado do código: `src/app/(withSidebar)/bear-bot-ultra-2/` (`score_oport
 | [exec-plans/active/2026-12-11-digitos-com-entradas.md](exec-plans/active/2026-12-11-digitos-com-entradas.md) | Exec-plan: modo Dígitos com entradas nas 7 volatilidades |
 | [exec-plans/completed/2026-12-15-lab-execucao-real.md](exec-plans/completed/2026-12-15-lab-execucao-real.md) | Exec-plan: autorização de cada ordem REAL do laboratório (R01, R02, R04, R05, R08, R11) |
 | [exec-plans/completed/2026-12-15-lab-persistencia-real.md](exec-plans/completed/2026-12-15-lab-persistencia-real.md) | Exec-plan: cada liquidação REAL contada uma vez (R03, R06, R09, R10) |
-| [exec-plans/active/2026-12-15-classico-combo-timeout.md](exec-plans/active/2026-12-15-classico-combo-timeout.md) | Exec-plan: Combo do clássico com uma perna liquidada antes do timeout (R07) |
+| [exec-plans/completed/2026-12-15-classico-combo-timeout.md](exec-plans/completed/2026-12-15-classico-combo-timeout.md) | Exec-plan: Combo do clássico com uma perna liquidada antes do timeout (R07) |
 | [exec-plans/active/2026-12-15-lab-conformidade-homologacao.md](exec-plans/active/2026-12-15-lab-conformidade-homologacao.md) | Exec-plan: conformidade com a spec (R12–R18) e roteiro único de homologação |
 | [exec-plans/completed/README.md](exec-plans/completed/README.md) | Planos e revisões concluídos |
 | [exec-plans/tech-debt-tracker.md](exec-plans/tech-debt-tracker.md) | Dívida técnica priorizada |

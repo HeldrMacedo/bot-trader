@@ -5,11 +5,10 @@ Mudança pequena não precisa de plano.
 
 ## Em andamento
 
-**Próximo:** os planos da [revisão do laboratório](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), agora o de conformidade. Os de [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md) terminaram. O do Combo é independente. Até o gate em conta virtual passar (plano de conformidade), o REAL do laboratório não deve ser usado com dinheiro.
+**Próximo:** os planos da [revisão do laboratório](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), agora o de conformidade. Os de [execução REAL](../completed/2026-12-15-lab-execucao-real.md), [persistência](../completed/2026-12-15-lab-persistencia-real.md) e [Combo no timeout](../completed/2026-12-15-classico-combo-timeout.md) terminaram. Até o gate em conta virtual passar (plano de conformidade), o REAL do laboratório não deve ser usado com dinheiro.
 
 | Plano | Estado |
 |-------|--------|
-| [Combo com uma perna liquidada antes do timeout](2026-12-15-classico-combo-timeout.md) | Não iniciado; isolado no clássico. R07 |
 | [Conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md) | Não iniciado; os dois de que dependia terminaram. R12 a R18 e o roteiro único dos gates manuais; decisões C1 e C2 em aberto com o cliente |
 | [Laboratório de Padrões W/L (Ultra 2)](2026-11-28-laboratorio-padroes-wl.md) | Fases 0–4 implementadas. A revisão reabriu pontos dos itens 5.3, 5.4, 13, 15, 18 e 19 (planos de 2026-12-15); gates no plano de conformidade |
 | [Loss virtual no laboratório W/L](2026-12-10-loss-virtual-laboratorio-wl.md) | Tarefas 1–6 implementadas, sem achado na revisão; falta o gate em papel (no plano de conformidade); LV1–LV7 em aberto com o cliente |

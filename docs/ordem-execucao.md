@@ -21,7 +21,7 @@ Siga esta ordem, uma tarefa por vez, com um commit em cada:
 11. Compra, liquidação e conferência pelo diário (R03, R06, dívida 47)
 12. Docs e verificação completa
 
-**C. [Combo no timeout](exec-plans/active/2026-12-15-classico-combo-timeout.md)**
+**C. [Combo no timeout](exec-plans/completed/2026-12-15-classico-combo-timeout.md)**
 
 13. Somar a perna já liquidada (R07)
 

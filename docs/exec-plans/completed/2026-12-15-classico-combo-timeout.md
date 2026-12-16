@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), item **R07**. O preâmbulo de [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md) pede para preservar o Combo: por isso a mudança fica **sozinha, em commit e revisão próprios**.
 
-**Estado:** não iniciado. Independente dos outros planos da revisão. Toca `useBearBot2.ts`, que o [plano de execução REAL](../completed/2026-12-15-lab-execucao-real.md) também altera (em outra função): não executar os dois ao mesmo tempo na mesma árvore.
+**Estado:** concluído em 2026-12-16, com a revisão do Codex aplicada. Os diffs abaixo são os do plano; o que mudou na execução está no log de decisões.
 
 ## Restrições globais
 
@@ -35,7 +35,7 @@
 **Interfaces:**
 - Produz: `BearBotEngine.comboSettled(): { legs: number; profit: number; exits: number[] } | null`.
 
-- [ ] **Passo 1: teste falhando**
+- [x] **Passo 1: teste falhando**
 
 ```diff
 @@ -216,2 +216,47 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
@@ -88,9 +88,9 @@
    it('erro de compra (sem contrato aberto) não deixa contrato tardio', async () => {
 ```
 
-- [ ] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/bearBot2LateContractHook.test.tsx`. Esperado: 2 falhas (as duas ordens de chegada); "só uma perna abriu" já passa e fica como proteção.
+- [x] **Passo 2: ver falhar.** Run: `npx vitest run src/__tests__/bearBot2LateContractHook.test.tsx`. Esperado: 2 falhas (as duas ordens de chegada); "só uma perna abriu" já passa e fica como proteção.
 
-- [ ] **Passo 3: implementar.** `BearBot2Engine.ts`:
+- [x] **Passo 3: implementar.** `BearBot2Engine.ts`:
 
 ```diff
 @@ -1605,2 +1605,13 @@ export class BearBotEngine {
@@ -127,16 +127,16 @@
          for (const [id, kind] of legs) {
 ```
 
-- [ ] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/bearBot`. Esperado: PASS, sem mexer em outro teste.
+- [x] **Passo 4: ver passar.** Run: `npx vitest run src/__tests__/bearBot`. Esperado: PASS, sem mexer em outro teste.
 
-- [ ] **Passo 5: verificação e commit.** Run: `npm test`, `npm run lint`, `npx tsc --noEmit`.
+- [x] **Passo 5: verificação e commit.** Run: `npm test`, `npm run lint`, `npx tsc --noEmit`.
 
 ```bash
 git add src/app/services/BearBot2Engine.ts src/app/hooks/useBearBot2.ts src/__tests__/bearBot2LateContractHook.test.tsx
 git commit -m "fix(bear-bot-2): combo com uma perna liquidada antes do timeout soma o líquido"
 ```
 
-- [ ] **Passo 6:** registrar no log e mover este plano para `completed/`, atualizando `active/README.md`, `completed/README.md` e `docs/index.md`.
+- [x] **Passo 6:** registrar no log e mover este plano para `completed/`, atualizando `active/README.md`, `completed/README.md` e `docs/index.md`.
 
 ## Limite conhecido
 
@@ -147,3 +147,11 @@ Se a segunda perna não liquidar em 10 min (`LATE_CONTRACT_TTL_MS`), o grupo é 
 | Data | Nota |
 |---|---|
 | 2026-12-15 | Plano escrito. Defeito reproduzido nas duas ordens; correção testada em protótipo descartado. |
+| 2026-12-16 | Implementado em `dcc4885`, com as 2 falhas esperadas vistas antes. |
+| 2026-12-16 | Revisão do Codex (`gpt-6.3-astra`, esforço médio): nenhuma regressão; um defeito anterior e duas lacunas nos testes. Corrigidos em `65f2d98`: as pernas do Combo não guardavam o stake da compra, e a perna tardia sem `buy_price` usava o stake editado depois; os testes agora conferem quais contratos foram gravados, a repetição da primeira perna com a outra aberta e o modo da operação simples. |
+
+## Log de decisões
+
+| Data | Decisão |
+|---|---|
+| 2026-12-16 | `comboSettled()` devolve o stake já somado, a partir do `tradeStake` travado na compra, e não `legs × curStake` como no plano: `curStake` muda se o stake for editado com a ordem aberta. Coberto por teste. |
