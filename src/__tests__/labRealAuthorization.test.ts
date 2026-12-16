@@ -308,3 +308,30 @@ describe('R05 — botão com modo velho não arma ordem no outro modo', () => {
     expect(t.e.selectManual({ sym: SYM, key: KEY, pattern: SEQ }, { mode: 'REAL' })).toEqual({ ok: true });
   });
 });
+
+describe('R14 — disputa entre volatilidades é por mensagem de tick', () => {
+  it('dois mercados que formam no mesmo epoch: entra o da primeira mensagem, mesmo com margem menor', () => {
+    const t = withBridge({ exec: 'auto' });
+    const p = (t.e as unknown as { book: { get(id: string): any } }).book.get(patternId(OTHER, KEY, SEQ));
+    Object.assign(p.validation, { wins: 140, losses: 10 }); // margem positiva, menor que a do R_100
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM.slice(0, -1));
+    t.feed(OTHER, FORM.slice(0, -1));
+    const epoch = 1_000_000;
+    t.e.onTick({ sym: OTHER, epoch, digit: 7 });
+    t.e.onTick({ sym: SYM, epoch, digit: 7 });
+    expect(t.fired.map(f => f.sym)).toEqual([OTHER]);
+  });
+
+  it('na mesma mensagem, vários contratos do mercado: entra a maior margem', () => {
+    const t = withBridge({ exec: 'auto', contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }, { id: 'c2', kind: 'over', digit: 2, enabled: true }] });
+    t.e.setPayout(SYM, 'over:2', 0.4);
+    t.e.analyzeDigitsNow();
+    const p = (t.e as unknown as { book: { get(id: string): any } }).book.get(patternId(SYM, 'over:2', SEQ));
+    Object.assign(p, { status: 'aprovado', approval: { at: 0, entries: 150, accuracy: 148 / 150 } });
+    Object.assign(p.validation, { entries: 150, wins: 148, losses: 2 });
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    expect(t.fired.map(f => f.key)).toEqual(['over:2']);
+  });
+});

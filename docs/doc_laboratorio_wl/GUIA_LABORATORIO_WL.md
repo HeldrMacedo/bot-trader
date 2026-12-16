@@ -115,6 +115,8 @@ Escolha **Execução = Automático**. A cada tick o laboratório escolhe entre o
 - no **papel**, aceita APROVADO e EM PROVA;
 - no **REAL**, só APROVADO com margem validada positiva (regra fixa, sem exceção).
 
+Cada volatilidade manda o seu tick numa mensagem própria. Quando padrões de mercados diferentes se formam quase juntos, entra o da primeira mensagem; a maior margem decide entre os padrões do mesmo mercado.
+
 A troca manual × automático é recusada com ciclo aberto (`Ciclo em andamento: termine ou encerre o ciclo antes de trocar a execução.`).
 
 Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de estouros, máximo de loss seguido, só um contrato, priorizar menor custo, só os N contratos de menor custo. Sem padrão aprovado o status fica `Aguardando padrão validado`, o que é o normal com gerador justo.
