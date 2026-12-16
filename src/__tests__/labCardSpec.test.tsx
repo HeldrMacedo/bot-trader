@@ -172,6 +172,26 @@ describe('VolatilityCard — itens 10–11 da spec (#40)', () => {
     expect(within(rows[0]).getByTestId('cell-margin').textContent).not.toBe('—');
   });
 
+  it('cada tabela diz a base da vantagem, e a conta fecha com ela (R16)', () => {
+    const e = engineWith({ topN: 10 });
+    for (let i = 0; i < 20; i++) e.onTick({ sym: SYM, epoch: 1000 + i, digit: i % 2 ? 0 : 5 }); // taxa medida longe dos 80%
+    addGenerated(e, 'LLLL', 'aprovado', { entries: 150, wins: 142 });
+    const { card } = renderCard(e);
+    const pts = (row: HTMLElement, table: HTMLElement, name: RegExp) => {
+      const i = within(table).getAllByRole('columnheader').findIndex(h => name.test(h.textContent!));
+      return Number(within(row).getAllByRole('cell')[i].textContent!.replace('−', '-').replace(',', '.').replace(/[^\d.-]/g, ''));
+    };
+    const [validated, window_] = within(card).getAllByRole('table');
+    // fora da amostra: 142/150 − 80% teóricos; o usuário reproduz o filtro do automático
+    expect(pts(within(validated).getByTestId('validated-row'), validated, /Vantagem × teórica/)).toBeCloseTo((142 / 150 - 0.8) * 100, 1);
+    // janela: a taxa medida difere da teórica e é a que aparece no topo do card
+    const view = e.getView().syms[SYM];
+    const natural = view.contracts[0].naturalRate;
+    expect(Math.abs(natural - 0.8)).toBeGreaterThan(0.001);
+    const top = buildSymRanking(view, { ...OPTS, topN: 10 }, e.getView().generated.patterns).exploratory[0];
+    expect(pts(within(window_).getAllByTestId('pattern-row')[0], window_, /Vantagem × medida/)).toBeCloseTo((top.stats.rawAccuracy - natural) * 100, 1);
+  });
+
   it('a tabela tem a coluna "Prova (LLR / entradas)"', () => {
     const { card } = renderCard(engineWith());
     expect(within(card).getAllByText('Prova (LLR / entradas)').length).toBeGreaterThan(0);

@@ -160,7 +160,7 @@ describe('automático', () => {
     expect(updateConfig).toHaveBeenCalledWith({ autoTop: 3 });
     fireEvent.click(screen.getByLabelText('Priorizar menor custo'));
     expect(updateConfig).toHaveBeenCalledWith({ preferLowestCost: true });
-    const adv = screen.getByLabelText('Vantagem mínima (pts)');
+    const adv = screen.getByLabelText('Vantagem mínima × teórica (pts)');
     fireEvent.change(adv, { target: { value: '2' } });
     fireEvent.keyDown(adv, { key: 'Enter' });
     expect(updateConfig).toHaveBeenCalledWith({ autoMinAdvantagePts: 2 });

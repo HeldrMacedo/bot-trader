@@ -22,7 +22,9 @@ export const LAB_HINTS = {
   segura:
     'Limite inferior de Wilson (95%): a assertividade que o padrão provavelmente supera. É a base da margem.',
   vantagem:
-    'Assertividade bruta menos a taxa natural do contrato, em pontos percentuais.',
+    'Assertividade bruta na janela menos a taxa natural MEDIDA na mesma janela (a do topo do card), em pontos percentuais.',
+  vantagemTeorica:
+    'Assertividade fora da amostra menos a taxa TEÓRICA do contrato (Over 1 = 80%), em pontos percentuais. É a base do filtro "Vantagem mínima" do automático.',
   margem:
     'Segura menos o ponto de empate. Aqui é uma estimativa feita no passado e não prova nada.',
   expectativa:

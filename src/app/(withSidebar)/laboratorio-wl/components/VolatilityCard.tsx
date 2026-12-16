@@ -51,7 +51,7 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Ocorr.', hint: 'ocorrencias', tipLabel: 'Ocorrências' },
   { label: 'Bruta', hint: 'bruta' },
   { label: 'Segura', hint: 'segura' },
-  { label: 'Vantagem', hint: 'vantagem' },
+  { label: 'Vantagem × medida', hint: 'vantagem' },
   { label: 'Margem', hint: 'margem' },
   { label: 'Expectativa/$1', hint: 'expectativa', tipLabel: 'Expectativa por $1' },
   { label: 'Loss máx.', hint: 'lossMax', tipLabel: 'Loss máximo' },
@@ -61,8 +61,10 @@ const COLUMNS: Array<{ label: string; hint: LabHintKey | null; tipLabel?: string
   { label: 'Custo/$1', hint: 'custo', tipLabel: 'Custo por $1 do contrato' },
   { label: 'Resultado papel', hint: 'resultadoPapel', tipLabel: 'Resultado em papel' },
   { label: 'Resultado real', hint: 'resultadoReal', tipLabel: 'Resultado no real' },
-
 ];
+
+/** Tabela dos validados: a vantagem fora da amostra é contra a taxa teórica. */
+const VALIDATED_COLUMNS = COLUMNS.map((c): typeof c => (c.hint === 'vantagem' ? { label: 'Vantagem × teórica', hint: 'vantagemTeorica' } : c));
 
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -240,7 +242,7 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
         <table className="w-full text-[11px] border-collapse">
           <thead>
             <tr className="text-[#8593aa] border-b border-[#222c3f]">
-              {COLUMNS.map(col => (
+              {(validatedTable ? VALIDATED_COLUMNS : COLUMNS).map(col => (
                 <th key={col.label} className={`px-2 py-1.5 text-[9px] uppercase tracking-wider font-semibold whitespace-nowrap ${LEFT.has(col.label) ? 'text-left' : 'text-right'}`}>
                   <span className="inline-flex items-center gap-1">
                     {col.label}

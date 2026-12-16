@@ -137,7 +137,7 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
               <option value={3}>Top 3</option>
             </select>
           </label>
-          <NumField label="Vantagem mínima (pts)" value={config.autoMinAdvantagePts} step={0.5} onCommit={(n) => updateConfig({ autoMinAdvantagePts: n })} />
+          <NumField label="Vantagem mínima × teórica (pts)" value={config.autoMinAdvantagePts} step={0.5} onCommit={(n) => updateConfig({ autoMinAdvantagePts: n })} />
           <NumField label="Máx. estouros" value={config.autoMaxBusts} step={1} onCommit={(n) => updateConfig({ autoMaxBusts: n })} />
           <NumField label="Máx. loss seguido" value={config.autoMaxLossStreak} step={1} onCommit={(n) => updateConfig({ autoMaxLossStreak: n })} />
           <label className="flex items-center justify-between gap-2 text-[11px] text-[#8593aa]">

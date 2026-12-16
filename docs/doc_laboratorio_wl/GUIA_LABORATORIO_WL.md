@@ -32,6 +32,7 @@ Cada `?` da tela explica o campo ao lado. O essencial:
 - **Taxa natural.** Quanto o contrato ganha sozinho, sem padrão (Over 1 ≈ 80%, Under 7 ≈ 70%, Differ ≈ 90%). Um padrão só interessa se superar essa taxa **e** o ponto de empate.
 - **Payout e ponto de empate.** Payout = lucro por $1, lido da proposta da Deriv. Empate = 1 ÷ (1 + payout): abaixo dessa assertividade o contrato perde dinheiro a longo prazo.
 - **Assertividade bruta × segura.** Bruta = acertos ÷ ocorrências. Segura = limite inferior de Wilson (95%), que desconta a incerteza de amostra pequena. A **margem** é segura − empate.
+- **Vantagem: cada número diz a sua base.** Na tabela da janela, `Vantagem × medida` = bruta − taxa natural **medida** na mesma janela (a do topo do card). Na tabela dos validados, `Vantagem × teórica` = assertividade fora da amostra − taxa **teórica** do contrato (Over 1 = 80%), a mesma conta do filtro do automático.
 - **Dentro × fora da amostra.** "Dentro" = o padrão foi achado olhando o passado: pode ser sorte. "Fora" = o padrão foi testado só nos ticks que chegaram **depois** de ser descoberto. Só o "fora" prova vantagem. Por isso o card diz `margem estimada (não validada)` para os números da janela.
 - **Estouro.** A sequência de losses passou do ciclo de gale (entrada + gales configurados).
 - **Gerador justo.** Os ticks da Deriv vêm de um gerador de números aleatórios. Se ele for justo, **quase nenhum padrão chega a APROVADO**. Isso é o resultado esperado, não um defeito do laboratório.
@@ -119,7 +120,7 @@ Cada volatilidade manda o seu tick numa mensagem própria. Quando padrões de me
 
 A troca manual × automático é recusada com ciclo aberto (`Ciclo em andamento: termine ou encerre o ciclo antes de trocar a execução.`).
 
-Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima (pts), máximo de estouros, máximo de loss seguido, só um contrato, priorizar menor custo, só os N contratos de menor custo. Sem padrão aprovado o status fica `Aguardando padrão validado`, o que é o normal com gerador justo.
+Filtros: Top 1 ou Top 3 por volatilidade, vantagem mínima × teórica (pts; a mesma da tabela dos validados), máximo de estouros, máximo de loss seguido, só um contrato, priorizar menor custo, só os N contratos de menor custo. Sem padrão aprovado o status fica `Aguardando padrão validado`, o que é o normal com gerador justo.
 
 #### REAL
 
