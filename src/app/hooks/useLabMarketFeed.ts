@@ -5,10 +5,8 @@ import { DerivService } from '../services/DerivService';
 import { MARKETS } from '../services/derivMarkets';
 
 /**
- * Fonte de ticks e de conta do laboratório na página própria (`/laboratorio-wl`).
- * No Ultra 2 quem assina os ticks de todos os mercados e acompanha a conta é o `useBearBot2`;
- * fora dele o laboratório faz isso sozinho. `DerivService.subscribe` ignora assinatura repetida
- * e reassina os mercados na reconexão.
+ * Conexão e conta do laboratório na página própria (`/laboratorio-wl`). No Ultra 2 quem faz isso, e
+ * assina os ticks, é o `useBearBot2`. Os ticks daqui são do `useLabTicks`.
  */
 export function useLabMarketFeed(): { connected: boolean; hasAccount: boolean; accountInfo: any | null } {
   const [connected, setConnected] = useState(false);
@@ -29,13 +27,16 @@ export function useLabMarketFeed(): { connected: boolean; hasAccount: boolean; a
     return () => ids.forEach(id => deriv.observerInstance.removeById(id));
   }, []);
 
+  const hasAccount = !!accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
+  return { connected, hasAccount, accountInfo };
+}
+
+/** Assina os ticks dos sete mercados só com o laboratório ligado (item 19). Ao sair não desassina: outros módulos usam. */
+export function useLabTicks(active: boolean): void {
   useEffect(() => {
-    if (!connected) return;
+    if (!active) return;
     const deriv = DerivService.getInstance();
     // Falha numa volatilidade deixa só ela sem ticks; o card mostra "Coletando" parado.
     MARKETS.forEach(m => { deriv.subscribe({ ticks: m.sym }).catch(() => {}); });
-  }, [connected]);
-
-  const hasAccount = !!accountInfo?.tokens?.find((t: any) => t.token === accountInfo.activeToken);
-  return { connected, hasAccount, accountInfo };
+  }, [active]);
 }

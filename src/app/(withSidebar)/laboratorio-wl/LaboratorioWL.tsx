@@ -1,7 +1,7 @@
 "use client";
 
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
-import { useLabMarketFeed } from '../../hooks/useLabMarketFeed';
+import { useLabMarketFeed, useLabTicks } from '../../hooks/useLabMarketFeed';
 import { useLabRealExecution } from '../../hooks/useLabRealExecution';
 import { useLabResultSound } from '../../hooks/useLabResultSound';
 import PatternLabPanel from './components/PatternLabPanel';
@@ -11,8 +11,9 @@ import PatternLabPanel from './components/PatternLabPanel';
  * O REAL passa pelo executor próprio (`useLabRealExecution`): stake, gale e stops do laboratório.
  */
 export default function LaboratorioWL() {
-  const { hasAccount, accountInfo } = useLabMarketFeed();
+  const { connected, hasAccount, accountInfo } = useLabMarketFeed();
   const lab = useBearPatternLab({ hasAccount });
+  useLabTicks(connected && lab.config.labOn);
   // Som de resultado igual ao do Bear Bot Ultra 2, no papel e no REAL próprio.
   useLabResultSound(lab.view?.paper);
   useLabRealExecution({

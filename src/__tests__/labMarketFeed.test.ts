@@ -20,7 +20,7 @@ const fake = {
 
 vi.mock('../app/services/DerivService', () => ({ DerivService: { getInstance: () => fake } }));
 
-import { useLabMarketFeed } from '../app/hooks/useLabMarketFeed';
+import { useLabMarketFeed, useLabTicks } from '../app/hooks/useLabMarketFeed';
 import { MARKETS } from '../app/services/derivMarkets';
 
 const account = (active: string) => ({ activeToken: active, tokens: [{ token: 'a1', loginid: 'CR1' }] });
@@ -34,19 +34,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useLabMarketFeed', () => {
-  it('assina os ticks de todos os mercados quando o canal público conecta', () => {
+  it('acompanha a conexão do canal público sem assinar nada', () => {
     const { result } = renderHook(() => useLabMarketFeed());
-    expect(fake.subscribe).not.toHaveBeenCalled();
     expect(result.current.connected).toBe(false);
     fake.isMarketConnected = true;
     act(() => fake.emit('market.open'));
     expect(result.current.connected).toBe(true);
-    expect(fake.subscribe.mock.calls.map(c => c[0])).toEqual(MARKETS.map(m => ({ ticks: m.sym })));
+    expect(fake.subscribe).not.toHaveBeenCalled();
   });
 
-  it('já conectado na montagem: assina sem esperar evento', () => {
-    fake.isMarketConnected = true;
-    renderHook(() => useLabMarketFeed());
+  it('useLabTicks: desligado não assina; ligado assina os sete mercados uma vez', () => {
+    const { rerender } = renderHook((on: boolean) => useLabTicks(on), { initialProps: false });
+    expect(fake.subscribe).not.toHaveBeenCalled();
+    rerender(true);
+    expect(fake.subscribe.mock.calls.map(c => c[0])).toEqual(MARKETS.map(m => ({ ticks: m.sym })));
+    rerender(true);
     expect(fake.subscribe).toHaveBeenCalledTimes(MARKETS.length);
   });
 

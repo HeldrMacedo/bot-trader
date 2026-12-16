@@ -12,11 +12,13 @@ import type { LabActions } from '../app/hooks/useBearPatternLab';
 
 const ACC = { activeToken: 'a', tokens: [{ token: 'a', is_virtual: false }] };
 const labHook = vi.fn();
+const ticksHook = vi.fn();
 vi.mock('../app/hooks/useBearPatternLab', () => ({
   useBearPatternLab: (opts: { hasAccount: boolean }) => labHook(opts),
 }));
 vi.mock('../app/hooks/useLabMarketFeed', () => ({
   useLabMarketFeed: () => ({ connected: true, hasAccount: true, accountInfo: ACC }),
+  useLabTicks: (active: boolean) => ticksHook(active),
 }));
 const realHook = vi.fn();
 vi.mock('../app/hooks/useLabRealExecution', () => ({
@@ -61,6 +63,16 @@ describe('página do laboratório fora do Ultra 2', () => {
       enabled: true, ready: true, accountInfo: ACC, actions, mode: 'PAPEL',
     });
     expect(panelProps.mock.calls[0][0]).toMatchObject({ hasAccount: true });
+  });
+
+  it('com o laboratório desligado não pede os ticks dos mercados (item 19)', () => {
+    const e = engine();
+    labHook.mockReturnValue({ config: { ...e.getConfig(), labOn: false }, updateConfig: vi.fn(), view: null, status: READY, getRngHealth: () => null, actions: {} });
+    render(<LaboratorioWL />);
+    expect(ticksHook).toHaveBeenLastCalledWith(false);
+    cleanup();
+    mountWith(e);
+    expect(ticksHook).toHaveBeenLastCalledWith(true);
   });
 
   it('"Operar no real" fica habilitado', () => {
