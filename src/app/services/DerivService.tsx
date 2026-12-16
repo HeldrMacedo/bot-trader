@@ -83,6 +83,8 @@ export class DerivService {
   private subscribes = new Map<string, any>();
   private marketSubscribes = new Map<string, any>();
   private pendingResubscribes = new Map<string, any>();
+  /** Assinaturas do canal público a refazer na reconexão; saem daqui quando a Deriv confirma. */
+  private marketPendingResubscribes = new Map<string, any>();
   private currentAccount: AccountInfo | null = null;
   private balanceSubscriptionId: string | null = null;
   private reconnectTimeout: NodeJS.Timeout | null = null;
@@ -702,6 +704,7 @@ export class DerivService {
     if (this.marketWs !== ws) {
       return;
     }
+    this.marketSubscribes.forEach(payload => this.marketPendingResubscribes.set(JSON.stringify(payload), payload));
     this.cleanupMarketWs();
     this.reconnectMarketWs();
   }
@@ -736,9 +739,11 @@ export class DerivService {
   }
 
   private dispatchMarketPendingResubscribes() {
-    this.marketSubscribes.forEach((payload, id) => {
+    this.marketPendingResubscribes.forEach((payload, key) => {
       this.subscribe(payload).then(() => {
-        // Sucesso
+        this.marketPendingResubscribes.delete(key);
+      }).catch((error) => {
+        console.error('Falha ao reassinar o canal de mercado:', error);
       });
     });
   }

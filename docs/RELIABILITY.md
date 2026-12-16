@@ -4,6 +4,7 @@
 
 - Canal público (ticks) e canal de trading (OTP) são independentes; queda de um não deve derrubar o outro. Ver [DERIV_OAUTH_MIGRATION.md](DERIV_OAUTH_MIGRATION.md).
 - OTP expira: reconexão do canal de trading exige novo OTP (testes em `derivServiceOtpAuth.test.ts`, diagnóstico em `derivTokenDiagnostics.ts`).
+- Queda só do canal público: o `DerivService` guarda as assinaturas de ticks e as refaz em cada reconexão, até a Deriv confirmar (`derivMarketReconnect.test.ts`).
 - Troca de conta (`switchAccount`) em tempo real sem recarregar a página (Differ/Ultra 2).
 
 ## Bots no browser
