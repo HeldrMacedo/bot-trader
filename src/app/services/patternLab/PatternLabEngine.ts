@@ -178,7 +178,8 @@ export class PatternLabEngine {
     this.cfgVersion++;
     this.operator.setAuto(this.cfg.exec === 'auto');
     this.vl.configure(vlConfigOf(this.cfg));
-    this.digitAnalyzer.configure(digitSettingsOf(this.cfg));
+    const digitsStale = this.digitAnalyzer.configure(digitSettingsOf(this.cfg));
+    if (digitsStale) this.digitViews = {};
     // o modo que opera mudou: a seleção manual da outra família não pode mais operar (sem ciclo aberto)
     if (prevMode !== this.cfg.analysisMode) {
       const sel = this.operator.selection;
@@ -208,6 +209,7 @@ export class PatternLabEngine {
       const h = this.history[sym];
       if (h.length > keep) h.splice(0, h.length - keep);
     }
+    if (digitsStale) for (const sym of Object.keys(this.history)) this.runDigits(sym, true); // sem esperar o próximo tick; com job em andamento, refaz quando ele voltar
     this.notify();
   }
 
@@ -218,9 +220,12 @@ export class PatternLabEngine {
 
   /** Payout (lucro por $1) da proposal de um contrato; null = indisponível. */
   setPayout(sym: string, key: string, ratio: number | null): void {
+    const had = this.getPayout(sym, key) !== null;
     (this.payouts[sym] ??= {})[key] = ratio !== null && Number.isFinite(ratio) && ratio > 0 ? ratio : null;
     this.payoutVersion++;
     this.bump(sym);
+    // payout que apareceu ou sumiu muda o ranking inteiro; a oscilação da cotação espera o próximo recálculo
+    if (had !== (this.getPayout(sym, key) !== null) && this.getHistorySize(sym)) this.runDigits(sym, true);
     this.notify();
   }
 
@@ -246,6 +251,7 @@ export class PatternLabEngine {
     if (sorted.length && this.book.cutUncut(sym, sorted[sorted.length - 1].epoch)) this.touchLab(false);
     delete this.rngCache[sym];
     this.bump(sym);
+    if (sorted.length) this.runDigits(sym, true);
     this.notify();
   }
 
@@ -528,7 +534,11 @@ export class PatternLabEngine {
   async clearData(filter: { sym?: string; key?: string } = {}): Promise<void> {
     const { sym, key } = filter;
     const dropTicks = !key;
+    // antes de qualquer await: rodada ou worker que voltar durante o `store.clear` é de dados apagados
+    this.dataGen++;
     if (dropTicks) {
+      this.digitAnalyzer.forget(sym);
+      if (sym) delete this.digitViews[sym]; else this.digitViews = {};
       const targets = sym ? [sym] : Object.keys(this.history);
       for (const s of targets) {
         this.history[s] = [];
@@ -539,7 +549,6 @@ export class PatternLabEngine {
       this.pending = sym ? this.pending.filter(t => t.sym !== sym) : [];
       try { await this.deps.store.clear(sym); } catch { /* segue em memória */ }
     }
-    this.dataGen++;
     if (!key) {
       if (sym) { this.vl.resetSym(sym); delete this.vlPending[sym]; } else { this.vl.resetAll(); this.vlPending = {}; }
     }

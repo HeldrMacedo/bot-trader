@@ -22,8 +22,8 @@ function make(async = true) {
     { ...DEFAULT_LAB_CONFIG, labOn: true, contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }] as LabConfig['contracts'], digitMinCycles: 1 },
     { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 12, 12), seed: 7, ...(async ? { digitCompute } : {}) },
   );
+  e.setPayout(SYM, KEY, 0.2); // antes da carga: ela já pede a análise, com o payout
   e.seed(SYM, Array.from({ length: 300 }, () => BLOCK).flat().map(d => ({ sym: SYM, epoch: epoch++, digit: d })));
-  e.setPayout(SYM, KEY, 0.2);
   return e;
 }
 const feed = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => e.onTick({ sym: SYM, epoch: epoch++, digit: d }));
@@ -32,8 +32,66 @@ const flush = () => new Promise(r => setTimeout(r, 0));
 
 beforeEach(() => { h.calls = []; });
 
+describe('análise de dígitos sem tick novo (R12)', () => {
+  const cfg = { ...DEFAULT_LAB_CONFIG, labOn: true, digitMinCycles: 1, contracts: [{ id: 'c1', kind: 'over' as const, digit: 1, enabled: true }] };
+  const ticks = () => Array.from({ length: 300 }, () => BLOCK).flat().map((digit, i) => ({ sym: SYM, epoch: i + 1, digit }));
+  const d = (e: PatternLabEngine) => e.getView().digits[SYM];
+
+  it('a carga do histórico já analisa; LIMPAR apaga a análise da tela', async () => {
+    const e = new PatternLabEngine(cfg, { store: memoryTickStore(), now: () => 0, seed: 1 });
+    e.seed(SYM, ticks());
+    e.setPayout(SYM, KEY, 0.2);
+    expect(d(e).ticks).toBe(1200);
+    expect(d(e).patterns).toHaveLength(4);
+    await e.clearData({ sym: SYM });
+    expect(d(e)).toMatchObject({ ticks: 0, patterns: [], reason: 'Aguardando a primeira análise.' });
+  });
+
+  it('parâmetro novo recalcula na hora', () => {
+    const e = new PatternLabEngine(cfg, { store: memoryTickStore(), now: () => 0, seed: 1 });
+    e.seed(SYM, ticks());
+    e.setPayout(SYM, KEY, 0.2);
+    const before = d(e).neededTicks;
+    e.updateConfig({ digitMinCycles: 5 });
+    expect(d(e)).toMatchObject({ ticks: 1200, neededTicks: before * 5 });
+  });
+
+  it('parâmetro novo com o worker ocupado: recalcula assim que ele volta, sem esperar tick', async () => {
+    const e = make();
+    expect(h.calls).toHaveLength(1);
+    e.updateConfig({ digitMinCycles: 5 });
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    await flush();
+    expect(h.calls).toHaveLength(2);
+    expect(h.calls[1].input.minCycles).toBe(5);
+  });
+
+  it('carga que chega com o worker ocupado: analisa os ticks novos assim que ele volta', async () => {
+    const e = make();
+    e.seed(SYM, ticks().slice(0, 800));
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    await flush();
+    expect(h.calls.map(c => c.input.digits.length)).toEqual([1200, 800]);
+  });
+
+  it.each(['durante', 'depois'])('resposta atrasada do worker, %s do store.clear, não restaura os dados apagados', async (when) => {
+    const jobs: ((v: DigitLabView) => void)[] = [];
+    let cleared!: () => void;
+    const store = { ...memoryTickStore(), clear: () => new Promise<void>(r => { cleared = r; }) };
+    const e = new PatternLabEngine(cfg, { store, now: () => 0, seed: 1, digitCompute: () => new Promise(r => { jobs.push(r); }) });
+    e.seed(SYM, ticks());
+    const stale: DigitLabView = { sym: SYM, ticks: 1200, rows: [], periodTicks: [400, 400, 400], payouts: {}, payoutSource: 'real', galeMult: 2.1, maxGales: 2, neededTicks: 1300, reason: null };
+    expect(jobs).toHaveLength(1);
+    const done = e.clearData({ sym: SYM });
+    if (when === 'durante') { jobs[0](stale); await flush(); }
+    cleared(); await done;
+    if (when === 'depois') { jobs[0](stale); await flush(); }
+    expect(d(e).ticks).toBe(0);
+  });
+});
+
 describe('engine — análise de dígitos no worker (dívida 46)', () => {
-  it('o tick só envia o job; os candidatos entram quando o resultado chega, e a tela é avisada', async () => {
+  it('a carga só envia o job; os candidatos entram quando o resultado chega, e a tela é avisada', async () => {
     const e = make();
     let notified = 0;
     e.subscribe(() => { notified++; });

@@ -38,6 +38,9 @@ function make(digits: number[], over: Partial<LabConfig> = {}, store: TickStore 
 const feed = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => e.onTick({ sym: SYM, epoch: epoch++, digit: d }));
 const pat = (e: PatternLabEngine, id = ID) => e.getView().generated.patterns.find(p => p.id === id);
 
+/** Padrões W/L do livro: a carga do histórico também indica sequências de dígito. */
+const wl = (e: PatternLabEngine) => e.getView().generated.patterns.filter(p => p.origin !== 'digitos');
+
 describe('engine — descoberta e candidatos', () => {
   it('GERAR AGORA encontra o viés plantado e grava o corte no último tick usado', async () => {
     const { e, lastSeeded } = make(planted(5000, 3), { contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }] });
@@ -55,7 +58,7 @@ describe('engine — descoberta e candidatos', () => {
   it('RNG justo: nenhum candidato', async () => {
     const { e } = make(random(5000, 11));
     await e.generateNow();
-    expect(e.getView().generated.patterns).toHaveLength(0);
+    expect(wl(e)).toHaveLength(0);
     expect(e.getView().generated.round).not.toBeNull();
   });
 
@@ -204,9 +207,9 @@ describe('engine — ações e persistência', () => {
     m.e.importPatterns(JSON.stringify({ version: 1, patterns: [
       { sym: SYM, key: 'over:1', pattern: 'WWWW' }, { sym: SYM, key: 'under:7', pattern: 'LLLL' }, { sym: 'R_50', key: 'over:1', pattern: 'WWWW' },
     ] }));
-    expect(m.e.getView().generated.patterns).toHaveLength(3);
+    expect(wl(m.e)).toHaveLength(3);
     await m.e.clearData({ key: 'over:1' });
-    expect(m.e.getView().generated.patterns.map(p => p.id)).toEqual([patternId(SYM, 'under:7', 'LLLL')]);
+    expect(wl(m.e).map(p => p.id)).toEqual([patternId(SYM, 'under:7', 'LLLL')]);
     expect(m.e.getDigits(SYM).length).toBe(5000);
     await m.e.clearData({ sym: SYM });
     expect(m.e.getDigits(SYM)).toEqual([]);

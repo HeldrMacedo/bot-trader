@@ -110,14 +110,21 @@ export class DigitLabAnalyzer {
     this.settings = { ...settings };
   }
 
-  /** Parâmetros novos; iguais aos atuais não descartam o cache (o hook chama a cada leitura). */
-  configure(settings: DigitLabSettings): void {
+  /** Parâmetros novos; devolve se mudaram. Iguais aos atuais não descartam o cache. */
+  configure(settings: DigitLabSettings): boolean {
     const p = this.settings;
     const same = p.keys.join(',') === settings.keys.join(',') && p.minCycles === settings.minCycles
       && p.recalcEvery === settings.recalcEvery && p.payout === settings.payout
       && p.galeMult === settings.galeMult && p.maxGales === settings.maxGales && p.z === settings.z;
     this.settings = { ...settings };
     if (!same) this.version++;
+    return !same;
+  }
+
+  /** LIMPAR: esquece o resultado da volatilidade (ou de todas) e descarta o job em andamento. */
+  forget(sym?: string): void {
+    if (sym === undefined) { this.cache.clear(); this.pending.clear(); this.rerun.clear(); return; }
+    this.cache.delete(sym); this.pending.delete(sym); this.rerun.delete(sym);
   }
 
   /** Síncrono: recalcula na hora quando é preciso (testes e ambiente sem worker). */
@@ -142,7 +149,8 @@ export class DigitLabAnalyzer {
 
   /** Grava o resultado do job; false = a config mudou no meio (resultado descartado). */
   commit(job: DigitJob, view: DigitLabView): boolean {
-    if (this.pending.get(job.sym) === job) this.pending.delete(job.sym);
+    if (this.pending.get(job.sym) !== job) return false; // LIMPAR no meio: o resultado é de dados apagados
+    this.pending.delete(job.sym);
     if (job.version !== this.version) return false;
     this.store(job, view);
     return true;
