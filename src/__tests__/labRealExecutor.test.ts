@@ -342,9 +342,4 @@ describe('LabRealExecutor — encerramento', () => {
     expect(t.sink.realAborted).not.toHaveBeenCalled();
     expect(t.journal.settle).not.toHaveBeenCalled();
   });
-
-  it('resetGale e holdClassic não fazem nada (o gale é do próprio laboratório)', () => {
-    const t = setup();
-    expect(() => { t.ex.resetGale(); t.ex.holdClassic('x'); }).not.toThrow();
-  });
 });

@@ -39,7 +39,7 @@ function withBridge(over: Partial<LabConfig> = {}) {
   let account: string | null = 'CR1';
   const bridge: RealBridge = {
     fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => (account ? null : 'Conecte uma conta para operar no real.'),
-    account: () => account, resetGale: () => {}, holdClassic: () => {},
+    account: () => account,
   };
   lab.e.setRealBridge(bridge);
   return { ...lab, fired, setAccount: (a: string | null) => { account = a; }, stakes: () => fired.map(f => f.stake) };

@@ -38,7 +38,7 @@ import LaboratorioWL from '../app/(withSidebar)/laboratorio-wl/LaboratorioWL';
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const READY = { phase: 'ready', storeFallback: false, pollerOn: true } as const;
-const BRIDGE: RealBridge = { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', resetGale: () => {}, holdClassic: () => {} };
+const BRIDGE: RealBridge = { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1' };
 
 function engine(real = false) {
   const e = new PatternLabEngine(clampLabConfig({ labOn: true, stopWin: 7, stopLoss: 4 }), { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 10), seed: 7 });

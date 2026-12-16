@@ -19,7 +19,7 @@ const SYM = 'R_100', KEY = 'over:1';
 const L = 0;
 
 function bridge(over: Partial<RealBridge> = {}): RealBridge {
-  return { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', resetGale: () => {}, holdClassic: () => {}, ...over };
+  return { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', ...over };
 }
 
 function engineWith(cfg: Partial<LabConfig> = {}, withBridge: RealBridge | null = bridge()) {

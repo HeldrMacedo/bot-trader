@@ -40,9 +40,10 @@ const LAB_SAVE_EVERY_MS = 30_000;
 const LAB_SAVE_MIN_GAP_MS = 5_000;
 
 /**
- * Ponte com o engine clássico (D46): a página implementa. `fire` pede a entrada real; `gate` diz por
- * que NÃO entrar agora (stop, operação em andamento, robô clássico ligado); `available` diz por que o
- * modo REAL não pode ser ligado (sem conta, paper do clássico ligado); `resetGale` zera o gale (D47).
+ * Execução REAL vista pelo engine. Quem implementa é o `LabRealExecutor`, que compra direto na Deriv.
+ * O engine decide o quê e quando, calcula stake e gale e conta o resultado; `fire` envia a ordem;
+ * `gate` diz por que NÃO enviar agora (posse, conferência, stops, ordem aberta); `available` diz por que
+ * o modo REAL não pode ser ligado.
  */
 export interface RealBridge {
   fire(req: RealEntryRequest): boolean;
@@ -50,9 +51,6 @@ export interface RealBridge {
   available(): string | null;
   /** Id estável (`acct`, nunca o token) da conta em que uma ordem sairia agora; null = sem conta ou sem canal de trading. */
   account(): string | null;
-  resetGale(): void;
-  /** Trava (texto) ou solta (null) o clássico enquanto há ciclo REAL do laboratório aberto. */
-  holdClassic(reason: string | null): void;
 }
 
 /** Sequência de dígito no REAL não tem o caminho de confirmação do W/L (spec dígitos 5.4, fase 2). */
@@ -777,19 +775,9 @@ export class PatternLabEngine {
     return run;
   }
 
-  private heldReason: string | null = null;
   private prunedStructure = -1;
 
-  /** Liga/solta a trava do clássico conforme o ciclo REAL (só chama a ponte quando muda). */
-  private syncHold(): void {
-    const want = this.operator.mode === 'REAL' && this.operator.isLocked() ? 'Ciclo REAL do laboratório em andamento: espere terminar.' : null;
-    if (want === this.heldReason) return;
-    this.heldReason = want;
-    this.bridge?.holdClassic(want);
-  }
-
   private touchPaper(): void {
-    this.syncHold();
     this.paperVersion++;
     this.paperDirty = true;
     this.notify();
@@ -886,9 +874,6 @@ export class PatternLabEngine {
       metaFor: (key) => this.buildControlMeta(t.sym, key),
     });
     if (rec || this.control.records.length !== before) this.touchPaper();
-    // A entrada manual abre dentro de op.onTick sem passar por touchPaper: a trava do clássico tem
-    // de ligar já na primeira ordem REAL (syncHold só chama a ponte quando o motivo muda).
-    else this.syncHold();
   }
 
   /**
@@ -984,10 +969,7 @@ export class PatternLabEngine {
   // ── execução: modo, ponte do real e pausa (D45–D49) ──
 
   setRealBridge(bridge: RealBridge | null): void {
-    if (this.bridge && this.bridge !== bridge) this.bridge.holdClassic(null);
     this.bridge = bridge;
-    this.heldReason = null;
-    this.syncHold();
     this.touchPaper();
   }
 
@@ -1068,17 +1050,11 @@ export class PatternLabEngine {
     this.touchPaper();
   }
 
-  /**
-   * Encerra o ciclo de gale (sem entrada aberta). No real também zera o gale do engine clássico, para
-   * o próximo ciclo começar no stake base dos dois lados.
-   */
+  /** Encerra o ciclo de gale (sem entrada aberta): o próximo começa no stake base. */
   endCycle(): { ok: true } | { ok: false; reason: string } {
     const op = this.operator;
     if (op.hasPending()) return { ok: false, reason: 'Entrada aberta: espere a liquidação.' };
-    const wasReal = op.mode === 'REAL';
-    const hadCycle = op.galeLevel > 0;
     op.endCycle();
-    if (wasReal && hadCycle) this.bridge?.resetGale();
     this.afterCycle();
     this.touchPaper();
     return { ok: true };
@@ -1118,7 +1094,6 @@ export class PatternLabEngine {
     } else if (op.mode === 'REAL' && op.galeLevel > 0 && !op.hasPending()) {
       // voltar ao papel no meio do gale real (sem entrada aberta): encerra o ciclo já
       op.endCycle();
-      this.bridge?.resetGale();
     }
     this.revoked = null;
     if (mode === this.operator.mode) {
@@ -1136,7 +1111,7 @@ export class PatternLabEngine {
     return { ok: true, applied: false };
   }
 
-  /** O engine clássico liquidou a entrada real pedida: grava o registro e segue o ciclo. */
+  /** O executor liquidou a entrada real pedida: grava o registro e segue o ciclo. */
   recordRealResult(res: Omit<ExternalResult, 'now'>): LabTradeRecord | null {
     const sel = this.operator.selection;
     if (!sel) return null;
@@ -1146,7 +1121,6 @@ export class PatternLabEngine {
     if (!rec) return null;
     this.keepReal(rec, res);
     this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: this.operator.lastBust }, nowMs, this.pauseCfg());
-    if (this.operator.lastBust) this.bridge?.resetGale();
     this.endVirtualCycle(rec);
     this.afterCycle();
     this.touchPaper();

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import type { RealEntryRequest } from '../app/services/patternLab/decision';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
@@ -172,8 +172,7 @@ describe('loss virtual — REAL pela ponte', () => {
     const fired: RealEntryRequest[] = [];
     const b: RealBridge = {
       fire: (r) => { fired.push(r); return true; }, gate: () => null, available: () => null, account: () => 'CR1',
-      resetGale: vi.fn(), holdClassic: vi.fn(),
-    } as never;
+    };
     e.setRealBridge(b);
     expect(e.requestMode('REAL')).toMatchObject({ ok: true });
     return { e, fired, b };

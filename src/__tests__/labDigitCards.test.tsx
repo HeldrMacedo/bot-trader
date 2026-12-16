@@ -72,7 +72,7 @@ describe('modo Dígitos nos cards (spec dígitos 6)', () => {
 
   describe('o botão diz onde a próxima formação vai operar (R05)', () => {
     const goReal = (e: PatternLabEngine) => {
-      e.setRealBridge({ fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', resetGale: () => {}, holdClassic: () => {} });
+      e.setRealBridge({ fire: () => true, gate: () => null, available: () => null, account: () => 'CR1' });
       const p = (e as any).book.get('R_100|over:1|587');
       p.status = 'aprovado'; p.validation.entries = 150; p.validation.wins = 148;
       e.requestMode('REAL');

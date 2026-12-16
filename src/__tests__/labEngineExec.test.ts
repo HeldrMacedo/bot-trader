@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { PatternLabEngine, FALLEN_REAL_BLOCKED, GENERATED_REAL_NEEDS_APPROVED, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabStatus } from '../app/services/patternLab/types';
@@ -16,15 +16,13 @@ let clock = Date.UTC(2026, 10, 28, 15, 0, 0);
 
 function bridge(over: Partial<RealBridge> = {}) {
   const fired: RealEntryRequest[] = [];
-  const b: RealBridge & { fired: RealEntryRequest[]; resetGale: ReturnType<typeof vi.fn>; holdClassic: ReturnType<typeof vi.fn> } = {
+  const b: RealBridge & { fired: RealEntryRequest[] } = {
     fired,
     fire: (r) => { fired.push(r); return true; },
     gate: () => null,
     available: () => null, account: () => 'CR1',
-    resetGale: vi.fn(),
-    holdClassic: vi.fn(),
     ...over,
-  } as never;
+  };
   return b;
 }
 
@@ -162,7 +160,7 @@ describe('modo REAL', () => {
     expect(v.phase).toBe('idle');
   });
 
-  it('estouro no real zera o gale do engine clássico e liga a pausa da volatilidade', () => {
+  it('estouro no real zera o gale e liga a pausa da volatilidade', () => {
     const e = make({ maxGales: 1, pauseOn: true, pauseTrigger: 'bust', pauseMinutes: 10 });
     const b = bridge();
     e.setRealBridge(b);
@@ -171,7 +169,7 @@ describe('modo REAL', () => {
     e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
     feed(e, [W, ...LLLL]);
     e.recordRealResult({ win: false, profit: -2.1, stake: 2.1, entryDigit: L, exitDigit: 0 });
-    expect(b.resetGale).toHaveBeenCalledTimes(1);
+    expect(view(e).paper.galeLevel).toBe(0);
     expect(view(e).exec.pauses.map(p => p.sym)).toEqual([SYM]);
     const before = b.fired.length;
     feed(e, [W, ...LLLL, 7]);
@@ -378,7 +376,7 @@ describe('revisão da Fase 4 — real', () => {
     expect(book(e).get(ID).status).toBe('em_prova');
   });
 
-  it('I2: Encerrar ciclo solta o gale do laboratório e zera o do clássico', () => {
+  it('I2: Encerrar ciclo solta o gale', () => {
     const e = make();
     const b = bridge();
     e.setRealBridge(b);
@@ -390,10 +388,9 @@ describe('revisão da Fase 4 — real', () => {
     expect(e.endCycle()).toEqual({ ok: true });
     expect(view(e).paper.galeLevel).toBe(0);
     expect(view(e).paper.locked).toBe(false);
-    expect(b.resetGale).toHaveBeenCalledTimes(1);
   });
 
-  it('I2: voltar ao papel no meio do gale real (sem entrada aberta) vale na hora e zera o gale do clássico', () => {
+  it('I2: voltar ao papel no meio do gale real (sem entrada aberta) vale na hora e zera o gale', () => {
     const e = make();
     const b = bridge();
     e.setRealBridge(b);
@@ -403,7 +400,6 @@ describe('revisão da Fase 4 — real', () => {
     expect(e.requestMode('PAPEL')).toMatchObject({ ok: true, applied: true });
     expect(view(e).exec.mode).toBe('PAPEL');
     expect(view(e).paper.galeLevel).toBe(0);
-    expect(b.resetGale).toHaveBeenCalledTimes(1);
   });
 
   it('I2: automático REAL abandona o ciclo quando o padrão travado deixa de ser APROVADO', () => {
@@ -417,7 +413,6 @@ describe('revisão da Fase 4 — real', () => {
     feed(e, [W]);
     expect(view(e).paper.galeLevel).toBe(0);
     expect(view(e).paper.locked).toBe(false);
-    expect(b.resetGale).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -430,70 +425,6 @@ describe('revisão da Fase 4 — falha da ponte', () => {
     await e.flush();
     const store = (e as unknown as { deps: { store: { last(s: string, n: number): Promise<unknown[]> } } }).deps.store;
     expect((await store.last(SYM, 1000)).length).toBe(6); // seed não regrava: só os 6 ao vivo
-  });
-});
-
-
-describe('trava do clássico', () => {
-  it('liga ao abrir uma entrada REAL e solta ao terminar o ciclo', () => {
-    const e = make();
-    const b = bridge();
-    e.setRealBridge(b);
-    e.requestMode('REAL');
-    feed(e, LLLL);
-    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real do laboratório/i));
-    e.recordRealResult({ win: true, profit: 0.2, stake: 1, entryDigit: L, exitDigit: 7 });
-    expect(b.holdClassic).toHaveBeenLastCalledWith(null);
-  });
-
-  it('mantém a trava durante o gale', () => {
-    const e = make();
-    const b = bridge();
-    e.setRealBridge(b);
-    e.requestMode('REAL');
-    feed(e, LLLL);
-    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
-    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
-  });
-
-  it('manual: liga já na primeira entrada REAL (antes da liquidação)', () => {
-    const e = make({ exec: 'manual' });
-    const b = bridge();
-    e.setRealBridge(b);
-    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
-    e.requestMode('REAL');
-    feed(e, LLLL);
-    expect(b.fired.length).toBe(1);
-    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real do laboratório/i));
-  });
-
-  it('em PAPEL nunca trava o clássico', () => {
-    const e = make();
-    const b = bridge();
-    e.setRealBridge(b);
-    feed(e, [...LLLL, L]);
-    expect(b.holdClassic.mock.calls.every(c => c[0] === null)).toBe(true);
-  });
-
-  it('chama a ponte só quando o estado muda', () => {
-    const e = make();
-    const b = bridge();
-    e.setRealBridge(b);
-    e.requestMode('REAL');
-    feed(e, LLLL);
-    const n = b.holdClassic.mock.calls.length;
-    feed(e, [W, W, W, W, W, W]);
-    expect(b.holdClassic.mock.calls.length).toBe(n);
-  });
-
-  it('trocar a ponte por null solta a trava', () => {
-    const e = make();
-    const b = bridge();
-    e.setRealBridge(b);
-    e.requestMode('REAL');
-    feed(e, LLLL);
-    e.setRealBridge(null);
-    expect(b.holdClassic).toHaveBeenLastCalledWith(null);
   });
 });
 
@@ -557,7 +488,7 @@ describe('pausa por N losses no meio do gale (#35)', () => {
     expect(view(e).paper.phase).toBe('pending');
   });
 
-  it('REAL: o gale pausado mantém a trava do clássico e não pede ordem', () => {
+  it('REAL: o gale pausado mantém o ciclo travado e não pede ordem', () => {
     const e = make(cfgLoss);
     const b = bridge();
     e.setRealBridge(b);
@@ -567,7 +498,7 @@ describe('pausa por N losses no meio do gale (#35)', () => {
     const n = b.fired.length;
     feed(e, [W, ...LLLL]);
     expect(b.fired.length).toBe(n);
-    expect(b.holdClassic).toHaveBeenLastCalledWith(expect.stringMatching(/ciclo real/i));
+    expect(view(e).paper).toMatchObject({ locked: true, galeLevel: 1 });
   });
 
   it('manual: a pausa só avisa e o gale reentra', () => {
@@ -624,7 +555,6 @@ describe('resultado real tardio no engine (#33)', () => {
     const v = view(e);
     expect(v.paper.realRecords).toHaveLength(1);
     expect(v.paper.busts).toBe(1);
-    expect(b.resetGale).toHaveBeenCalledTimes(1);
     expect(v.exec.pauses.map(p => p.sym)).toEqual([SYM]);
   });
 

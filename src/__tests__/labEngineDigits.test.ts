@@ -22,7 +22,7 @@ function make(over: Partial<LabConfig> = {}, blocks = 300) {
 }
 const feed = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => e.onTick({ sym: SYM, epoch: epoch++, digit: d }));
 const digitPatterns = (e: PatternLabEngine) => e.getView().generated.patterns.filter(p => p.origin === 'digitos').map(p => p.pattern).sort();
-const BRIDGE = { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1', resetGale: () => {}, holdClassic: () => {} } as RealBridge;
+const BRIDGE = { fire: () => true, gate: () => null, available: () => null, account: () => 'CR1' } as RealBridge;
 
 describe('engine — indicação de dígitos', () => {
   it('o primeiro tick analisa a volatilidade e indica as consistentes como CANDIDATO', () => {

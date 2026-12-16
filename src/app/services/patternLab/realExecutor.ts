@@ -7,12 +7,12 @@ import type { PendingReal } from './realTradeStore';
 /**
  * Executor REAL próprio do laboratório (exec-plan 2026-12-10, módulo próprio, Tarefa 3.1).
  *
- * Implementa a `RealBridge` que o `PatternLabEngine` já usa, mas compra direto na Deriv (pela porta
- * injetada) em vez de pedir ao engine do bot clássico. O laboratório decide o quê e quando; aqui só
- * se compra, se espera o resultado e se devolve ao engine. Stake e gale vêm do pedido (`req.stake`,
- * calculado com os parâmetros do laboratório); stops são os do laboratório sobre o PnL REAL do dia.
+ * Implementa a `RealBridge` do `PatternLabEngine` e compra direto na Deriv (pela porta injetada); o bot
+ * clássico não participa. O laboratório decide o quê e quando; aqui só se compra, se espera o resultado
+ * e se devolve ao engine. Stake e gale vêm do pedido (`req.stake`, calculado com os parâmetros do
+ * laboratório); stops são os do laboratório sobre o PnL REAL do dia.
  *
- * Regras portadas da ponte com o clássico (`useLabExecution`):
+ * Regras:
  * - uma ordem por vez; contrato que passou do timeout bloqueia outra ordem até liquidar ou expirar;
  * - só o contrato comprado por este `fire` liquida esta entrada (casamento pelo `contract_id`);
  * - sem resultado em REAL_TIMEOUT_MS a entrada é abortada como tardia e o contrato segue sendo
@@ -144,10 +144,6 @@ export class LabRealExecutor implements RealBridge {
     e.contractId = contractId;
     return this.onSettled(e, c);
   }
-
-  resetGale(): void { /* o gale é do próprio laboratório (operador do engine) */ }
-
-  holdClassic(_reason: string | null): void { /* a trava entre módulos é feita pelo hook (tradingLock) */ }
 
   /**
    * Página desmontada ou laboratório desligado. Não avisa mais o engine, mas o contrato vivo segue

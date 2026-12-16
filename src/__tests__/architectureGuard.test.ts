@@ -117,7 +117,7 @@ describe('estrutura do código', () => {
 
   it('ponte antiga laboratório ↔ clássico não volta (plano 2026-12-10, módulo próprio, Fase 4)', () => {
     const offenders = sourceFiles().filter((f) =>
-      /\b(fireExternal|externalOrder|ExternalOrder|executeExternal|useLabExecution|getLiveState|getLiveConfig)\b/.test(stripComments(read(f))));
+      /\b(fireExternal|externalOrder|ExternalOrder|executeExternal|useLabExecution|getLiveState|getLiveConfig|resetGale|holdClassic)\b/.test(stripComments(read(f))));
     // O REAL do laboratório é o executor próprio (patternLab/realExecutor.ts + hooks/useLabRealExecution.ts).
     expect(offenders).toEqual([]);
   });

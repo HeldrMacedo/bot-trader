@@ -64,7 +64,7 @@ export interface ExecView {
   galeLevel: number;
   /** Texto do automático: `Aguardando padrão validado`, `Operando …`, etc. */
   status: string;
-  /** Motivo da última recusa da porta do REAL (stop, robô clássico ligado…). */
+  /** Motivo da última recusa da porta do REAL (stop, trava, conferência de ordem…). */
   gateReason: string | null;
   pauses: { sym: string; remainingMs: number }[];
   realReady: boolean;

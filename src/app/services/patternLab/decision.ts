@@ -22,7 +22,7 @@ export interface OperatorParams {
   stopLoss: number;
 }
 
-/** Pedido de entrada REAL: quem executa é o engine clássico, pela ponte da página (D46). */
+/** Pedido de entrada REAL: quem compra é o `LabRealExecutor`. */
 export interface RealEntryRequest {
   sym: string;
   key: string;
@@ -31,14 +31,14 @@ export interface RealEntryRequest {
   kind: 'over' | 'under' | 'differ';
   barrier: number;
   payout: number;
-  /** Stake do nível com os parâmetros do ciclo do laboratório (o executor próprio compra com ele; a ponte do clássico ignora). */
+  /** Stake do nível com os parâmetros do ciclo do laboratório. */
   stake: number;
   /** Stake base do ciclo e métricas do instante da entrada: congelados aqui para o log de qualquer desfecho. */
   baseStake: number;
   meta: LabTradeMeta;
 }
 
-/** Resultado de uma entrada REAL liquidada pelo engine clássico. */
+/** Resultado de uma entrada REAL liquidada na Deriv. */
 export interface ExternalResult {
   win: boolean;
   profit: number;
@@ -64,7 +64,7 @@ export interface OperatorTickCtx {
   metaFor(sel: OperatorSelection): LabTradeMeta;
   /** REAL: pede a entrada à ponte; false = recusada (nada fica pendente). */
   fireReal?(req: RealEntryRequest): boolean;
-  /** REAL: motivo para NÃO entrar agora (stop, operação em andamento, robô clássico ligado); null = liberado. */
+  /** REAL: motivo para NÃO entrar agora (conta, elegibilidade, posse, stop, ordem aberta); null = liberado. */
   realGate?(): string | null;
   /**
    * Porta do loss virtual (plano 2026-12-10): false = o padrão formou mas não pode abrir ciclo.
@@ -90,7 +90,7 @@ export interface OperatorState {
 export type OperatorPhase = 'idle' | 'waiting' | 'pending' | 'stopped';
 
 interface Pending {
-  /** REAL: liquidada pelo engine clássico (`settleExternal`), não no próximo tick. */
+  /** REAL: liquidada pelo executor (`settleExternal`), não no próximo tick. */
   external: boolean;
   stake: number;
   baseStake: number;
@@ -113,7 +113,7 @@ export class PaperOperator {
   mode: LabMode = 'PAPEL';
   /** Automático: a entrada vem de `adopt`; o operador não detecta o padrão sozinho. */
   auto = false;
-  /** A última liquidação estourou o gale (a ponte zera o gale do engine clássico). */
+  /** A última liquidação estourou o gale (pausa e loss virtual leem daqui). */
   lastBust = false;
   /** Último motivo da porta do REAL, para o status da tela. */
   gateReason: string | null = null;
@@ -122,8 +122,7 @@ export class PaperOperator {
   /** Última entrada REAL abortada por timeout (o contrato pode liquidar depois). */
   /**
    * `follow`: o resultado tardio ainda pode seguir o ciclo. Encerrar ciclo, trocar de modo ou ZERAR
-   * desligam (o resultado vai só ao registro do real): senão ele ressuscitaria um ciclo encerrado
-   * e o gale do laboratório se separaria do gale do clássico (D52).
+   * desligam (o resultado vai só ao registro do real): senão ele ressuscitaria um ciclo encerrado.
    */
   private aborted: { p: Pending; sel: OperatorSelection; follow: boolean } | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
@@ -149,7 +148,7 @@ export class PaperOperator {
     if (mode !== this.mode) this.virtualPending = false;
     this.mode = mode;
     this.gateReason = null;
-    this.stopReason = null; // o stop do papel não vale no REAL (que usa os stops do clássico) e vice-versa
+    this.stopReason = null; // o stop do papel não vale no REAL (que olha o resultado REAL do dia) e vice-versa
     return true;
   }
 
@@ -216,7 +215,7 @@ export class PaperOperator {
     return { ok: true };
   }
 
-  /** Há entrada aberta (papel aguardando o tick, ou real aguardando o engine clássico). */
+  /** Há entrada aberta (papel aguardando o tick, ou real aguardando a Deriv). */
   hasPending(): boolean { return this.pending !== null; }
 
   /**
@@ -237,8 +236,8 @@ export class PaperOperator {
 
   /**
    * Estado do papel para gravar (#18). Entrada aberta não é gravada (o gale volta ao último nível
-   * liquidado). Em REAL só a seleção vale: o ciclo real não existe depois de recarregar (o gale do
-   * clássico está em memória).
+   * liquidado). Em REAL só a seleção vale: o modo volta a PAPEL ao recarregar e o
+   * ciclo real não continua.
    */
   snapshotState(): OperatorState {
     const paper = this.mode === 'PAPEL';
@@ -339,7 +338,7 @@ export class PaperOperator {
     if (this.digits.length > MAX_PATTERN) this.digits.shift();
 
     if (this.pending) {
-      if (this.pending.external) return null; // o engine clássico liquida
+      if (this.pending.external) return null; // o executor liquida
       return this.settle(sel, digit, win, ctx);
     }
     if (this.virtualPending) {
@@ -375,7 +374,7 @@ export class PaperOperator {
     return this.openEntry(this.selection!, digit, ctx) ? { ok: true } : { ok: false, reason: this.gateReason ?? 'Entrada não aberta.' };
   }
 
-  /** REAL: o engine clássico liquidou a entrada pendente. */
+  /** REAL: a Deriv liquidou a entrada pendente. */
   settleExternal(res: ExternalResult, ctx: OperatorTickCtx): LabTradeRecord | null {
     const p = this.pending;
     const sel = this.selection;
@@ -508,9 +507,8 @@ export class PaperOperator {
       const { kind, barrier } = toDerivContract(sel.key);
       const ok = ctx.fireReal?.({ sym: sel.sym, key: sel.key, pattern: sel.pattern, galeLevel: this.galeLevel, kind, barrier, payout: ctx.payout, stake, baseStake: cp.stake, meta }) ?? false;
       if (!ok) {
-        // a ponte recusou (clássico: gale fora do nível do ciclo; executor próprio: ordem ainda aberta):
-        // sem motivo o ciclo ficaria mudo
-        this.gateReason = 'A ordem real foi recusada pela execução (ordem anterior aberta ou gale fora do nível do ciclo): use Encerrar ciclo.';
+        // o executor recusou entre a porta e o envio: sem motivo o ciclo ficaria mudo
+        this.gateReason = 'A ordem real foi recusada pela execução (ordem anterior aberta, conta ou trava mudou): se persistir, use Encerrar ciclo.';
         this.sinceEntry = 0;
         return false;
       }
