@@ -237,18 +237,18 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
       ['perda antes, ganho depois', { contract_id: 961, ...LOST }, { contract_id: 960, ...WIN }],
     ])('%s: um trade com o líquido, um passo de gale, cada contrato gravado uma vez', async (_n, first, second) => {
       const result = await comboThenFirst(first);
-      act(() => { emit(poc(second)); emit(poc(second)); emit(poc(first)); });
+      act(() => { emit(poc(first)); emit(poc(second)); emit(poc(second)); emit(poc(first)); });
       const st = result.current.state;
       expect(st.trades).toHaveLength(1);
       expect(st.trades[0]).toMatchObject({ modo: 'COMBO', resultado: 'LOSS', lucro: '-0.10', stake: '2.00', late: true });
       expect(st.pnl).toBeCloseTo(-0.1, 6);
       expect(st.galeLevel).toBe(1);
-      expect(persistMock).toHaveBeenCalledTimes(2);
+      expect(persistMock.mock.calls.map(([c]) => c.contract_id)).toEqual([first.contract_id, second.contract_id]);
     });
 
-    it('stake editado com a ordem aberta não muda o stake da perna já liquidada', async () => {
+    it('stake editado com a ordem aberta não muda o stake do trade, nem sem buy_price na perna tardia', async () => {
       const result = await comboThenFirst({ contract_id: 960, ...WIN }, 5);
-      act(() => emit(poc({ contract_id: 961, ...LOST })));
+      act(() => emit(poc({ contract_id: 961, ...LOST, buy_price: undefined })));
       expect(result.current.state.trades[0]).toMatchObject({ lucro: '-0.10', stake: '2.00' });
     });
 
@@ -262,7 +262,9 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
       act(() => emit(poc({ contract_id: 970, ...LOST })));
       expect(result.current.state.trades).toHaveLength(1);
-      expect(result.current.state.trades[0]).toMatchObject({ lucro: '-1.00', stake: '1.00' });
+      expect(result.current.state.trades[0]).toMatchObject({ modo: 'OVER', contractId: 970, lucro: '-1.00', stake: '1.00', late: true });
+      expect(result.current.state.galeLevel).toBe(1);
+      expect(persistMock.mock.calls.map(([c]) => c.contract_id)).toEqual([970]);
     });
   });
 

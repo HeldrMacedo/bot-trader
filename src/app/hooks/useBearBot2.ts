@@ -225,6 +225,7 @@ export function useBearBot() {
         const legKind = prep.legs![i].legKind;
         opened.push({ contractId, legKind });
         openContractsRef.current.set(contractId, legKind);
+        contractInfoRef.current.set(contractId, { stake: stakeVal });
         derivService.subscribe({
           proposal_open_contract: 1,
           contract_id: contractId,
