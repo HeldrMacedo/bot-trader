@@ -1603,6 +1603,17 @@ export class BearBotEngine {
     this.comboPending = null;
   }
 
+  /** Pernas do combo já liquidadas enquanto a outra segue aberta; null = nenhuma. */
+  comboSettled(): { profit: number; stake: number; exits: number[] } | null {
+    const cp = this.comboPending;
+    if (!cp || !cp.results.length) return null;
+    return {
+      profit: cp.results.reduce((a: number, b: number) => a + b, 0),
+      stake: cp.results.length * (this.tradeStake ?? this.state.curStake),
+      exits: cp.exits.filter((d): d is number => d !== null),
+    };
+  }
+
   isComboPending(): boolean {
     return this.comboPending !== null;
   }

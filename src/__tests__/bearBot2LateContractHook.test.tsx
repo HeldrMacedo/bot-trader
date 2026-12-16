@@ -214,6 +214,58 @@ describe('contrato que liquida depois do timeout de 30 s (#33)', () => {
     expect(persistMock).toHaveBeenCalledTimes(2);                 // cada contrato vai ao banco uma vez
   });
 
+  describe('combo com uma perna liquidada antes do timeout (R07)', () => {
+    async function comboThenFirst(first: Record<string, unknown>, stakeDepois?: number) {
+      vi.useFakeTimers();
+      let id = 960;
+      mockSend.mockImplementation(async (req: any) => (req.buy ? { buy: { contract_id: id++ } } : {}));
+      const hook = renderHook(() => useBearBot());
+      act(() => { hook.result.current.updateConfig({ paperMode: false, mode: 'combo', stake: 1, comboOver: 5, comboUnder: 4 }); });
+      await act(async () => { await hook.result.current.executeTrade('combo'); });
+      act(() => emit(poc(first)));
+      if (stakeDepois) act(() => { hook.result.current.updateConfig({ stake: stakeDepois }); });
+      expect(hook.result.current.state.trades).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+      expect(hook.result.current.state.tradeLock).toBe(false);
+      return hook.result;
+    }
+    const WIN = { status: 'won', profit: '0.90', buy_price: '1.00', exit_spot: '100.07' };
+    const LOST = { status: 'lost', profit: '-1.00', buy_price: '1.00', exit_spot: '100.03' };
+
+    it.each([
+      ['ganho antes, perda depois', { contract_id: 960, ...WIN }, { contract_id: 961, ...LOST }],
+      ['perda antes, ganho depois', { contract_id: 961, ...LOST }, { contract_id: 960, ...WIN }],
+    ])('%s: um trade com o líquido, um passo de gale, cada contrato gravado uma vez', async (_n, first, second) => {
+      const result = await comboThenFirst(first);
+      act(() => { emit(poc(second)); emit(poc(second)); emit(poc(first)); });
+      const st = result.current.state;
+      expect(st.trades).toHaveLength(1);
+      expect(st.trades[0]).toMatchObject({ modo: 'COMBO', resultado: 'LOSS', lucro: '-0.10', stake: '2.00', late: true });
+      expect(st.pnl).toBeCloseTo(-0.1, 6);
+      expect(st.galeLevel).toBe(1);
+      expect(persistMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('stake editado com a ordem aberta não muda o stake da perna já liquidada', async () => {
+      const result = await comboThenFirst({ contract_id: 960, ...WIN }, 5);
+      act(() => emit(poc({ contract_id: 961, ...LOST })));
+      expect(result.current.state.trades[0]).toMatchObject({ lucro: '-0.10', stake: '2.00' });
+    });
+
+    it('só uma perna abriu: segue como operação simples', async () => {
+      vi.useFakeTimers();
+      let n = 0;
+      mockSend.mockImplementation(async (req: any) => { if (!req.buy) return {}; if (n++) throw new Error('recusada'); return { buy: { contract_id: 970 } }; });
+      const { result } = renderHook(() => useBearBot());
+      act(() => { result.current.updateConfig({ paperMode: false, mode: 'combo', stake: 1, comboOver: 5, comboUnder: 4 }); });
+      await act(async () => { await result.current.executeTrade('combo'); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+      act(() => emit(poc({ contract_id: 970, ...LOST })));
+      expect(result.current.state.trades).toHaveLength(1);
+      expect(result.current.state.trades[0]).toMatchObject({ lucro: '-1.00', stake: '1.00' });
+    });
+  });
+
   it('erro de compra (sem contrato aberto) não deixa contrato tardio', async () => {
     mockSend.mockImplementation(async (req: any) => { if (req.buy) throw new Error('boom'); return {}; });
     const { result } = renderHook(() => useBearBot());

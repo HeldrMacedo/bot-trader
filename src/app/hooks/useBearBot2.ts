@@ -65,9 +65,13 @@ export function useBearBot() {
       if (engine.getState().tradeLock) {
         const now = Date.now();
         const legs = [...openContractsRef.current];
-        const combo = pendingKindRef.current === 'combo' && legs.length > 1;
+        // perna já liquidada só existe no engine, e o abort abaixo a descartaria: ela entra no grupo tardio (R07)
+        const settled = pendingKindRef.current === 'combo' ? engine.comboSettled() : null;
+        const combo = pendingKindRef.current === 'combo' && (legs.length > 1 || (legs.length === 1 && settled !== null));
         const group = combo ? legs[0][0] : undefined;
-        if (group !== undefined) lateCombosRef.current.set(group, { legs: legs.length, profit: 0, stake: 0, exits: [] });
+        if (group !== undefined) lateCombosRef.current.set(group, {
+          legs: legs.length, profit: settled?.profit ?? 0, stake: settled?.stake ?? 0, exits: settled?.exits ?? [],
+        });
         for (const [id, kind] of legs) {
           const info = contractInfoRef.current.get(id);
           contractInfoRef.current.delete(id);
