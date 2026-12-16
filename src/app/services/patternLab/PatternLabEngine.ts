@@ -60,6 +60,8 @@ export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quan
 
 /** Regra fixa do item 13: vale também para cada gale do automático REAL. */
 export const AUTO_REAL_NEEDS_APPROVED = 'Padrão fora de APROVADO com margem validada positiva: ciclo REAL encerrado.';
+export const GENERATED_REAL_NEEDS_APPROVED = 'Padrão gerado só opera no REAL APROVADO com margem validada positiva: a prova não pode ser pulada.';
+export const FALLEN_REAL_BLOCKED = 'Padrão em queda, suspenso ou reprovado não opera no REAL, nem fixado.';
 export const REAL_ACCOUNT_CHANGED = 'A conta mudou: confirme o REAL de novo nesta conta.';
 export const REAL_ACCOUNT_OFFLINE = 'Canal de trading da conta confirmada fora do ar: nenhuma ordem sai.';
 
@@ -384,6 +386,8 @@ export class PatternLabEngine {
       return { ok: false, reason: DIGIT_REAL_NEEDS_APPROVED };
     }
     if (this.operator.mode === 'REAL' && !this.realSafe(id)) {
+      const barred = this.confirmBlock(id);
+      if (barred) return { ok: false, reason: barred };
       if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
     }
     const r = this.operator.select(sel, this.getDigits(sel.sym).slice(-8));
@@ -1012,16 +1016,30 @@ export class PatternLabEngine {
 
   /**
    * O padrão pode receber ordem REAL agora? Automático e dígitos: APROVADO com margem validada > 0 em
-   * cada ordem, inclusive no gale. W/L manual: aprovado, ou confirmado pelo usuário (item 12); o ciclo
-   * já aberto por ele segue até o fim.
+   * cada ordem, inclusive no gale. W/L manual: aprovado, ou confirmado pelo usuário (item 12) quando a
+   * confirmação vale (`confirmBlock`); o ciclo confirmado segue enquanto ela valer.
    */
   private realEligibility(sel: OperatorSelection): string | null {
     const id = patternId(sel.sym, sel.key, sel.pattern);
     if (this.realSafe(id)) return null;
     if (patternFamily(sel.pattern) === 'digits') return DIGIT_REAL_NEEDS_APPROVED;
     if (this.cfg.exec === 'auto') return AUTO_REAL_NEEDS_APPROVED;
+    const barred = this.confirmBlock(id);
+    if (barred) return barred;
     if (this.operator.galeLevel > 0 || this.realAck === id) return null;
     return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
+  }
+
+  /**
+   * W/L: por que nem a confirmação do item 12 libera o REAL; null = a confirmação vale. Ela é para o que
+   * nunca passou por prova (janela, manual); gerado não pula a prova (5.3) e padrão abaixo do empate ou
+   * suspenso não opera real, nem fixado (5.4).
+   */
+  private confirmBlock(id: string): string | null {
+    const p = this.book.get(id);
+    if (!p) return null;
+    if (p.origin === 'gerado') return GENERATED_REAL_NEEDS_APPROVED;
+    return p.status === 'em_queda' || p.status === 'suspenso' || p.status === 'reprovado' ? FALLEN_REAL_BLOCKED : null;
   }
 
   /** Stops do laboratório e PnL REAL do dia lidos na hora (a view atrasa até 250 ms). */
@@ -1089,6 +1107,8 @@ export class PatternLabEngine {
       if (this.cfg.exec === 'manual' && sel && op.mode !== 'REAL') {
         const id = patternId(sel.sym, sel.key, sel.pattern);
         if (patternFamily(sel.pattern) === 'digits' && !this.realSafe(id)) return { ok: false, reason: DIGIT_REAL_NEEDS_APPROVED };
+        const barred = this.realSafe(id) ? null : this.confirmBlock(id);
+        if (barred) return { ok: false, reason: barred };
         if (!this.realSafe(id) && this.realAck !== id) {
           if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
           this.realAck = id;

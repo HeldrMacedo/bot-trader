@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { PatternLabEngine, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, FALLEN_REAL_BLOCKED, GENERATED_REAL_NEEDS_APPROVED, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabStatus } from '../app/services/patternLab/types';
 import { mulberry32 } from '../app/services/patternLab/stats';
@@ -28,7 +28,7 @@ function bridge(over: Partial<RealBridge> = {}) {
   return b;
 }
 
-function make(over: Partial<LabConfig> = {}, status: LabStatus = 'aprovado') {
+function make(over: Partial<LabConfig> = {}, status: LabStatus = 'aprovado', origin: 'gerado' | 'manual' = 'gerado') {
   epoch = 100000;
   clock = Date.UTC(2026, 10, 28, 15, 0, 0);
   const e = new PatternLabEngine(
@@ -37,7 +37,7 @@ function make(over: Partial<LabConfig> = {}, status: LabStatus = 'aprovado') {
   );
   e.seed(SYM, random(600, 5).map(d => ({ sym: SYM, epoch: epoch++, digit: d })));
   e.setPayout(SYM, KEY, 0.2);
-  e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: PAT }] }));
+  e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: KEY, pattern: PAT, origin }] }));
   const book = (e as unknown as { book: { get(id: string): any } }).book;
   const p = book.get(ID);
   p.status = status;
@@ -307,7 +307,7 @@ describe('revisão da Fase 4 — real', () => {
   const book = (e: PatternLabEngine) => (e as unknown as { book: { get(id: string): any } }).book;
 
   it('I1: manual em PAPEL com padrão sem validação; trocar para REAL pede a confirmação do item 12', () => {
-    const e = make({ exec: 'manual' }, 'candidato');
+    const e = make({ exec: 'manual' }, 'candidato', 'manual');
     const b = bridge();
     e.setRealBridge(b);
     expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
@@ -320,8 +320,8 @@ describe('revisão da Fase 4 — real', () => {
     expect(b.fired).toHaveLength(1);
   });
 
-  it('I1: manual REAL com aprovado que cai para EM QUEDA não entra sem nova confirmação', () => {
-    const e = make({ exec: 'manual' }, 'aprovado');
+  it.each(['manual', 'gerado'] as const)('R15: aprovado (%s) que cai para EM QUEDA para de operar no REAL, sem confirmação possível', (origin) => {
+    const e = make({ exec: 'manual' }, 'aprovado', origin);
     const b = bridge();
     e.setRealBridge(b);
     e.requestMode('REAL');
@@ -329,11 +329,53 @@ describe('revisão da Fase 4 — real', () => {
     book(e).get(ID).status = 'em_queda';
     feed(e, LLLL);
     expect(b.fired).toHaveLength(0);
-    expect(view(e).exec.gateReason).toMatch(/confirm/i);
-    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toMatchObject({ ok: false, needsConfirm: true });
-    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: true });
+    const reason = origin === 'gerado' ? GENERATED_REAL_NEEDS_APPROVED : FALLEN_REAL_BLOCKED;
+    expect(view(e).exec.gateReason).toBe(reason);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: false, reason });
     feed(e, [W, ...LLLL]);
+    expect(b.fired).toHaveLength(0);
+  });
+
+  it('R15: manual confirmado que cai no meio do gale encerra o ciclo, com o motivo na tela', () => {
+    const e = make({ exec: 'manual' }, 'em_prova', 'manual');
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true });
+    feed(e, LLLL);
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
+    expect(view(e).paper.galeLevel).toBe(1);
+    book(e).get(ID).status = 'reprovado';
+    feed(e, [W]);
+    expect(view(e).paper).toMatchObject({ galeLevel: 0, locked: false });
+    expect(view(e).exec.gateReason).toBe(FALLEN_REAL_BLOCKED);
+    feed(e, LLLL);
     expect(b.fired).toHaveLength(1);
+  });
+
+  it.each([
+    ['gerado em prova', 'em_prova', 'gerado', GENERATED_REAL_NEEDS_APPROVED],
+    ['gerado candidato', 'candidato', 'gerado', GENERATED_REAL_NEEDS_APPROVED],
+    ['manual suspenso', 'suspenso', 'manual', FALLEN_REAL_BLOCKED],
+  ] as const)('R15: %s não aceita confirmação, nem ao travar nem ao ligar o REAL', (_n, status, origin, reason) => {
+    const e = make({ exec: 'manual' }, status, origin);
+    e.setRealBridge(bridge());
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    expect(e.requestMode('REAL', { confirmUnvalidated: true })).toEqual({ ok: false, reason });
+    e.clearManual();
+    e.requestMode('REAL');
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: false, reason });
+  });
+
+  it('R15: fixado em queda continua barrado (5.4) e a confirmação do manual em prova não muda o status', () => {
+    const e = make({ exec: 'manual' }, 'em_queda', 'manual');
+    e.pinPattern(ID, true);
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: false, reason: FALLEN_REAL_BLOCKED });
+    book(e).get(ID).status = 'em_prova';
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: true });
+    expect(book(e).get(ID).status).toBe('em_prova');
   });
 
   it('I2: Encerrar ciclo solta o gale do laboratório e zera o do clássico', () => {
