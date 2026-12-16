@@ -164,7 +164,7 @@ describe('engine — grupo de controle', () => {
     // com gale a entrada só abre quando livre: a taxa efetiva fica um pouco abaixo de 1/16
     expect(entries / 20000).toBeGreaterThan(0.03);
     expect(entries / 20000).toBeLessThan(1 / 16 + 0.01);
-  }, 20_000); // 20 mil ticks pelo engine inteiro: teste de lógica, o tempo é do labEngine
+  }); // 20 mil ticks pelo engine inteiro: teste de lógica, o tempo é do labEngine
 });
 
 describe('engine — log e CSV', () => {
