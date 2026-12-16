@@ -40,8 +40,8 @@ describe('análise de dígitos sem tick novo (R12)', () => {
   it('a carga do histórico já analisa; LIMPAR apaga a análise da tela', async () => {
     const e = new PatternLabEngine(cfg, { store: memoryTickStore(), now: () => 0, seed: 1 });
     e.seed(SYM, ticks());
-    e.setPayout(SYM, KEY, 0.2);
     expect(d(e).ticks).toBe(1200);
+    e.setPayout(SYM, KEY, 0.2);
     expect(d(e).patterns).toHaveLength(4);
     await e.clearData({ sym: SYM });
     expect(d(e)).toMatchObject({ ticks: 0, patterns: [], reason: 'Aguardando a primeira análise.' });
@@ -72,6 +72,33 @@ describe('análise de dígitos sem tick novo (R12)', () => {
     h.calls[0].resolve(computeDigitView(h.calls[0].input));
     await flush();
     expect(h.calls.map(c => c.input.digits.length)).toEqual([1200, 800]);
+    expect(d(e).ticks).toBe(0);          // o resultado dos ticks substituídos não vai para a tela
+    expect(digitPatterns(e)).toEqual([]); // nem indica candidatos
+  });
+
+  it('conta desconectada: o ranking com o payout antigo sai na hora', () => {
+    const e = make(false);
+    expect(d(e).patterns[0].profit[0]).not.toBeNull();
+    e.clearPayouts();
+    expect(d(e).patterns[0].profit).toEqual([null, null, null]);
+  });
+
+  it.each([['outra volatilidade', { sym: 'R_75' }], ['um contrato', { key: 'under:7' }]])('LIMPAR %s não descarta a análise em andamento', async (_n, filter) => {
+    const e = make();
+    await e.clearData(filter);
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    await flush();
+    expect(d(e).ticks).toBe(1200);
+  });
+
+  it('com payout fixo, o payout real que chega não refaz a análise', () => {
+    const e = new PatternLabEngine({ ...cfg, digitPayout: 0.2 }, { store: memoryTickStore(), now: () => 0, seed: 1, digitCompute });
+    e.seed(SYM, ticks());
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    return flush().then(() => {
+      e.setPayout(SYM, KEY, 0.2);
+      expect(h.calls).toHaveLength(1);
+    });
   });
 
   it.each(['durante', 'depois'])('resposta atrasada do worker, %s do store.clear, não restaura os dados apagados', async (when) => {
@@ -95,8 +122,8 @@ describe('engine — análise de dígitos no worker (dívida 46)', () => {
     const e = make();
     let notified = 0;
     e.subscribe(() => { notified++; });
-    feed(e, [5]);
     expect(h.calls).toHaveLength(1);
+    feed(e, [5]);
     expect(h.calls[0].input.sym).toBe(SYM);
     expect(digitPatterns(e)).toEqual([]);
     expect(e.getView().digits[SYM].reason).toBe('Aguardando a primeira análise.');

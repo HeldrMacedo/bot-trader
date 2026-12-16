@@ -56,6 +56,7 @@ const NO_ACTIONS: LabActions = {
   recordLateRealResult: () => {},
   requestMode: () => ({ ok: false, reason: 'O laboratório ainda está carregando.' }),
   revokeReal: () => {},
+  realEntryBlock: () => null,
   realLimits: () => null,
   legacyRealTrades: () => [],
   loadRealTrades: () => {},

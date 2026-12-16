@@ -15,7 +15,7 @@ import type { LabMode } from '../services/patternLab/types';
 import type { RealLease } from '../services/realLease';
 import { LOCK_HEARTBEAT_MS, TradingLock } from '../services/tradingLock';
 
-type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'revokeReal' | 'realLimits' | 'legacyRealTrades' | 'loadRealTrades'>;
+type Actions = Pick<LabActions, 'setRealBridge' | 'recordRealResult' | 'realAborted' | 'recordLateRealResult' | 'revokeReal' | 'realEntryBlock' | 'realLimits' | 'legacyRealTrades' | 'loadRealTrades'>;
 
 interface Args {
   /** Laboratório ligado (`labOn`). Desligado, nada é registrado. */
@@ -198,6 +198,7 @@ export function useLabRealExecution({ enabled, ready, accountInfo, actions, mode
       lockedBy: () => (lease.supported ? lock.heldByOther('laboratorio')?.reason ?? null : LEASE_UNSUPPORTED),
       leaseHeld: () => lease.held(),
       limits: () => actionsRef.current.realLimits(),
+      entryBlock: () => actionsRef.current.realEntryBlock(),
     });
     actionsRef.current.setRealBridge(executor);
 

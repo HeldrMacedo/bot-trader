@@ -71,6 +71,8 @@ export interface ExecutorDeps {
   leaseHeld(): boolean;
   /** Stops do laboratório e PnL REAL do dia. */
   limits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
+  /** Por que o engine não autoriza mais a ordem em andamento (padrão, conta); null = autorizada. */
+  entryBlock(): string | null;
 }
 
 interface Entry {
@@ -128,11 +130,13 @@ export class LabRealExecutor implements RealBridge {
     return true;
   }
 
-  /** Registra e compra. Se a página fechou ou o prazo passou durante o registro, não compra. */
+  /** Registra e compra. Se a página fechou, o prazo passou ou a autorização caiu durante o registro, não compra. */
   private async place(e: Entry): Promise<{ contractId: number } | { error: string }> {
     e.id = await this.deps.journal.open(e.account, e.req);
     // o registro é assíncrono: a conta e a posse podem ter mudado desde a porta
     if (e.phase !== 'open' || this.deps.accountId() !== e.account || !this.deps.leaseHeld()) return { error: 'Ordem cancelada antes do envio.' };
+    const barred = this.deps.entryBlock();
+    if (barred) return { error: barred };
     return this.deps.port.buy({ sym: e.req.sym, contractType: DERIV_CONTRACT_TYPE[e.req.kind], barrier: e.req.barrier, stake: e.req.stake });
   }
 

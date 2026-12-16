@@ -59,6 +59,7 @@ export const DIGIT_REAL_NEEDS_APPROVED = 'Sequência de dígito no REAL só quan
 /** Regra fixa do item 13: vale também para cada gale do automático REAL. */
 export const AUTO_REAL_NEEDS_APPROVED = 'Padrão fora de APROVADO com margem validada positiva: ciclo REAL encerrado.';
 export const GENERATED_REAL_NEEDS_APPROVED = 'Padrão gerado só opera no REAL APROVADO com margem validada positiva: a prova não pode ser pulada.';
+export const APPROVED_REAL_NEEDS_MARGIN = 'Padrão aprovado sem margem validada positiva agora: não opera no REAL até a margem voltar.';
 export const FALLEN_REAL_BLOCKED = 'Padrão em queda, suspenso ou reprovado não opera no REAL, nem fixado.';
 export const REAL_ACCOUNT_CHANGED = 'A conta mudou: confirme o REAL de novo nesta conta.';
 export const REAL_ACCOUNT_OFFLINE = 'Canal de trading da conta confirmada fora do ar: nenhuma ordem sai.';
@@ -138,6 +139,8 @@ export class PatternLabEngine {
   private pendingMode: LabMode | null = null;
   /** Padrão (id) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
   private realAck: string | null = null;
+  /** Padrão do último pedido de confirmação do item 12: o "confirmar" da tela vale só para ele. */
+  private ackAsked: string | null = null;
   /** Conta para a qual o usuário confirmou o REAL; null = autorização revogada (nenhuma ordem sai). */
   private realAccount: string | null = null;
   /** Por que o REAL foi desligado sem o usuário pedir; some no próximo pedido de modo. */
@@ -225,7 +228,7 @@ export class PatternLabEngine {
     this.payoutVersion++;
     this.bump(sym);
     // payout que apareceu ou sumiu muda o ranking inteiro; a oscilação da cotação espera o próximo recálculo
-    if (had !== (this.getPayout(sym, key) !== null) && this.getHistorySize(sym)) this.runDigits(sym, true);
+    if (had !== (this.getPayout(sym, key) !== null)) this.payoutMoved(sym);
     this.notify();
   }
 
@@ -234,8 +237,13 @@ export class PatternLabEngine {
     const syms = Object.keys(this.payouts);
     this.payouts = {};
     this.payoutVersion++;
-    for (const sym of syms) this.bump(sym);
+    for (const sym of syms) { this.bump(sym); this.payoutMoved(sym); }
     this.notify();
+  }
+
+  /** Payout real apareceu ou sumiu: refaz o ranking de dígitos que o usa (com payout fixo nada muda). */
+  private payoutMoved(sym: string): void {
+    if (this.cfg.digitPayout === null && this.getHistorySize(sym)) this.runDigits(sym, true);
   }
 
   /** Preenche os buffers com ticks já salvos (ordena e deduplica). Não regrava no store. */
@@ -251,7 +259,8 @@ export class PatternLabEngine {
     if (sorted.length && this.book.cutUncut(sym, sorted[sorted.length - 1].epoch)) this.touchLab(false);
     delete this.rngCache[sym];
     this.bump(sym);
-    if (sorted.length) this.runDigits(sym, true);
+    this.digitAnalyzer.forget(sym); // job em andamento é dos ticks substituídos
+    if (sorted.length) this.runDigits(sym);
     this.notify();
   }
 
@@ -536,7 +545,7 @@ export class PatternLabEngine {
   async clearData(filter: { sym?: string; key?: string } = {}): Promise<void> {
     const { sym, key } = filter;
     const dropTicks = !key;
-    // antes de qualquer await: rodada ou worker que voltar durante o `store.clear` é de dados apagados
+    // antes de qualquer await: rodada da descoberta que voltar durante o `store.clear` é de dados apagados
     this.dataGen++;
     if (dropTicks) {
       this.digitAnalyzer.forget(sym);
@@ -588,9 +597,8 @@ export class PatternLabEngine {
         this.applyDigits(job, computeDigitView(job.input));
         return;
       }
-      const gen = this.dataGen;
       const settle = (v: DigitLabView | null) => {
-        if (v && gen === this.dataGen && this.applyDigits(job, v)) this.notify();
+        if (v && this.applyDigits(job, v)) this.notify(); // job esquecido (LIMPAR, recarga) não grava
         else this.digitAnalyzer.abort(job); // LIMPAR no meio (dados apagados), falha ou config nova
         if (this.digitAnalyzer.takeRerun(sym)) this.runDigits(sym, true);
       };
@@ -987,8 +995,8 @@ export class PatternLabEngine {
     return `Padrão sem validação fora da amostra. Expectativa estimada: ${est}. Confirmar?`;
   }
 
-  /** Por que nenhuma ordem REAL pode sair agora, antes de consultar a ponte; null = pode. Vale para todo nível do gale. */
-  private realEntryBlock(): string | null {
+  /** Por que nenhuma ordem REAL pode sair agora, antes de consultar a ponte; null = pode. Vale para todo nível do gale, e o executor confere de novo no envio. */
+  realEntryBlock(): string | null {
     const account = this.bridge?.account() ?? null;
     if (this.realAccount === null || (account !== null && account !== this.realAccount)) return REAL_ACCOUNT_CHANGED;
     if (account === null) return REAL_ACCOUNT_OFFLINE;
@@ -1008,7 +1016,7 @@ export class PatternLabEngine {
     if (this.cfg.exec === 'auto') return AUTO_REAL_NEEDS_APPROVED;
     const barred = this.confirmBlock(id);
     if (barred) return barred;
-    if (this.operator.galeLevel > 0 || this.realAck === id) return null;
+    if (this.realAck === id) return null; // sem a confirmação, nem o gale aberto libera (o padrão pode ter saído do livro)
     return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
   }
 
@@ -1021,6 +1029,7 @@ export class PatternLabEngine {
     const p = this.book.get(id);
     if (!p) return null;
     if (p.origin === 'gerado') return GENERATED_REAL_NEEDS_APPROVED;
+    if (p.status === 'aprovado') return APPROVED_REAL_NEEDS_MARGIN; // só chega aqui fora do `realSafe`
     return p.status === 'em_queda' || p.status === 'suspenso' || p.status === 'reprovado' ? FALLEN_REAL_BLOCKED : null;
   }
 
@@ -1086,7 +1095,11 @@ export class PatternLabEngine {
         const barred = this.realSafe(id) ? null : this.confirmBlock(id);
         if (barred) return { ok: false, reason: barred };
         if (!this.realSafe(id) && this.realAck !== id) {
-          if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
+          const otherAsked = this.ackAsked !== null && this.ackAsked !== id;
+          if (!opts.confirmUnvalidated || otherAsked) {
+            this.ackAsked = id;
+            return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
+          }
           this.realAck = id;
         }
       }

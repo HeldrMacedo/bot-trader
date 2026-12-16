@@ -221,7 +221,7 @@ describe('R04 — o stop lê o resultado na hora', () => {
         recordLateRealResult: (r) => { t.e.recordLateRealResult(r); },
       },
       journal: { open: async () => 'p', bought: async () => {}, failed: async () => {}, settle: async () => true, block: () => null }, recheck: () => {},
-      leaseHeld: () => true, accountId: () => 'CR1', lockedBy: () => null, limits: () => t.e.realLimits(),
+      leaseHeld: () => true, accountId: () => 'CR1', lockedBy: () => null, limits: () => t.e.realLimits(), entryBlock: () => t.e.realEntryBlock(),
     });
     t.e.setRealBridge(ex);
     t.e.requestMode('REAL');
@@ -324,7 +324,7 @@ describe('R14 — disputa entre volatilidades é por mensagem de tick', () => {
   });
 
   it('na mesma mensagem, vários contratos do mercado: entra a maior margem', () => {
-    const t = withBridge({ exec: 'auto', contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }, { id: 'c2', kind: 'over', digit: 2, enabled: true }] });
+    const t = withBridge({ exec: 'auto', autoTop: 3, contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }, { id: 'c2', kind: 'over', digit: 2, enabled: true }] });
     t.e.setPayout(SYM, 'over:2', 0.4);
     t.e.analyzeDigitsNow();
     const p = (t.e as unknown as { book: { get(id: string): any } }).book.get(patternId(SYM, 'over:2', SEQ));

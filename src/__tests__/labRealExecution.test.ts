@@ -59,7 +59,7 @@ type Props = Parameters<typeof useLabRealExecution>[0];
 function mount(over: Partial<Props> = {}) {
   const a = {
     setRealBridge: vi.fn(), recordRealResult: vi.fn(), realAborted: vi.fn(), recordLateRealResult: vi.fn(), revokeReal: vi.fn(),
-    realLimits: vi.fn(() => ({ stopWin: 20, stopLoss: 20, pnlToday: 0 })), legacyRealTrades: vi.fn(() => []), loadRealTrades: vi.fn(),
+    realEntryBlock: vi.fn((): string | null => null), realLimits: vi.fn(() => ({ stopWin: 20, stopLoss: 20, pnlToday: 0 })), legacyRealTrades: vi.fn(() => []), loadRealTrades: vi.fn(),
   };
   const props: Props = { enabled: true, ready: true, accountInfo: ACC, actions: a as unknown as Props['actions'], mode: 'REAL', ...over };
   const r = renderHook((p: Props) => useLabRealExecution(p), { initialProps: props });

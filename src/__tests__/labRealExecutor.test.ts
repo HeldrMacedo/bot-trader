@@ -33,12 +33,14 @@ function setup(over: Partial<ExecutorDeps> = {}) {
   let lease = true;
   let lockReason: string | null = null;
   let limits = { stopWin: 20, stopLoss: 20, pnlToday: 0 };
+  let block: string | null = null;
   const ex = new LabRealExecutor({
     port, sink, journal, recheck,
     accountId: () => account,
     leaseHeld: () => lease,
     lockedBy: () => lockReason,
     limits: () => limits,
+    entryBlock: () => block,
     ...over,
   });
   return {
@@ -49,11 +51,27 @@ function setup(over: Partial<ExecutorDeps> = {}) {
     setAccount: (a: string | null) => { account = a; },
     setLock: (r: string | null) => { lockReason = r; },
     setLimits: (l: typeof limits) => { limits = l; },
+    setBlock: (r: string | null) => { block = r; },
   };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
+
+describe('LabRealExecutor — autorização conferida no envio', () => {
+  it('padrão que perde a elegibilidade enquanto a ordem é registrada não é comprado', async () => {
+    let registered!: (id: string) => void;
+    const t = setup();
+    t.journal.open.mockImplementationOnce(() => new Promise<string>(r => { registered = r; }));
+    expect(t.ex.fire(REQ)).toBe(true);
+    t.setBlock('Padrão em queda.');
+    registered('p1');
+    await flush();
+    expect(t.port.buy).not.toHaveBeenCalled();
+    expect(t.journal.failed).toHaveBeenCalledWith('p1');
+    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false, reason: 'Padrão em queda.' });
+  });
+});
 
 describe('LabRealExecutor — disponibilidade e porta', () => {
   it('sem conta, ou com a trava de outro módulo, o REAL não está disponível', () => {

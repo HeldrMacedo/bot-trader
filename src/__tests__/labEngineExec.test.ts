@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PatternLabEngine, FALLEN_REAL_BLOCKED, GENERATED_REAL_NEEDS_APPROVED, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, APPROVED_REAL_NEEDS_MARGIN, FALLEN_REAL_BLOCKED, GENERATED_REAL_NEEDS_APPROVED, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig, type LabStatus } from '../app/services/patternLab/types';
 import { mulberry32 } from '../app/services/patternLab/stats';
@@ -349,6 +349,44 @@ describe('revisão da Fase 4 — real', () => {
     expect(view(e).exec.gateReason).toBe(FALLEN_REAL_BLOCKED);
     feed(e, LLLL);
     expect(b.fired).toHaveLength(1);
+  });
+
+  it.each(['na hora', 'com o resultado tardio'])('gerado aprovado removido do livro no meio do gale (%s): o ciclo REAL acaba', (when) => {
+    const e = make({ exec: 'manual' });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, LLLL);
+    const loss = { win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 };
+    if (when === 'na hora') { e.recordRealResult(loss); e.removePattern(ID); }
+    else { e.realAborted({ late: true }); e.removePattern(ID); e.recordLateRealResult(loss); }
+    expect(view(e).paper.galeLevel).toBe(1);
+    feed(e, [W, ...LLLL]);
+    expect(b.fired).toHaveLength(1);
+    expect(view(e).paper.galeLevel).toBe(0);
+  });
+
+  it('manual APROVADO que perdeu a margem não aceita confirmação, nem fixado', () => {
+    const e = make({ exec: 'manual' }, 'aprovado', 'manual');
+    e.pinPattern(ID, true);
+    e.setRealBridge(bridge());
+    e.requestMode('REAL');
+    e.setPayout(SYM, KEY, 0.01); // empate em 99%: a margem validada fica negativa
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: false, reason: APPROVED_REAL_NEEDS_MARGIN });
+    e.setPayout(SYM, KEY, 0.2);
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT })).toEqual({ ok: true });
+  });
+
+  it('a confirmação vale só para o padrão do aviso: trocar a seleção antes de confirmar pede de novo', () => {
+    const e = make({ exec: 'manual' }, 'em_prova', 'manual');
+    e.setRealBridge(bridge());
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    expect(e.requestMode('REAL')).toMatchObject({ ok: false, needsConfirm: true });
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    expect(e.requestMode('REAL', { confirmUnvalidated: true })).toMatchObject({ ok: false, needsConfirm: true });
+    expect(view(e).exec.mode).toBe('PAPEL');
+    expect(e.requestMode('REAL', { confirmUnvalidated: true })).toEqual({ ok: true, applied: true });
   });
 
   it.each([

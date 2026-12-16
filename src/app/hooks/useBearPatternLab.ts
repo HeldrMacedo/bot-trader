@@ -75,6 +75,8 @@ export interface LabActions {
   /** A autorização do REAL acabou (conta, trava): nenhuma ordem nova; volta ao papel assim que puder. */
   revokeReal(reason: string): void;
   /** Stops e PnL REAL do dia lidos na hora; null = laboratório carregando. */
+  /** Por que a ordem REAL do padrão travado não pode sair agora; null = pode. */
+  realEntryBlock(): string | null;
   realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
   legacyRealTrades(): RealTrade[];
   loadRealTrades(account: string, trades: RealTrade[]): void;
@@ -220,6 +222,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
     recordLateRealResult: (res) => { runtimeRef.current?.engine?.recordLateRealResult(res); },
     requestMode: (mode, opts) => runtimeRef.current?.engine?.requestMode(mode, opts) ?? NOT_READY,
     revokeReal: (reason) => { runtimeRef.current?.engine?.revokeReal(reason); },
+    realEntryBlock: () => (runtimeRef.current?.engine ? runtimeRef.current.engine.realEntryBlock() : NOT_READY.reason),
     realLimits: () => runtimeRef.current?.engine?.realLimits() ?? null,
     legacyRealTrades: () => runtimeRef.current?.engine?.legacyRealTrades() ?? [],
     loadRealTrades: (account, trades) => { runtimeRef.current?.engine?.loadRealTrades(account, trades); },
