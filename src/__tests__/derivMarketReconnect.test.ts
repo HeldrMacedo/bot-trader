@@ -23,6 +23,8 @@ class FakeWebSocket {
   /** A Deriv aceita as assinaturas pedidas até aqui. */
   accept() { for (const m of this.sent.filter(x => x.ticks)) this.fire('message', { data: JSON.stringify({ msg_type: 'tick', req_id: m.req_id, subscription: { id: `s-${m.ticks}-${m.req_id}` } }) }); }
 }
+/** Assinatura que ninguém espera (como nos módulos): perdida na queda ou no prazo, ela rejeita. */
+const sub = (d: DerivService, sym: string) => { d.subscribe({ ticks: sym }).catch(() => {}); };
 const markets = () => FakeWebSocket.all.filter(w => w.url.endsWith('/options/ws/public'));
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -43,8 +45,8 @@ describe('DerivService — reconexão do canal público', () => {
     const d = DerivService.getInstance();
     const first = markets().at(-1)!;
     first.open();
-    void d.subscribe({ ticks: 'R_100' });
-    void d.subscribe({ ticks: 'R_75' });
+    sub(d, 'R_100');
+    sub(d, 'R_75');
     first.accept(); await settle();
     expect(first.ticks()).toEqual(['R_100', 'R_75']);
 
@@ -61,7 +63,102 @@ describe('DerivService — reconexão do canal público', () => {
     third.open(); await settle();
     expect(third.ticks()).toEqual(['R_100', 'R_75']);
     third.accept(); await settle();
-    void d.subscribe({ ticks: 'R_100' });
+    sub(d, 'R_100');
     expect(third.ticks()).toEqual(['R_100', 'R_75']); // já assinado: não repete
+  });
+
+  it('queda antes da primeira confirmação: a assinatura volta na reconexão', async () => {
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    sub(d, 'R_100');
+    await settle();
+    first.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = markets().at(-1)!;
+    second.open(); await settle();
+    expect(second.ticks()).toEqual(['R_100']);
+  });
+
+  it('módulo que reassina no market.open não duplica o pedido; com o canal fechado também não', async () => {
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    d.observerInstance.on('market.open', () => { sub(d, 'R_100'); }); // como o Differ
+    sub(d, 'R_100');
+    first.accept(); await settle();
+    first.drop();
+    sub(d, 'R_75'); // na fila, com o canal fechado
+    sub(d, 'R_75');
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = markets().at(-1)!;
+    second.open(); await settle();
+    expect(second.ticks().sort()).toEqual(['R_100', 'R_75']);
+  });
+
+  it('assinatura sem resposta: depois do prazo pode ser pedida de novo e volta na reconexão', async () => {
+    const d = DerivService.getInstance();
+    const ws = markets().at(-1)!;
+    ws.open();
+    sub(d, 'R_100');
+    sub(d, 'R_100');
+    expect(ws.ticks()).toEqual(['R_100']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    ws.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = markets().at(-1)!;
+    second.open(); await settle();
+    expect(second.ticks()).toEqual(['R_100']);
+    await vi.advanceTimersByTimeAsync(20_000);
+    sub(d, 'R_100');
+    expect(second.ticks()).toEqual(['R_100', 'R_100']);
+  });
+
+  it('o prazo de um pedido perdido na queda não solta o pedido refeito', async () => {
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    sub(d, 'R_100');
+    await vi.advanceTimersByTimeAsync(15_000);
+    first.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = markets().at(-1)!;
+    second.open(); await settle();
+    await vi.advanceTimersByTimeAsync(5000); // 21 s do primeiro pedido, 5 s do segundo
+    sub(d, 'R_100');
+    expect(second.ticks()).toEqual(['R_100']);
+  });
+
+  it('pedido já enviado é encerrado na queda ou no prazo', async () => {
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    const out: string[] = [];
+    const ask = (name: string, p: Promise<unknown>) => p.then(() => out.push(`${name} ok`), (e) => out.push(`${name} ${e.code}`));
+    void ask('histórico', d.send({ ticks_history: 'R_100', end: 'latest', count: 10, style: 'ticks' }));
+    void ask('assinatura', d.subscribe({ ticks: 'R_100' }));
+    void ask('a mesma', d.subscribe({ ticks: 'R_100' }));
+    first.drop(); await settle();
+    expect(out).toEqual(['histórico Disconnected', 'assinatura Disconnected', 'a mesma Disconnected']);
+
+    out.length = 0;
+    void ask('na fila', d.send({ ticks_history: 'R_75', end: 'latest', count: 10, style: 'ticks' }));
+    await vi.advanceTimersByTimeAsync(1000);
+    const second = markets().at(-1)!;
+    second.open(); await settle();
+    expect(second.ticks()).toEqual(['R_100']); // a reassinatura não depende do pedido encerrado
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(out).toEqual(['na fila Timeout']);
+  });
+
+  it('assinatura recusada pode ser pedida de novo', async () => {
+    const d = DerivService.getInstance();
+    const ws = markets().at(-1)!;
+    ws.open();
+    const p = d.subscribe({ ticks: 'R_100' });
+    ws.fire('message', { data: JSON.stringify({ msg_type: 'tick', req_id: ws.sent.find(m => m.ticks).req_id, error: { code: 'RateLimit' } }) });
+    await expect(p).rejects.toMatchObject({ code: 'RateLimit' });
+    sub(d, 'R_100');
+    expect(ws.ticks()).toEqual(['R_100', 'R_100']);
   });
 });

@@ -29,7 +29,8 @@ export function createPayoutPoller(opts: PayoutPollerOptions): PayoutPoller {
   const currency = opts.currency ?? 'USD';
 
   let pairs: Array<{ sym: string; key: string }> = [];
-  const lastAsked = new Map<string, number>();
+  /** Pedido vigente de cada par: a resposta de um pedido anterior (contrato desativado e reativado) é descartada. */
+  const lastAsked = new Map<string, { at: number }>();
   let cursor = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   let generation = 0;
@@ -43,6 +44,7 @@ export function createPayoutPoller(opts: PayoutPollerOptions): PayoutPoller {
     });
 
   async function ask(pair: { sym: string; key: string }, gen: number) {
+    const mine = lastAsked.get(pairId(pair));
     const { ct, barrier } = toDerivContract(pair.key);
     let ratio: number | null = null;
     try {
@@ -56,7 +58,7 @@ export function createPayoutPoller(opts: PayoutPollerOptions): PayoutPoller {
     } catch {
       ratio = null;
     }
-    if (gen === generation) opts.onPayout(pair.sym, pair.key, ratio);
+    if (gen === generation && lastAsked.get(pairId(pair)) === mine) opts.onPayout(pair.sym, pair.key, ratio);
   }
 
   function tick() {
@@ -66,8 +68,8 @@ export function createPayoutPoller(opts: PayoutPollerOptions): PayoutPoller {
       const idx = (cursor + i) % pairs.length;
       const pair = pairs[idx];
       const last = lastAsked.get(pairId(pair));
-      if (last === undefined || now - last >= refreshMs) {
-        lastAsked.set(pairId(pair), now);
+      if (last === undefined || now - last.at >= refreshMs) {
+        lastAsked.set(pairId(pair), { at: now });
         cursor = (idx + 1) % pairs.length;
         void ask(pair, generation);
         return;
@@ -91,6 +93,7 @@ export function createPayoutPoller(opts: PayoutPollerOptions): PayoutPoller {
       if (timer) clearInterval(timer);
       timer = null;
       generation++;
+      lastAsked.clear(); // quem para apaga os payouts: ao voltar, todos são pedidos já
     },
   };
 }

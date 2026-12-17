@@ -179,3 +179,66 @@ describe('ControlGroup — contrato desativado (#17)', () => {
     expect(g.records).toHaveLength(0);
   });
 });
+
+describe('ControlGroup — parâmetros congelados no ciclo, como no papel (D29)', () => {
+  const on = (params: ControlTickCtx['params']) => ctx({ keys: ['over:1'], rateFor: () => 1, params });
+
+  it('mudar multiplicador e gales no meio do gale só vale no próximo ciclo', () => {
+    const g = new ControlGroup(1);
+    g.onTick('R_100', 5, on({ galeMult: 2, maxGales: 2 }));  // abre o nível 0
+    g.onTick('R_100', 0, on({ galeMult: 2, maxGales: 2 }));  // LOSS: abre o nível 1
+    for (const d of [0, 0]) g.onTick('R_100', d, on({ galeMult: 4, maxGales: 0 })); // níveis 1 e 2 perdem
+    expect([...g.records].reverse().map(r => [r.galeLevel, r.stake])).toEqual([[0, 1], [1, 2], [2, 4]]);
+    expect(g.statsFor('R_100', 'over:1').busts).toBe(1);
+    g.onTick('R_100', 0, on({ galeMult: 4, maxGales: 0 }));  // ciclo novo: LOSS no nível 0 já é estouro
+    expect(g.statsFor('R_100', 'over:1').busts).toBe(2);
+  });
+
+  it('os parâmetros do ciclo sobrevivem a recarregar', () => {
+    const g = new ControlGroup(1);
+    g.onTick('R_100', 5, on({ galeMult: 2, maxGales: 2 }));
+    g.onTick('R_100', 0, { ...on({ galeMult: 2, maxGales: 2 }), rateFor: () => 0 }); // LOSS: nível 1, sem reabrir
+    const back = new ControlGroup(1);
+    back.restore(JSON.parse(JSON.stringify(g.snapshot())));
+    back.onTick('R_100', 5, on({ galeMult: 4, maxGales: 0 }));
+    back.onTick('R_100', 0, on({ galeMult: 4, maxGales: 0 }));
+    expect(back.records[0]).toMatchObject({ galeLevel: 1, stake: 2 });
+    expect(back.statsFor('R_100', 'over:1').busts).toBe(0);
+  });
+});
+
+describe('ControlGroup — lacuna de ticks', () => {
+  const on = ctx({ keys: ['over:1'], rateFor: () => 1 });
+
+  it('a entrada aberta liquida com o tick seguinte recuperado, sem sortear outra', () => {
+    const g = new ControlGroup(1);
+    g.onTick('R_100', 5, on);
+    g.interrupt('R_100', 0, on);
+    expect(g.records).toHaveLength(1);
+    expect(g.records[0]).toMatchObject({ result: 'LOSS', exitDigit: 0 });
+    g.onTick('R_100', 7, ctx({ keys: ['over:1'], rateFor: () => 0 }));
+    expect(g.records).toHaveLength(1);
+  });
+
+  it('sem saber qual foi o tick seguinte, a entrada cai sem resultado; outro sym não é tocado', () => {
+    const g = new ControlGroup(1);
+    g.onTick('R_100', 5, on);
+    g.onTick('R_50', 5, on);
+    g.interrupt('R_100', null, on);
+    g.onTick('R_100', 7, ctx({ keys: ['over:1'], rateFor: () => 0 }));
+    expect(g.records).toHaveLength(0);
+    g.onTick('R_50', 7, ctx({ keys: ['over:1'], rateFor: () => 0 }));
+    expect(g.records).toHaveLength(1);
+  });
+});
+
+describe('ControlGroup — lacuna com contrato já desativado', () => {
+  it('liquida e encerra o ciclo do par, como no tick normal', () => {
+    const g = new ControlGroup(1);
+    g.onTick('R_100', 5, ctx({ keys: ['over:1'], rateFor: () => 1 }));
+    g.interrupt('R_100', 0, ctx({ keys: [] }));      // LOSS recuperado
+    g.onTick('R_100', 5, ctx({ keys: ['over:1'], rateFor: () => 1 }));
+    g.onTick('R_100', 7, ctx({ keys: ['over:1'], rateFor: () => 0 }));
+    expect(g.records[0]).toMatchObject({ galeLevel: 0, stake: 1 });
+  });
+});

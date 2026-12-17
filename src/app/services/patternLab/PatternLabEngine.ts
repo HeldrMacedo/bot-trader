@@ -25,7 +25,7 @@ import {
   buildDigitSymView, buildGeneratedView, buildPaperView, buildSymView, emptyScored, manualPatternsFor,
   type DigitSymView, type ExecView, type GeneratedView, type LabView, type PaperView, type SymView, type VirtualLossItem,
 } from './labViews';
-import { WINDOW_BUFFER, type LabMode, type LabConfig, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type ScoredStats } from './types';
+import { MAX_TICK_GAP_S, WINDOW_BUFFER, type LabMode, type LabConfig, type LabTick, type LabTradeMeta, type LabTradeRecord, type PatternOrigin, type ScoredStats } from './types';
 
 export { WINDOW_BUFFER } from './types';
 export type {
@@ -62,6 +62,7 @@ export const GENERATED_REAL_NEEDS_APPROVED = 'Padrão gerado só opera no REAL A
 export const APPROVED_REAL_NEEDS_MARGIN = 'Padrão aprovado sem margem validada positiva agora: não opera no REAL até a margem voltar.';
 export const FALLEN_REAL_BLOCKED = 'Padrão em queda, suspenso ou reprovado não opera no REAL, nem fixado.';
 export const REAL_ACCOUNT_CHANGED = 'A conta mudou: confirme o REAL de novo nesta conta.';
+export const REAL_NO_PAYOUT = 'Sem o payout atual do contrato: nenhuma ordem sai até ele voltar.';
 export const REAL_ACCOUNT_OFFLINE = 'Canal de trading da conta confirmada fora do ar: nenhuma ordem sai.';
 
 /** Onde a descoberta roda (o runtime passa o Web Worker, D20; dívida 45). */
@@ -92,6 +93,9 @@ export interface LabDeps {
   /** Runner da descoberta; ausente = na própria thread. */
   discovery?: DiscoveryRunner;
 }
+
+/** A confirmação do item 12 é do par conta × padrão. */
+const ackKey = (account: string, id: string) => `${account}#${id}`;
 
 const PAPER_STATE_KEY = 'bb2_lab_paper';
 const LAB_STATE_KEY = 'lab_state_v1';
@@ -135,11 +139,13 @@ export class PatternLabEngine {
   private ticksSinceDiscovery = 0;
   /** Muda a cada LIMPAR HISTÓRICO: rodada de descoberta iniciada antes é descartada. */
   private dataGen = 0;
+  /** LIMPAR por volatilidade: a carga do histórico descarta o que foi pedido antes. */
+  private clears: Record<string, number> = {};
   private bridge: RealBridge | null = null;
   private pendingMode: LabMode | null = null;
-  /** Padrão (id) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
+  /** Conta + padrão (`ackKey`) que o usuário confirmou operar no real sem estar APROVADO com margem > 0 (item 12). */
   private realAck: string | null = null;
-  /** Padrão do último pedido de confirmação do item 12: o "confirmar" da tela vale só para ele. */
+  /** Conta + padrão do último pedido de confirmação do item 12: o "confirmar" da tela vale só para eles. */
   private ackAsked: string | null = null;
   /** Conta para a qual o usuário confirmou o REAL; null = autorização revogada (nenhuma ordem sai). */
   private realAccount: string | null = null;
@@ -176,23 +182,28 @@ export class PatternLabEngine {
   updateConfig(partial: Partial<LabConfig>): void {
     const prevKeys = activeContractKeys(this.cfg);
     const prevMode = this.cfg.analysisMode;
+    const prevExec = this.cfg.exec;
     if (partial.exec && this.execBlock(partial.exec)) partial = { ...partial, exec: this.cfg.exec };
     this.cfg = clampLabConfig({ ...this.cfg, ...partial });
     this.cfgVersion++;
     this.operator.setAuto(this.cfg.exec === 'auto');
-    this.vl.configure(vlConfigOf(this.cfg));
+    if (this.vl.configure(vlConfigOf(this.cfg))) this.dropVirtual();
     const digitsStale = this.digitAnalyzer.configure(digitSettingsOf(this.cfg));
     if (digitsStale) this.digitViews = {};
     // o modo que opera mudou: a seleção manual da outra família não pode mais operar (sem ciclo aberto)
     if (prevMode !== this.cfg.analysisMode) {
+      if (!this.operator.isLocked()) this.operator.unfollowAborted(); // ordem em timeout era da outra família: o resultado tardio só entra no log
       const sel = this.operator.selection;
       if (sel && patternFamily(sel.pattern) !== this.cfg.analysisMode && this.operator.clear().ok) this.touchPaper();
     }
-    if (this.cfg.exec !== 'auto' || !this.cfg.vlOn) this.vlPending = {};
+    if (this.cfg.exec !== 'auto' || !this.cfg.vlOn) this.dropAutoVirtual();
+    if (prevExec !== this.cfg.exec && this.cfg.vlOn) this.primeSelection(); // os ticks contados no automático não formam de novo no manual
     // contrato desativado: o payout guardado dele envelhece; some (volta a ser coletado se reativar)
     const nowKeys = new Set(activeContractKeys(this.cfg));
     const removed = prevKeys.filter(k => !nowKeys.has(k));
     if (removed.length) {
+      // no gale não: o ciclo segue (D29) e só o resultado tardio diz em que nível ele continua
+      if (!this.operator.isLocked()) this.operator.unfollowAborted((s) => removed.includes(s.key));
       // exceção: o par do ciclo de gale em andamento no papel (D29: o ciclo termina como começou)
       const sel = this.operator.isLocked() ? this.operator.selection : null;
       for (const sym of Object.keys(this.payouts)) {
@@ -200,8 +211,9 @@ export class PatternLabEngine {
         this.bump(sym);
       }
       this.payoutVersion++;
-      if (this.releaseInactiveSelection()) this.touchPaper();
     }
+    if (!this.operator.isLocked()) this.operator.unfollowAborted((s) => !this.operable(s.pattern)); // o resultado tardio não traz de volta o padrão solto
+    if (this.releaseInactiveSelection()) this.touchPaper();
     if ('manualPatterns' in partial || 'contracts' in partial || 'differAll' in partial) this.syncManual();
     if (this.ledger.records.length === 0 && this.ledger.start !== this.cfg.paperBalanceStart) {
       this.ledger.reset(this.cfg.paperBalanceStart);
@@ -210,9 +222,13 @@ export class PatternLabEngine {
     const keep = this.keepSize();
     for (const sym of Object.keys(this.history)) {
       const h = this.history[sym];
-      if (h.length > keep) h.splice(0, h.length - keep);
+      const cut = h.length > keep;
+      if (cut) {
+        h.splice(0, h.length - keep);
+        this.forgetDigits(sym); // a análise (ou o job em andamento) ainda conta os ticks cortados
+      }
+      if (digitsStale || cut) this.runDigits(sym, true); // sem esperar o próximo tick; com job em andamento, refaz quando ele voltar
     }
-    if (digitsStale) for (const sym of Object.keys(this.history)) this.runDigits(sym, true); // sem esperar o próximo tick; com job em andamento, refaz quando ele voltar
     this.notify();
   }
 
@@ -254,15 +270,52 @@ export class PatternLabEngine {
     const keep = this.keepSize();
     this.history[sym] = sorted.length > keep ? sorted.slice(sorted.length - keep) : sorted;
     // seleção restaurada de uma sessão anterior: o buffer de resultados volta com os últimos dígitos
-    this.operator.prime(sym, sorted.slice(-8).map(t => t.digit));
+    this.operator.prime(sym, sorted);
     this.lastEpoch[sym] = sorted.length ? sorted[sorted.length - 1].epoch : -Infinity;
     if (sorted.length && this.book.cutUncut(sym, sorted[sorted.length - 1].epoch)) this.touchLab(false);
     delete this.rngCache[sym];
     this.bump(sym);
-    this.digitAnalyzer.forget(sym); // job em andamento é dos ticks substituídos
+    this.forgetDigits(sym); // ranking e job em andamento são dos ticks substituídos
     if (sorted.length) this.runDigits(sym);
     this.notify();
   }
+
+  /**
+   * Troca o histórico do sym depois de uma lacuna com o laboratório ligado. Tick recuperado não abre entrada nem
+   * conta para a formação (o momento já passou). As entradas abertas do papel e do controle liquidam com o tick
+   * que vinha logo depois delas, e a formação barrada pelo loss virtual é contada com ele; se ele não é conhecido,
+   * saem sem resultado. Ordem REAL quem liquida é a Deriv.
+   */
+  refill(sym: string, ticks: LabTick[]): void {
+    const op = this.operator;
+    const last = this.getLastEpoch(sym);
+    const after = ticks.find(t => t.sym === sym && t.epoch > last);
+    const next = after && after.epoch - last <= MAX_TICK_GAP_S ? after : null;
+    // a hora é a do tick recuperado, não a da reconexão: dela saem o dia do resumo e o fim da pausa
+    const nowMs = next ? Math.min(this.deps.now(), next.epoch * 1000) : this.deps.now();
+    const now = new Date(nowMs).toISOString();
+    if (next) this.settleVirtual(next);
+    if (op.hasVirtual(sym)) {
+      if (next) this.settlePaper(next, this.tickSeq[sym] ?? 0, now, nowMs); // só conta: com formação pendente não há entrada
+    } else if (op.mode === 'PAPEL' && op.hasPending() && op.selection?.sym === sym) {
+      try {
+        if (next) this.settlePaper(next, this.tickSeq[sym] ?? 0, now, nowMs);
+        else { op.dropPending(); this.afterCycle(); }
+      } catch { /* como no onTick: falha da ponte não para a coleta */ }
+    }
+    this.control.interrupt(sym, next?.digit ?? null, { keys: activeContractKeys(this.cfg), now, params: { galeMult: this.cfg.galeMult, maxGales: this.cfg.maxGales } });
+    this.dropVirtual(sym);
+    this.validator.interrupt(sym);
+    this.seed(sym, ticks);
+    op.restartFormation(sym, this.getLastEpoch(sym));
+    this.touchPaper();
+  }
+
+  /** Epoch do último tick do sym; -Infinity sem histórico. */
+  getLastEpoch(sym: string): number { return this.lastEpoch[sym] ?? -Infinity; }
+
+  /** Ticks do histórico longo (cópia, ordem crescente de epoch). */
+  getTicks(sym: string): LabTick[] { return [...(this.history[sym] ?? [])]; }
 
   onTick(t: LabTick): void {
     if (t.epoch <= (this.lastEpoch[t.sym] ?? -Infinity)) return;
@@ -296,13 +349,16 @@ export class PatternLabEngine {
    */
   async flush(auto = false): Promise<void> {
     // O lote sai da fila antes de qualquer await: várias chamadas seguidas (ticks em rajada)
-    // não regravam o mesmo lote nem reserializam o estado.
+    // não regravam o mesmo lote nem reserializam o estado. Todas as gravações começam já: um LIMPAR
+    // que venha depois apaga o lote (o store executa na ordem dos pedidos).
+    const save = async (key: string, snap: () => unknown) => { await this.deps.store.setState(key, snap()); };
+    const writes: Promise<void>[] = [];
     const batch = this.pending;
     this.pending = [];
     if (batch.length) this.lastFlushAt = this.deps.now();
     if (this.paperDirty) {
       this.paperDirty = false;
-      try { await this.deps.store.setState(PAPER_STATE_KEY, this.snapshotPaper()); } catch { /* segue em memória */ }
+      writes.push(save(PAPER_STATE_KEY, () => this.snapshotPaper()));
     }
     const structure = this.book.structure();
     const since = this.deps.now() - this.lastLabSaveAt;
@@ -311,11 +367,13 @@ export class PatternLabEngine {
       this.labDirty = false;
       this.savedStructure = structure;
       this.lastLabSaveAt = this.deps.now();
-      try { await this.deps.store.setState(LAB_STATE_KEY, { book: this.book.snapshot(), round: this.round }); } catch { /* segue em memória */ }
+      writes.push(save(LAB_STATE_KEY, () => ({ book: this.book.snapshot(), round: this.round })));
     }
-    if (!batch.length) return;
+    const appended = batch.length ? this.deps.store.append(batch) : null;
+    await Promise.allSettled([...writes, appended]); // estado que falha segue em memória
+    if (!appended) return;
     try {
-      await this.deps.store.append(batch);
+      await appended;
       if (this.ticksSinceTrim >= 1000) {
         this.ticksSinceTrim = 0;
         for (const sym of new Set(batch.map(b => b.sym))) await this.deps.store.trim(sym, this.keepSize());
@@ -395,11 +453,16 @@ export class PatternLabEngine {
     if (this.operator.mode === 'REAL' && !this.realSafe(id)) {
       const barred = this.confirmBlock(id);
       if (barred) return { ok: false, reason: barred };
-      if (!opts.confirmUnvalidated) return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
+      const ack = ackKey(this.realAccount ?? '', id);
+      if (!opts.confirmUnvalidated || this.ackAsked !== ack) { // só vale o "confirmar" do aviso desta conta e deste padrão
+        this.ackAsked = ack;
+        return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, pat) };
+      }
     }
     const r = this.operator.select(sel, this.getDigits(sel.sym).slice(-8));
     if (r.ok) {
-      this.realAck = opts.confirmUnvalidated ? id : null;
+      this.operator.prime(sel.sym, this.history[sel.sym] ?? []);
+      this.realAck = opts.confirmUnvalidated && this.realAccount !== null ? ackKey(this.realAccount, id) : null;
       this.touchPaper();
     }
     return r;
@@ -407,7 +470,7 @@ export class PatternLabEngine {
 
   clearManual(): { ok: true } | { ok: false; reason: string } {
     const r = this.operator.clear();
-    if (r.ok) this.touchPaper();
+    if (r.ok) { this.operator.unfollowAborted(); this.touchPaper(); } // resultado tardio não traz de volta o alvo solto
     return r;
   }
 
@@ -416,7 +479,8 @@ export class PatternLabEngine {
     this.ledger.reset(this.cfg.paperBalanceStart);
     // um ciclo REAL em andamento não é do papel: ZERAR PAPEL não o solta
     if (this.operator.mode === 'PAPEL') {
-      this.operator.resetCycle();
+      this.operator.resetCycle(this.cfg.vlOn);
+      if (this.cfg.vlOn) this.primeSelection();
       this.afterCycle(); // o ciclo acabou: um REAL pedido vale já, não depois de outra seleção feita no papel (R05)
     }
     this.touchPaper();
@@ -440,9 +504,7 @@ export class PatternLabEngine {
       // a config pode ter mudado desde a gravação (#38): mesmas travas do selectManual. O livro não é
       // checado aqui: no automático o abandonStaleCycle solta o ciclo de padrão que saiu dele.
       const sel = this.operator.selection;
-      if (sel && (!MARKETS.some(m => m.sym === sel.sym) || !activeContractKeys(this.cfg).includes(sel.key)
-        || patternFamily(sel.pattern) !== this.cfg.analysisMode
-        || (patternFamily(sel.pattern) === 'wl' && validatePattern(sel.pattern, this.cfg.minLen, this.cfg.maxLen)))) this.operator.dropRestored();
+      if (sel && (!MARKETS.some(m => m.sym === sel.sym) || !activeContractKeys(this.cfg).includes(sel.key) || !this.operable(sel.pattern))) this.operator.dropRestored();
     }
     this.touchPaper();
   }
@@ -548,8 +610,8 @@ export class PatternLabEngine {
     // antes de qualquer await: rodada da descoberta que voltar durante o `store.clear` é de dados apagados
     this.dataGen++;
     if (dropTicks) {
-      this.digitAnalyzer.forget(sym);
-      if (sym) delete this.digitViews[sym]; else this.digitViews = {};
+      for (const s of sym ? [sym] : MARKETS.map(m => m.sym)) this.clears[s] = this.clearCount(s) + 1;
+      this.forgetDigits(sym);
       const targets = sym ? [sym] : Object.keys(this.history);
       for (const s of targets) {
         this.history[s] = [];
@@ -558,17 +620,23 @@ export class PatternLabEngine {
         this.bump(s);
       }
       this.pending = sym ? this.pending.filter(t => t.sym !== sym) : [];
-      try { await this.deps.store.clear(sym); } catch { /* segue em memória */ }
-    }
-    if (!key) {
-      if (sym) { this.vl.resetSym(sym); delete this.vlPending[sym]; } else { this.vl.resetAll(); this.vlPending = {}; }
+      if (sym) this.vl.resetSym(sym); else this.vl.resetAll();
+      this.dropVirtual(sym);
     }
     this.book.clear({ sym, key });
     this.validator.prune(new Set(this.book.list().map(p => p.id))); // só some o estado dos padrões apagados
     if (!sym && !key) this.round = null;
     this.cfgVersion++; // invalida caches de view por sym
     this.touchLab();
+    // por último: um tick que chegue durante a gravação já encontra contadores e livro limpos
+    if (dropTicks) {
+      try { await this.deps.store.clear(sym); } catch { /* segue em memória */ }
+      await this.flush(); // o livro gravado ainda é o de antes do LIMPAR
+    }
   }
+
+  /** Quantas vezes os ticks do sym foram apagados por LIMPAR nesta sessão. */
+  clearCount(sym: string): number { return this.clears[sym] ?? 0; }
 
   /** Recarrega os padrões gerados gravados e reaplica os manuais com "validar". Nunca lança. */
   async loadLab(): Promise<void> {
@@ -583,6 +651,12 @@ export class PatternLabEngine {
   }
 
   // ── interno ──
+
+  /** Descarta a análise de dígitos da volatilidade (ou de todas), inclusive o job em andamento. */
+  private forgetDigits(sym?: string): void {
+    this.digitAnalyzer.forget(sym);
+    if (sym) delete this.digitViews[sym]; else this.digitViews = {};
+  }
 
   /**
    * Recalcula o ranking de dígitos do sym quando o analisador decide. Com `deps.digitCompute` (worker)
@@ -615,7 +689,8 @@ export class PatternLabEngine {
       const sym = job.sym;
       this.digitViews[sym] = v;
       this.bump(sym);
-      const picks = nominate(v.rows, {
+      // o payout pode ter sumido enquanto o worker calculava: sem payout real não há indicação (spec 4.3)
+      const picks = nominate(v.rows.filter(r => this.getPayout(sym, r.key) !== null), {
         minCycles: this.cfg.digitMinCycles, perSym: DIGIT_PICKS_PER_SYM,
         quotaLeft: this.cfg.digitMaxActive - this.book.digitActiveCount(),
         payoutSource: v.payoutSource,
@@ -699,8 +774,11 @@ export class PatternLabEngine {
         this.book.addManual(sym, key, pattern, ctx, this.cfg, { manualId: m.id });
       }
     }
+    // contrato só desativado: a prova fica pausada até ele voltar (D44)
+    const paused = (p: LabPattern) => !keys.includes(p.key) && this.cfg.manualPatterns.some(m => m.validate && m.id === p.manualId
+      && (m.contractKey === 'all' || m.contractKey === p.key) && normalizePattern(m.pattern) === p.pattern);
     for (const p of this.book.list()) {
-      if (!p.manualId || wanted.has(p.id) || p.pinned) continue;
+      if (!p.manualId || wanted.has(p.id) || p.pinned || paused(p)) continue;
       if (p.status === 'candidato' || p.status === 'em_prova') this.book.remove(p.id);
     }
     this.touchLab(false);
@@ -725,7 +803,7 @@ export class PatternLabEngine {
     }
     if (this.book.validating(t.sym).length) {
       const r = this.validator.onTick(t.sym, t.epoch, t.digit, {
-        book: this.book, cfg: this.cfg, activeKeys: new Set(activeContractKeys(this.cfg)),
+        book: this.book, cfg: this.cfg, activeKeys: this.validatingKeys(t.sym),
         payoutFor: (key) => this.payouts[t.sym]?.[key] ?? null,
         seq: this.tickSeq[t.sym] ?? 0, now: this.deps.now(),
       });
@@ -738,6 +816,17 @@ export class PatternLabEngine {
       void this.runDiscoveryRound(true);
     }
     return triggered;
+  }
+
+  /** Contratos que a validação acompanha: os ativos e o do ciclo em andamento, que termina como começou (D29). */
+  private validatingKeys(sym: string): Set<string> {
+    const sel = this.operator.isLocked() ? this.operator.selection : null;
+    return new Set([...activeContractKeys(this.cfg), ...(sel?.sym === sym ? [sel.key] : [])]);
+  }
+
+  /** Contratos com payout a coletar: os ativos e o do ciclo em andamento (o gale não opera com cotação velha). */
+  payoutKeys(): string[] {
+    return [...this.validatingKeys(this.operator.selection?.sym ?? '')];
   }
 
   private runDiscoveryRound(auto = false): Promise<void> {
@@ -792,15 +881,18 @@ export class PatternLabEngine {
   }
 
   /** Contexto do operador para um tick/instante: payout do contrato, parâmetros e ponte do REAL. */
-  private operatorCtx(sym: string, key: string | null, seq: number, now: string) {
+  private operatorCtx(sym: string, key: string | null, seq: number, now: string, epoch?: number) {
     const cfg = this.cfg;
     return {
       payout: key ? (this.payouts[sym]?.[key] ?? null) : null,
       params: { stake: cfg.stake, galeMult: cfg.galeMult, maxGales: cfg.maxGales, stopWin: cfg.stopWin, stopLoss: cfg.stopLoss },
-      now, seq,
+      now, seq, epoch,
       metaFor: (sel: OperatorSelection) => this.withVirtualLoss(this.withValidation(this.buildPatternMeta(sel), sel), sel),
       entryGate: (sel: OperatorSelection) => this.vl.isOpen(patternId(sel.sym, sel.key, sel.pattern)),
-      onVirtual: (sel: OperatorSelection, win: boolean) => this.vl.recordVirtual(patternId(sel.sym, sel.key, sel.pattern), win),
+      onVirtual: (sel: OperatorSelection, win: boolean) => {
+        this.vl.recordVirtual(patternId(sel.sym, sel.key, sel.pattern), win);
+        this.paperDirty = true; // o limite dos ticks gastos é gravado com a seleção
+      },
       onEntryOpened: (sel: OperatorSelection, galeLevel: number) => {
         if (galeLevel === 0) this.vl.onCycleOpen(patternId(sel.sym, sel.key, sel.pattern));
       },
@@ -813,25 +905,56 @@ export class PatternLabEngine {
     return { on: this.cfg.pauseOn, trigger: this.cfg.pauseTrigger, losses: this.cfg.pauseLosses, minutes: this.cfg.pauseMinutes };
   }
 
+  /** Descarta as formações barradas que ainda esperam o tick seguinte (manual e automático). */
+  private dropVirtual(sym?: string): void {
+    this.dropAutoVirtual(sym);
+    this.operator.dropVirtual(sym);
+    this.paperDirty = true; // o limite dos ticks gastos é gravado com a seleção
+  }
+
+  /** Seleção mantida no operador: refaz a formação pelo histórico, respeitando os ticks já gastos. */
+  private primeSelection(): void {
+    const sel = this.operator.selection;
+    if (sel && !this.operator.isLocked()) this.operator.prime(sel.sym, this.history[sel.sym] ?? []);
+    this.paperDirty = true;
+  }
+
+  private dropAutoVirtual(sym?: string): void {
+    for (const s of sym ? [sym] : Object.keys(this.vlPending)) {
+      for (const id of this.vlPending[s] ?? []) this.operator.spendTicks(id, this.getLastEpoch(s));
+      delete this.vlPending[s];
+    }
+  }
+
   /** Automático: formações barradas no tick anterior viram loss/win virtual com este dígito. */
   private settleVirtual(t: LabTick): void {
     const ids = this.vlPending[t.sym];
     if (!ids?.length) return;
     delete this.vlPending[t.sym];
-    for (const id of ids) this.vl.recordVirtual(id, outcomeOf(t.digit, id.split('|')[1]));
+    for (const id of ids) {
+      this.vl.recordVirtual(id, outcomeOf(t.digit, id.split('|')[1]));
+      this.operator.spendTicks(id, t.epoch);
+    }
+    this.paperDirty = true;
+  }
+
+  /** A formação que acabou de disparar usa ticks que o alvo já gastou no manual (formação virtual ou entrada)? */
+  private reusesTicks(sym: string, id: string): boolean {
+    const spent = this.operator.spentUntil(id);
+    return spent !== null && (this.history[sym] ?? []).slice(-id.split('|')[2].length).some(t => t.epoch <= spent);
   }
 
   /**
    * Automático fora de ciclo: os padrões disparados com a porta fechada ficam para o tick seguinte
-   * (formação virtual) e saem da escolha. No gale nada é barrado (`isRecovery` do clássico), mas as
-   * formações dos outros padrões com a porta fechada seguem contando (LV5: todo padrão do livro).
+   * (formação virtual) e saem da escolha. Com entrada REAL aberta ou no gale nada é barrado (`isRecovery`
+   * do clássico), mas as formações dos outros padrões com a porta fechada seguem contando (LV5: todo padrão do livro).
    */
   private gateVirtual(sym: string, triggered: string[]): string[] {
     if (!this.cfg.vlOn) return triggered;
     const open: string[] = [];
     const closed: string[] = [];
-    for (const id of triggered) (this.vl.isOpen(id) ? open : closed).push(id);
-    if (this.operator.galeLevel > 0) {
+    for (const id of triggered) if (!this.reusesTicks(sym, id)) (this.vl.isOpen(id) ? open : closed).push(id);
+    if (this.operator.isLocked()) {
       const sel = this.operator.selection;
       const cur = sel ? patternId(sel.sym, sel.key, sel.pattern) : null;
       const others = closed.filter(id => id !== cur);
@@ -852,24 +975,31 @@ export class PatternLabEngine {
     return { ...meta, vlCount: this.vl.progress(patternId(sel.sym, sel.key, sel.pattern)).count };
   }
 
+  /** Passa o tick ao operador e, se ele liquidou uma entrada de papel, fecha a conta dela (pausa, loss virtual, fim de ciclo). */
+  private settlePaper(t: LabTick, seq: number, now: string, nowMs: number): LabTradeRecord | null {
+    const op = this.operator;
+    const sel = op.selection;
+    const rec = op.onTick(t.sym, t.digit, this.operatorCtx(t.sym, sel && sel.sym === t.sym ? sel.key : null, seq, now, t.epoch));
+    if (!rec) return null;
+    this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
+    this.endVirtualCycle(rec);
+    this.afterCycle();
+    return rec;
+  }
+
   private runPaper(t: LabTick, triggered: string[] = []): void {
     const seq = this.tickSeq[t.sym] ?? 0;
     const nowMs = this.deps.now();
     const now = new Date(nowMs).toISOString();
     const cfg = this.cfg;
-    const op = this.operator;
-    const sel0 = op.selection;
     this.settleVirtual(t);
-    const rec = op.onTick(t.sym, t.digit, this.operatorCtx(t.sym, sel0 && sel0.sym === t.sym ? sel0.key : null, seq, now));
-    if (rec) this.pause.onResult(rec.sym, { loss: rec.result === 'LOSS', bust: op.lastBust }, nowMs, this.pauseCfg());
-    if (rec) this.endVirtualCycle(rec);
-    if (rec) this.afterCycle();
+    const rec = this.settlePaper(t, seq, now, nowMs);
     this.abandonStaleCycle();
     if (cfg.exec === 'auto') triggered = this.gateVirtual(t.sym, triggered);
     let opened = false;
     if (cfg.exec === 'auto') opened = this.autoPick(t, triggered, seq, now, nowMs);
     if (opened) this.touchPaper();
-    const before = this.control.records.length;
+    const before = this.control.records[0]?.id; // o tamanho da lista para de crescer no limite de registros
     this.control.onTick(t.sym, t.digit, {
       keys: activeContractKeys(cfg),
       payoutFor: (key) => this.payouts[t.sym]?.[key] ?? null,
@@ -881,7 +1011,7 @@ export class PatternLabEngine {
       now,
       metaFor: (key) => this.buildControlMeta(t.sym, key),
     });
-    if (rec || this.control.records.length !== before) this.touchPaper();
+    if (rec || this.control.records[0]?.id !== before) this.touchPaper();
   }
 
   /**
@@ -915,7 +1045,7 @@ export class PatternLabEngine {
       if (sel.sym !== t.sym || !triggered.includes(patternId(sel.sym, sel.key, sel.pattern))) return false;
       // pausa por losses no meio do gale (#35, escolha do usuário): o ciclo espera a pausa acabar
       if (this.pause.isPaused(sel.sym, nowMs)) return false;
-      return op.adopt(sel, t.digit, this.operatorCtx(t.sym, sel.key, seq, now)).ok;
+      return op.adopt(sel, t.digit, this.operatorCtx(t.sym, sel.key, seq, now, t.epoch)).ok;
     }
     const cfg = this.cfg;
     const pick = selectEntry(this.autoCandidates(), triggered, {
@@ -925,7 +1055,7 @@ export class PatternLabEngine {
       isPaused: (s) => this.pause.isPaused(s, nowMs),
     });
     if (!pick || pick.sym !== t.sym) return false;
-    return op.adopt({ sym: pick.sym, key: pick.key, pattern: pick.pattern }, t.digit, this.operatorCtx(t.sym, pick.key, seq, now)).ok;
+    return op.adopt({ sym: pick.sym, key: pick.key, pattern: pick.pattern }, t.digit, this.operatorCtx(t.sym, pick.key, seq, now, t.epoch)).ok;
   }
 
   /** Pares sym|contrato entre os N de menor custo (filtro opcional do automático). */
@@ -935,9 +1065,15 @@ export class PatternLabEngine {
     return new Set(this.payoutCostTable().filter(r => r.costPer1 !== null).slice(0, n).map(r => `${r.sym}|${r.key}`));
   }
 
+  /** Padrão da família que opera e, no W/L, do tamanho configurado agora (item 3). Vale para ciclo novo; o aberto termina como começou (D29). */
+  private operable(pattern: string): boolean {
+    const family = patternFamily(pattern);
+    return family === this.cfg.analysisMode && (family === 'digits' || validatePattern(pattern, this.cfg.minLen, this.cfg.maxLen) === null);
+  }
+
   /** Candidatos do automático: todo padrão do livro com as métricas VALIDADAS (D48). */
   private autoCandidates(): AutoCandidate[] {
-    return this.book.list().filter(p => patternFamily(p.pattern) === this.cfg.analysisMode).map((p): AutoCandidate => {
+    return this.book.list().filter(p => this.operable(p.pattern)).map((p): AutoCandidate => {
       const m = this.validatedMetrics(p);
       return {
         id: p.id, sym: p.sym, key: p.key, pattern: p.pattern, status: p.status,
@@ -1001,7 +1137,9 @@ export class PatternLabEngine {
     if (this.realAccount === null || (account !== null && account !== this.realAccount)) return REAL_ACCOUNT_CHANGED;
     if (account === null) return REAL_ACCOUNT_OFFLINE;
     const sel = this.operator.selection;
-    return sel ? this.realEligibility(sel) : null;
+    if (!sel) return null;
+    // a margem validada aceita o último empate conhecido (tela); dinheiro exige o payout de agora (item 7)
+    return this.realEligibility(sel) ?? (this.getPayout(sel.sym, sel.key) === null ? REAL_NO_PAYOUT : null);
   }
 
   /**
@@ -1016,7 +1154,7 @@ export class PatternLabEngine {
     if (this.cfg.exec === 'auto') return AUTO_REAL_NEEDS_APPROVED;
     const barred = this.confirmBlock(id);
     if (barred) return barred;
-    if (this.realAck === id) return null; // sem a confirmação, nem o gale aberto libera (o padrão pode ter saído do livro)
+    if (this.realAccount !== null && this.realAck === ackKey(this.realAccount, id)) return null; // sem a confirmação, nem o gale aberto libera (o padrão pode ter saído do livro)
     return 'Padrão sem validação ou fora de APROVADO com margem positiva: escolha-o de novo e confirme para operar no real.';
   }
 
@@ -1050,9 +1188,10 @@ export class PatternLabEngine {
    */
   revokeReal(reason: string): void {
     const op = this.operator;
+    this.realAck = null;
+    this.ackAsked = null;
     if (op.mode !== 'REAL' && this.pendingMode !== 'REAL') return;
     this.realAccount = null;
-    this.realAck = null;
     this.pendingMode = null;
     this.revoked = reason;
     this.afterCycle();
@@ -1094,19 +1233,20 @@ export class PatternLabEngine {
         if (patternFamily(sel.pattern) === 'digits' && !this.realSafe(id)) return { ok: false, reason: DIGIT_REAL_NEEDS_APPROVED };
         const barred = this.realSafe(id) ? null : this.confirmBlock(id);
         if (barred) return { ok: false, reason: barred };
-        if (!this.realSafe(id) && this.realAck !== id) {
-          const otherAsked = this.ackAsked !== null && this.ackAsked !== id;
-          if (!opts.confirmUnvalidated || otherAsked) {
-            this.ackAsked = id;
+        const ack = ackKey(account, id);
+        if (!this.realSafe(id) && this.realAck !== ack) {
+          if (!opts.confirmUnvalidated || this.ackAsked !== ack) { // só vale o "confirmar" do aviso desta conta e deste padrão
+            this.ackAsked = ack;
             return { ok: false, needsConfirm: true, reason: this.unvalidatedText(sel.sym, sel.key, sel.pattern) };
           }
-          this.realAck = id;
+          this.realAck = ack;
         }
       }
       this.realAccount = account;
     } else if (op.mode === 'REAL' && op.galeLevel > 0 && !op.hasPending()) {
       // voltar ao papel no meio do gale real (sem entrada aberta): encerra o ciclo já
       op.endCycle();
+      this.releaseInactiveSelection();
     }
     this.revoked = null;
     if (mode === this.operator.mode) {
@@ -1114,7 +1254,7 @@ export class PatternLabEngine {
       this.touchPaper();
       return { ok: true, applied: true };
     }
-    if (this.operator.setMode(mode)) {
+    if (this.applyMode(mode)) {
       this.pendingMode = null;
       this.touchPaper();
       return { ok: true, applied: true };
@@ -1145,7 +1285,14 @@ export class PatternLabEngine {
    * se a entrada ainda puder ser recolocada; senão só entra no log do real.
    */
   recordLateRealResult(res: Omit<ExternalResult, 'now'>): LabTradeRecord | null {
-    if (this.operator.restoreAborted()) return this.recordRealResult(res);
+    if (this.operator.restoreAborted()) {
+      // o ciclo nunca fechou: o que o padrão formou nesse intervalo não conta para o próximo
+      const { sym, key, pattern } = this.operator.selection!;
+      const id = patternId(sym, key, pattern);
+      this.vl.clearCount(id);
+      this.vlPending[sym] = (this.vlPending[sym] ?? []).filter(p => p !== id);
+      return this.recordRealResult(res);
+    }
     const now = new Date(this.deps.now()).toISOString();
     const sel = this.operator.selection;
     const rec = this.operator.logLate({ ...res, now }, this.operatorCtx(sel?.sym ?? '', sel?.key ?? null, 0, now));
@@ -1165,12 +1312,20 @@ export class PatternLabEngine {
     this.touchPaper();
   }
 
+  /** Troca efetiva PAPEL × REAL: formação que esperava o tick seguinte em um modo não conta no outro. */
+  private applyMode(mode: LabMode): boolean {
+    const changed = mode !== this.operator.mode;
+    if (!this.operator.setMode(mode)) return false;
+    if (changed) this.dropVirtual();
+    return true;
+  }
+
   /** Fim de ciclo: aplica a troca de modo pedida e solta a seleção do automático. */
   private afterCycle(): void {
     const op = this.operator;
     if (op.mode === 'REAL' && this.realAccount === null && !op.hasPending()) {
       op.endCycle(); // autorização revogada: o gale não continua
-      op.setMode('PAPEL');
+      this.applyMode('PAPEL');
     }
     if (this.pendingMode && !op.isLocked()) {
       const target = this.pendingMode;
@@ -1179,19 +1334,20 @@ export class PatternLabEngine {
       const account = this.bridge?.account() ?? null;
       const allowed = target !== 'REAL' || (this.bridge !== null && this.realAccount !== null
         && (account === null || (account === this.realAccount && this.bridge.available() === null)));
-      if (allowed) op.setMode(target);
+      if (allowed) this.applyMode(target);
     }
     if (this.cfg.exec === 'auto' && !op.isLocked() && op.selection && op.phase() === 'waiting') op.clear();
     this.releaseInactiveSelection();
   }
 
   /**
-   * Seleção de contrato desativado (#17): sem ciclo aberto é solta já; no meio do gale o ciclo termina
+   * Seleção de contrato desativado (#17) ou de tamanho fora da config: sem ciclo aberto é solta já; no meio do gale o ciclo termina
    * como começou (D29, com o payout guardado) e ela é solta no fim dele.
    */
   private releaseInactiveSelection(): boolean {
     const sel = this.operator.selection;
-    if (!sel || this.operator.isLocked() || activeContractKeys(this.cfg).includes(sel.key)) return false;
+    if (!sel || this.operator.isLocked()) return false;
+    if (activeContractKeys(this.cfg).includes(sel.key) && this.operable(sel.pattern)) return false;
     return this.operator.clear().ok;
   }
 
@@ -1227,18 +1383,19 @@ export class PatternLabEngine {
     };
   }
 
-  /** Manual: o padrão travado; automático: todos os padrões já contados. */
+  /** Manual: o padrão travado; automático: o do ciclo e os já contados que estão no livro e na família que opera. */
   private virtualLossView(): VirtualLossItem[] {
     if (!this.cfg.vlOn) return [];
     const item = (id: string): VirtualLossItem => {
       const [sym, key, pattern] = id.split('|');
       return { id, sym, key, pattern, ...this.vl.progress(id) };
     };
-    if (this.cfg.exec === 'manual') {
-      const sel = this.operator.selection;
-      return sel ? [item(patternId(sel.sym, sel.key, sel.pattern))] : [];
-    }
-    return this.vl.list().map(v => item(v.id));
+    const sel = this.operator.selection;
+    const cur = sel ? patternId(sel.sym, sel.key, sel.pattern) : null;
+    if (this.cfg.exec === 'manual') return cur ? [item(cur)] : [];
+    const ids = new Set(this.vl.list().map(v => v.id));
+    if (cur && this.operator.isLocked()) ids.add(cur); // trocar a regra no gale apaga a contagem, não o ciclo
+    return [...ids].map(item).filter(v => patternFamily(v.pattern) === this.cfg.analysisMode && this.book.get(v.id));
   }
 
   /** Métricas do item 18 no instante da entrada (a margem aqui é sempre ESTIMADA: fase sem validação). */

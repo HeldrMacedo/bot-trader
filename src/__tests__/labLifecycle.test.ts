@@ -365,12 +365,28 @@ describe('importação e exportação', () => {
       { id: 'R_100|over:1|LLLL', sym: 'R_100', key: 'over:1', pattern: 'LLLL', status: 'em_prova', cutEpoch: 0, validation: { entries: 'x', llr: null }, rolling: '', log: [], origin: 'hacker' },
     ] });
     expect(() => b.recordEntry('R_100|over:1|WWWW', win(), ENT, cfg)).not.toThrow();
-    expect(b.get('R_100|over:1|WWWW')!.postApproval.entries).toBe(1);
+    expect(b.get('R_100|over:1|WWWW')!.validation.entries).toBe(1);
     b.recordEntry('R_100|over:1|LLLL', loss(), ENT, cfg);
     const p = b.get('R_100|over:1|LLLL')!;
     expect(Number.isFinite(p.validation.llr)).toBe(true);
     expect(p.validation.entries).toBe(1);
     expect(p.origin).toBe('gerado');
+  });
+
+  it('restore: sem o registro da aprovação, APROVADO volta para EM PROVA e EM QUEDA fica SUSPENSO', () => {
+    const item = (pattern: string, status: string, approval: unknown) => ({ id: `R_100|over:1|${pattern}`, sym: 'R_100', key: 'over:1', pattern, status, approval, origin: 'digitos', validation: { entries: 150, wins: 147 } });
+    const b = new PatternBook();
+    b.restore({ patterns: [item('587', 'aprovado', null), item('588', 'em_queda', null), item('589', 'aprovado', { at: 0, entries: 150, accuracy: 0.98 }), item('590', 'aprovado', { accuracy: 0.98 })] });
+    expect(b.list().map(p => p.status)).toEqual(['em_prova', 'suspenso', 'aprovado', 'em_prova']);
+    b.restore({ patterns: [item('591', 'aprovado', { at: 0, entries: 1, accuracy: 2 }), { ...item('592', 'aprovado', { at: 0, entries: 150, accuracy: 0.98 }), validation: { entries: 150, wins: 151 } }, { ...item('593', 'aprovado', { at: 0, entries: 150, accuracy: 0.98 }), validation: { entries: 20, wins: 20 } }] });
+    expect(b.list().map(p => p.status)).toEqual(['em_prova', 'em_prova', 'em_prova']); // números impossíveis não são prova
+  });
+
+  it('restore: aprovação com menos de 50 entradas não vale (piso da spec 5.3)', () => {
+    const item = (pattern: string, n: number) => ({ id: `R_100|over:1|${pattern}`, sym: 'R_100', key: 'over:1', pattern, status: 'aprovado', approval: { at: 0, entries: n, accuracy: 1 }, origin: 'digitos', validation: { entries: n, wins: n } });
+    const b = new PatternBook();
+    b.restore({ patterns: [item('587', 49), item('588', 50)] });
+    expect(b.list().map(p => p.status)).toEqual(['em_prova', 'aprovado']);
   });
 
   it('restore descarta id que não bate com sym|contrato|padrão', () => {
@@ -509,5 +525,91 @@ describe('PatternBook — padrões de dígito (spec dígitos 4.3 e 5.5)', () => 
     const st: PatternStats = { occurrences: 40, wins: 38, losses: 2, rawAccuracy: 0.95, maxLossStreak: 1, minLossStreak: 1, avgLossStreak: 1, galeBusts: 0 };
     const r = b.ingest({ N: 10, candidates: [{ sym: 'R_100', key: 'over:1', pattern: 'WWLL', pValue: 0.001, stats: st }] }, ctx, { ...DEFAULT_LAB_CONFIG, maxActivePatterns: 1 });
     expect(r.added).toBe(1);
+  });
+});
+
+describe('restore: prova com contadores impossíveis recomeça', () => {
+  const item = (validation: Record<string, unknown>) => ({ id: 'R_100|over:1|LLLL', sym: 'R_100', key: 'over:1', pattern: 'LLLL', status: 'em_prova', cutEpoch: 5, origin: 'gerado', rolling: '111', postApproval: { entries: 1, wins: 1 }, log: [], validation });
+
+  it.each([
+    ['vitórias e derrotas não somam as entradas', { entries: 99, wins: 92, losses: 0, llr: 100, busts: 0 }],
+    ['contador negativo', { entries: 49, wins: 50, losses: -1, llr: 9, busts: 0 }],
+    ['contador fracionário', { entries: 60.5, wins: 60.5, losses: 0, llr: 9, busts: 0 }],
+    ['estouros negativos', { entries: 60, wins: 60, losses: 0, llr: 9, busts: -3 }],
+  ])('%s', (_n, v) => {
+    const b = new PatternBook();
+    b.restore({ patterns: [item(v)] });
+    const p = b.get('R_100|over:1|LLLL')!;
+    expect(p.validation).toMatchObject({ entries: 0, wins: 0, losses: 0, llr: 0, busts: 0 });
+    expect(p.rolling).toEqual([]);
+    b.recordEntry(p.id, win(), ENT, cfg);
+    expect(p.status).toBe('em_prova');
+  });
+
+  it('prova coerente é mantida', () => {
+    const b = new PatternBook();
+    b.restore({ patterns: [item({ entries: 99, wins: 92, losses: 7, llr: 1.5, busts: 1 })] });
+    expect(b.get('R_100|over:1|LLLL')!.validation).toMatchObject({ entries: 99, wins: 92, losses: 7, llr: 1.5, busts: 1 });
+  });
+});
+
+describe('D9b no limite exato', () => {
+  it('queda de exatos 15 pts suspende (95% na aprovação, 80% depois)', () => {
+    const c: BookCfg = { ...cfg, suspendMinEntries: 30, suspendDropPts: 15, reevalEvery: 1000 };
+    const { b, id } = bookWith('LLLL', c);
+    const p = b.get(id)!;
+    Object.assign(p, { status: 'aprovado', approval: { at: 0, entries: 200, accuracy: 190 / 200 } });
+    for (let i = 0; i < 30; i++) b.recordEntry(id, i % 5 === 0 ? loss() : win(), ENT, c);
+    expect(p.postApproval).toEqual({ entries: 30, wins: 24 });
+    expect(p.status).toBe('suspenso');
+  });
+});
+
+describe('restore: snapshot sem derrotas gravadas', () => {
+  it('a prova sobrevive a abrir duas vezes', () => {
+    const raw = { patterns: [{ id: 'R_100|over:1|587', sym: 'R_100', key: 'over:1', pattern: '587', status: 'aprovado', approval: { at: 0, entries: 150, accuracy: 0.98 }, origin: 'digitos', validation: { entries: 150, wins: 147 } }] };
+    const a = new PatternBook();
+    a.restore(raw);
+    expect(a.list()[0].validation.losses).toBe(3);
+    const b = new PatternBook();
+    b.restore(JSON.parse(JSON.stringify(a.snapshot())));
+    expect(b.list()[0]).toMatchObject({ status: 'aprovado', validation: { entries: 150, wins: 147, losses: 3 } });
+  });
+
+  it('gale da sombra inválido é ignorado', () => {
+    const b = new PatternBook();
+    const item = (pattern: string, gale: unknown) => ({ id: `R_100|over:1|${pattern}`, sym: 'R_100', key: 'over:1', pattern, status: 'em_prova', origin: 'gerado', validation: { entries: 2, wins: 0, losses: 2, lossRun: 2 }, gale });
+    b.restore({ patterns: [item('LLLL', { level: 2, galeMult: 2, maxGales: 2 }), item('LLLW', { level: -1, galeMult: 2, maxGales: 2 }), item('LLWL', 'x')] });
+    expect(b.list().map(p => p.gale)).toEqual([{ level: 2, galeMult: 2, maxGales: 2 }, null, null]);
+  });
+});
+
+describe('restore: gale da sombra que os losses não explicam', () => {
+  const gale = (g: unknown, validation: Record<string, number>) => {
+    const b = new PatternBook();
+    b.restore({ patterns: [{ id: 'R_100|over:1|LLLL', sym: 'R_100', key: 'over:1', pattern: 'LLLL', status: 'em_prova', origin: 'gerado', validation, gale: g }] });
+    return b.list()[0];
+  };
+  const LOST2 = { entries: 2, wins: 0, losses: 2, lossRun: 2 };
+
+  it('é descartado sem apagar a prova', () => {
+    for (const [g, v] of [
+      [{ level: 2, galeMult: 2, maxGales: 2 }, { entries: 2, wins: 2, losses: 0, lossRun: 0 }],
+      [{ level: 2, galeMult: 2, maxGales: 1 }, LOST2],
+      [{ level: 1, galeMult: -2, maxGales: 2 }, LOST2],
+    ] as const) {
+      const p = gale(g, v);
+      expect(p.gale).toBeNull();
+      expect(p.validation.entries).toBe(2);
+    }
+    expect(gale({ level: 2, galeMult: 2, maxGales: 2 }, LOST2).gale).toEqual({ level: 2, galeMult: 2, maxGales: 2 });
+  });
+});
+
+describe('restore: sequência de losses maior que o total', () => {
+  it('não sustenta o gale da sombra', () => {
+    const b = new PatternBook();
+    b.restore({ patterns: [{ id: 'R_100|over:1|LLLL', sym: 'R_100', key: 'over:1', pattern: 'LLLL', status: 'em_prova', origin: 'gerado', validation: { entries: 100, wins: 100, losses: 0, lossRun: 2 }, gale: { level: 2, galeMult: 2, maxGales: 2 } }] });
+    expect(b.list()[0]).toMatchObject({ gale: null, validation: { entries: 100 } });
   });
 });

@@ -36,14 +36,22 @@ interface Runtime {
   /** Dígitos crus pós-corte, no máximo os últimos 8 (padrões de dígito). */
   digits: number[];
   sinceEntry: number;
-  level: number;
-  /** Parâmetros congelados no início do ciclo (D29). */
-  cycle: { galeMult: number; maxGales: number } | null;
   pending: Pending | null;
 }
 
 const MAX_TAIL = 8;
 const MAX_SEQS = 600;
+
+/**
+ * Contrato desativado ou lacuna: a entrada aberta cai (liquidar na volta usaria um tick distante e o p0 antigo)
+ * e o padrão tem de se formar de novo. O nível do gale fica no livro: sem ele o estouro não seria contado.
+ */
+function pauseRuntime(r: Runtime): void {
+  r.tail = [];
+  r.digits = [];
+  r.sinceEntry = Infinity;
+  r.pending = null;
+}
 
 export class ShadowValidator {
   private rt = new Map<string, Runtime>();
@@ -58,6 +66,11 @@ export class ShadowValidator {
   /** Apaga o estado interno dos padrões que não estão mais no livro (evita vazamento lento). */
   prune(liveIds: Set<string>): void {
     for (const id of [...this.rt.keys()]) if (!liveIds.has(id)) this.rt.delete(id);
+  }
+
+  /** Faltaram ticks deste sym (queda): o que veio antes não emenda com o que vem depois. */
+  interrupt(sym: string): void {
+    for (const [id, r] of this.rt) if (id.startsWith(`${sym}|`)) pauseRuntime(r);
   }
 
   /** Disparos do par sym × contrato nos últimos `n` ticks (base da taxa do controle, D10/D35). */
@@ -80,8 +93,11 @@ export class ShadowValidator {
     // o W/L do dígito é o mesmo para todos os padrões do contrato: calcula uma vez por tick
     const wins = new Map<string, boolean>();
     for (const p of ctx.book.validating(sym)) {
-      // contrato desativado: entrada aberta e ciclo caem (liquidar na volta usaria um tick distante e o p0 antigo)
-      if (ctx.activeKeys && !ctx.activeKeys.has(p.key)) { this.rt.delete(p.id); continue; }
+      if (ctx.activeKeys && !ctx.activeKeys.has(p.key)) {
+        const r = this.rt.get(p.id);
+        if (r) pauseRuntime(r);
+        continue;
+      }
       if (epoch <= p.cutEpoch) continue; // fora da amostra: só vale o que veio DEPOIS do corte
       let win = wins.get(p.key);
       if (win === undefined) { win = outcomeOf(digit, p.key); wins.set(p.key, win); }
@@ -97,7 +113,7 @@ export class ShadowValidator {
   private state(p: LabPattern): Runtime {
     let r = this.rt.get(p.id);
     if (!r || r.cutEpoch !== p.cutEpoch) {
-      r = { cutEpoch: p.cutEpoch, tail: [], digits: [], sinceEntry: Infinity, level: 0, cycle: null, pending: null };
+      r = { cutEpoch: p.cutEpoch, tail: [], digits: [], sinceEntry: Infinity, pending: null };
       this.rt.set(p.id, r);
     }
     return r;
@@ -122,10 +138,10 @@ export class ShadowValidator {
   private tryOpen(p: LabPattern, r: Runtime, ctx: ValidatorCtx): void {
     if (r.sinceEntry < p.pattern.length || !formsNow(p.pattern, r.tail, r.digits)) return;
 
-    if (r.level === 0 || !r.cycle) r.cycle = { galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
+    if (!p.gale?.level) p.gale = { level: 0, galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
     const payout = ctx.payoutFor(p.key);
     const valid = payout !== null && Number.isFinite(payout) && payout > 0;
-    r.pending = { payout: valid ? payout : null, level: r.level };
+    r.pending = { payout: valid ? payout : null, level: p.gale.level };
     if (valid) { this.noteEntry(p, ctx.seq); this.fired.push(p.id); }
   }
 
@@ -137,11 +153,11 @@ export class ShadowValidator {
       ctx.book.discard(p.id);
       return;
     }
-    const cycle = r.cycle ?? { galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
+    const cycle = p.gale ?? { galeMult: ctx.cfg.galeMult, maxGales: ctx.cfg.maxGales };
     const stake = Math.pow(cycle.galeMult, pend.level);
     const bust = !win && pend.level >= cycle.maxGales;
     const profit = win ? +(stake * pend.payout).toFixed(4) : -stake;
-    if (win || bust) { r.level = 0; r.cycle = null; } else r.level = pend.level + 1;
+    p.gale = win || bust ? null : { galeMult: cycle.galeMult, maxGales: cycle.maxGales, level: pend.level + 1 };
     ctx.book.recordEntry(p.id, { win, p0: breakEven(pend.payout)!, profit, bust }, { seq: ctx.seq, now: ctx.now, epoch }, ctx.cfg);
   }
 

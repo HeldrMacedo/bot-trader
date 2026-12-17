@@ -306,3 +306,17 @@ describe('PaperOperator — estado gravado (#18)', () => {
     expect(b.op.selection).toBeNull();
   });
 });
+
+describe('PaperOperator — frequência só do papel (D41)', () => {
+  it('entrada REAL não entra na taxa do controle', () => {
+    const { op } = setup();
+    op.select({ sym: SYM, key: KEY, pattern: 'WWWL' }, []);
+    expect(op.setMode('REAL')).toBe(true);
+    let seq = 0;
+    for (const d of toDigits('WWWL')) {
+      op.onTick(SYM, d, { payout: 0.2, params: PARAMS, now: '2026-11-28T15:00:00.000Z', seq: ++seq, metaFor: () => META, fireReal: () => true });
+    }
+    expect(op.phase()).toBe('pending');
+    expect(op.entriesInLast(SYM, KEY, seq, 500)).toBe(0);
+  });
+});

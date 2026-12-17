@@ -4,6 +4,12 @@ import { useEffect, useState } from 'react';
 import { DerivService } from '../services/DerivService';
 import { MARKETS } from '../services/derivMarkets';
 
+/** Id da conta ativa na corretora (nunca o token, que é segredo e muda a cada login); null = sem conta. */
+export function activeAccountId(info: any | null): string | null {
+  const t = info?.tokens?.find((x: any) => x.token === info.activeToken);
+  return t?.acct ?? t?.loginid ?? null;
+}
+
 /**
  * Conexão e conta do laboratório na página própria (`/laboratorio-wl`). No Ultra 2 quem faz isso, e
  * assina os ticks, é o `useBearBot2`. Os ticks daqui são do `useLabTicks`.

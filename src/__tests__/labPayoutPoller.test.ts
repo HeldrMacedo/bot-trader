@@ -106,3 +106,41 @@ describe('payoutPoller', () => {
     p.stop();
   });
 });
+
+describe('payoutPoller — contrato desativado com pedido em trânsito', () => {
+  it('a resposta antiga não sobrescreve a nova nem ressuscita o payout de contrato desativado', async () => {
+    const waiting: Array<(v: unknown) => void> = [];
+    const onPayout = vi.fn();
+    const p = createPayoutPoller({ send: () => new Promise(r => { waiting.push(r); }), onPayout });
+    const answer = (payout: number) => ({ proposal: { ask_price: 1, payout } });
+    p.setTargets(['R_10'], ['over:1']);
+    p.start();
+    await vi.advanceTimersByTimeAsync(300);
+    p.setTargets(['R_10'], []);
+    p.setTargets(['R_10'], ['over:1']);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(waiting).toHaveLength(2);
+    waiting[1](answer(1.2));
+    await vi.advanceTimersByTimeAsync(0);
+    waiting[0](answer(1.25));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPayout.mock.calls.map(c => +c[2].toFixed(2))).toEqual([0.2]);
+    p.stop();
+  });
+});
+
+describe('payoutPoller — contrato que continua desativado', () => {
+  it('a resposta que chega depois não devolve o payout dele', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const onPayout = vi.fn();
+    const p = createPayoutPoller({ send: () => new Promise(r => { answer = r; }), onPayout });
+    p.setTargets(['R_10'], ['over:1']);
+    p.start();
+    await vi.advanceTimersByTimeAsync(300);
+    p.setTargets(['R_10'], []);
+    answer({ proposal: { ask_price: 1, payout: 1.2 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPayout).not.toHaveBeenCalled();
+    p.stop();
+  });
+});

@@ -346,7 +346,8 @@ export const TicksTest = () => {
       subscriptionIdsRef.current = [];
       // Buscar histórico + subscribe para cada símbolo
       for (const symbol of SYMBOLS) {
-        if (!isMounted) return;
+        // caiu no meio: o market.open da reconexão começa outro laço
+        if (!isMounted || !deriv.isMarketConnected) return;
         await fetchTicksHistory(symbol);
       }
     };

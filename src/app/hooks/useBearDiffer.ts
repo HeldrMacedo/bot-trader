@@ -8,6 +8,9 @@ import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import { DifferConfig, PIP_FALLBACK } from '../services/beardiffer.types';
 
+/** Ticks pedidos por mercado. A Deriv devolve no máximo 2.000, a amostra mínima do laboratório do Differ; também marca o pedido como deste módulo. */
+const HISTORY_COUNT = 5000;
+
 export function extractDifferDigit(price: number, symbol: string): number | null {
   const pip = PIP_FALLBACK[symbol] ?? 2;
   const priceStr = price.toFixed(pip);
@@ -112,9 +115,7 @@ export function useBearDiffer() {
       .forEach((m) => {
         derivService.subscribe({
           ticks_history: m.sym,
-          // 5000 é o teto da Deriv e o valor do legado: abaixo disso o
-          // laboratório nunca alcança a amostra mínima de 2000 ticks.
-          count: 5000,
+          count: HISTORY_COUNT,
           end: 'latest',
           style: 'ticks',
           subscribe: 1,
@@ -387,7 +388,8 @@ export function useBearDiffer() {
 
     // Histórico inicial de ticks
     const onHistory = derivService.observerInstance.on('deriv.history' as any, (data: any) => {
-      if (data?.history && data?.echo_req?.ticks_history) {
+      // o canal é de todos os módulos: só vale o histórico que este pediu
+      if (data?.history && data?.echo_req?.ticks_history && data.echo_req.count === HISTORY_COUNT) {
         const sym = data.echo_req.ticks_history;
         const prices: number[] = data.history.prices || [];
         const digits = prices

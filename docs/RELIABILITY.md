@@ -4,7 +4,9 @@
 
 - Canal público (ticks) e canal de trading (OTP) são independentes; queda de um não deve derrubar o outro. Ver [DERIV_OAUTH_MIGRATION.md](DERIV_OAUTH_MIGRATION.md).
 - OTP expira: reconexão do canal de trading exige novo OTP (testes em `derivServiceOtpAuth.test.ts`, diagnóstico em `derivTokenDiagnostics.ts`).
-- Queda só do canal público: o `DerivService` guarda as assinaturas de ticks e as refaz em cada reconexão, até a Deriv confirmar (`derivMarketReconnect.test.ts`).
+- Queda só do canal público: o `DerivService` guarda as assinaturas de ticks e as refaz em cada reconexão, até a Deriv confirmar, inclusive as que caíram antes da primeira resposta. Pedido igual ainda sem resposta não é repetido: o módulo que reassina no `market.open` e a reconexão dividem o mesmo (`derivMarketReconnect.test.ts`).
+- Laboratório W/L: tick perdido com ele ligado (queda do canal, computador suspenso) é percebido pelo intervalo entre dois ticks (`MAX_TICK_GAP_S`), sem depender do evento de reconexão; o `LabRuntime` busca a lacuna da volatilidade e segura os ticks dela até a resposta (D56 do [plano](exec-plans/active/2026-11-28-laboratorio-padroes-wl.md), `labRuntime.test.ts`).
+- Pedido já enviado pelo canal público é rejeitado na queda (`Disconnected`) ou depois de 20 s sem resposta (`Timeout`): quem chama precisa tratar a rejeição. A reassinatura não depende disso. O canal é de todos os módulos: quem escuta `deriv.history` confere se o pedido é seu.
 - Troca de conta (`switchAccount`) em tempo real sem recarregar a página (Differ/Ultra 2).
 
 ## Bots no browser

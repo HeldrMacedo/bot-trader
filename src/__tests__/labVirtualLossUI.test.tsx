@@ -77,6 +77,25 @@ describe('card da volatilidade — contador do padrão travado', () => {
   });
 });
 
+describe('card no automático — ciclo travado', () => {
+  it('mostra o contador do padrão travado, não o maior da volatilidade', () => {
+    const e = new PatternLabEngine(clampLabConfig({ labOn: true, exec: 'auto', vlOn: true, vlQty: 3 }), { store: memoryTickStore(), now: () => Date.UTC(2026, 11, 10, 15), seed: 7 });
+    const view = e.getView();
+    const item = (pattern: string, count: number) => ({ id: `R_100|over:1|${pattern}`, sym: 'R_100', key: 'over:1', pattern, count, need: 3, seen: 0, open: count >= 3 });
+    const show = (selection: typeof view.paper.selection, galeLevel: number) => {
+      cleanup();
+      render(<PatternLabPanel config={e.getConfig()} updateConfig={vi.fn()} status={{ phase: 'ready', storeFallback: false, pollerOn: true }}
+        view={{ ...view, paper: { ...view.paper, selection }, exec: { ...view.exec, galeLevel, virtualLoss: [item('LLLL', 0), item('WWWW', 3)] } }}
+        getRngHealth={(s: string) => e.getRngHealth(s)} hasAccount actions={{ releasePause: vi.fn() } as unknown as LabActions} />);
+      return screen.getByTestId('card-vl-R_100').textContent;
+    };
+    expect(show({ sym: 'R_100', key: 'over:1', pattern: 'LLLL' }, 1)).toContain('Loss virtual 0/3');
+    // seleção que sobrou do manual, sem ciclo aberto, não trava o card
+    expect(show({ sym: 'R_100', key: 'over:1', pattern: 'WWWL' }, 0)).toContain('Loss virtual 3/3');
+    expect(show(null, 0)).toContain('Loss virtual 3/3');
+  });
+});
+
 describe('CSV — coluna loss_virtual', () => {
   const rec = (vlCount: number | null | undefined): LabTradeRecord => ({
     id: 1, t: '2026-12-10T15:00:00.000Z', mode: 'PAPEL', sym: 'R_100', key: 'over:1', pattern: 'WWWL', galeLevel: 0,

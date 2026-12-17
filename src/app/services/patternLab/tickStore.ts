@@ -14,7 +14,10 @@ export interface TickStore {
   lastEpoch(sym: string): Promise<number | null>;
   /** Mantém só os `keep` mais novos do sym. */
   trim(sym: string, keep: number): Promise<void>;
+  /** Apaga os ticks do sym (ou de todos). O estado gravado (papel, livro) não é tocado. */
   clear(sym?: string): Promise<void>;
+  /** Troca os ticks do sym por estes, tudo ou nada: se a gravação falhar, os antigos ficam. */
+  replace(sym: string, ticks: LabTick[]): Promise<void>;
   getState<T = unknown>(key: string): Promise<T | undefined>;
   setState(key: string, value: unknown): Promise<void>;
   /** Fecha a conexão (IndexedDB). Sem efeito na memória. Chamar ao desligar o laboratório. */
@@ -49,8 +52,9 @@ export function memoryTickStore(fallback = false): TickStore {
       for (const t of a.slice(0, Math.max(0, a.length - keep))) m.delete(t.epoch);
     },
     async clear(sym) {
-      if (sym === undefined) { bySym.clear(); state.clear(); } else bySym.delete(sym);
+      if (sym === undefined) bySym.clear(); else bySym.delete(sym);
     },
+    async replace(sym, ticks) { bySym.delete(sym); await this.append(ticks); },
     async getState<T>(key: string) { return state.get(key) as T | undefined; },
     async setState(key, value) { state.set(key, structuredClone(value)); },
     close() { /* nada a liberar */ },
@@ -120,10 +124,24 @@ function idbTickStore(db: IDBDatabase): TickStore {
       await done(tx);
     },
     async clear(sym) {
-      const tx = db.transaction([TICKS, STATE], 'readwrite');
-      if (sym === undefined) { tx.objectStore(TICKS).clear(); tx.objectStore(STATE).clear(); }
+      const tx = db.transaction(TICKS, 'readwrite');
+      if (sym === undefined) tx.objectStore(TICKS).clear();
       else tx.objectStore(TICKS).delete(symRange(sym));
       await done(tx);
+    },
+    async replace(sym, ticks) {
+      const tx = db.transaction(TICKS, 'readwrite');
+      const finished = done(tx);
+      try {
+        const os = tx.objectStore(TICKS);
+        os.delete(symRange(sym));
+        for (const t of ticks) os.put({ sym: t.sym, epoch: t.epoch, digit: t.digit });
+      } catch (e) {
+        tx.abort(); // tick inválido lança na hora: sem isto a exclusão seria gravada sozinha
+        await finished.catch(() => {});
+        throw e;
+      }
+      await finished;
     },
     async getState<T>(key: string) {
       return (await req(db.transaction(STATE).objectStore(STATE).get(key))) as T | undefined;

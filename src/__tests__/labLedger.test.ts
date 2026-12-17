@@ -329,3 +329,16 @@ describe('PaperLedger.summaryByContract (#37)', () => {
     expect(rows.find(r => r.key === 'under:7')!.today.pnl).toBeCloseTo(0.4, 6);
   });
 });
+
+describe('registro restaurado sem saldo', () => {
+  it('vira saldo vazio: a exportação CSV não quebra', () => {
+    const l = new PaperLedger(100);
+    l.add(rec());
+    const snap = JSON.parse(JSON.stringify(l.snapshot()));
+    delete snap.records[0].balance;
+    const back = new PaperLedger(100);
+    back.restore(snap);
+    expect(back.records[0].balance).toBeNull();
+    expect(() => exportLabTradesCSV(back.records)).not.toThrow();
+  });
+});

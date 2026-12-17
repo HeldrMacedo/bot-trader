@@ -31,6 +31,8 @@ export interface ControlTickCtx {
   metaFor(key: string): LabTradeMeta;
 }
 
+type SettleCtx = Pick<ControlTickCtx, 'now' | 'params'>;
+
 export interface ControlStats {
   entries: number; wins: number; losses: number; busts: number;
   /** Lucro somado, em $ por $1 de stake base. */
@@ -45,12 +47,14 @@ export interface ControlTotals extends ControlStats {
 interface PairState {
   rng: () => number;
   galeLevel: number;
+  /** Parâmetros congelados no início do ciclo, como no papel (D29): senão o gale comparado não é o mesmo. */
+  cycle: ControlParams | null;
   pending: { stake: number; payout: number; entryDigit: number; level: number; meta: LabTradeMeta } | null;
   stats: ControlStats;
 }
 
 export interface ControlSnapshot {
-  pairs: Record<string, { galeLevel: number; stats: ControlStats }>;
+  pairs: Record<string, { galeLevel: number; cycle?: ControlParams | null; stats: ControlStats }>;
   discarded: number;
   ledger: LedgerSnapshot;
 }
@@ -99,11 +103,28 @@ export class ControlGroup {
       if (st.rng() >= ctx.rateFor(key)) continue;
       const payout = ctx.payoutFor(key);
       if (payout === null || !Number.isFinite(payout) || payout <= 0) { this.discarded++; continue; }
+      if (st.galeLevel === 0 || !st.cycle) st.cycle = { ...ctx.params };
       st.pending = {
-        stake: +Math.pow(ctx.params.galeMult, st.galeLevel).toFixed(2),
+        stake: +Math.pow(st.cycle.galeMult, st.galeLevel).toFixed(2),
         payout, entryDigit: digit, level: st.galeLevel, meta: ctx.metaFor(key),
       };
       this.open.add(`${sym}|${key}`);
+    }
+  }
+
+  /**
+   * Lacuna no sym: a entrada aberta liquida com o tick que vinha logo depois dela, ou cai sem resultado se ele
+   * não é conhecido (`digit` null). Não sorteia entrada nova.
+   */
+  interrupt(sym: string, digit: number | null, ctx: SettleCtx & Pick<ControlTickCtx, 'keys'>): void {
+    for (const id of [...this.open]) {
+      const [s, key] = id.split('|');
+      if (s !== sym) continue;
+      const st = this.pairs.get(id)!;
+      if (digit !== null) this.settle(sym, key, st, digit, ctx);
+      st.pending = null;
+      this.open.delete(id);
+      if (!ctx.keys.includes(key)) st.galeLevel = 0; // contrato que saiu dos ativos: o ciclo acaba, como no onTick
     }
   }
 
@@ -124,7 +145,7 @@ export class ControlGroup {
   /** Estatísticas, nível de gale e registros. A entrada pendente e o RNG não são gravados. */
   snapshot(): ControlSnapshot {
     const pairs: ControlSnapshot['pairs'] = {};
-    for (const [id, p] of this.pairs) pairs[id] = { galeLevel: p.galeLevel, stats: { ...p.stats } };
+    for (const [id, p] of this.pairs) pairs[id] = { galeLevel: p.galeLevel, cycle: p.cycle && { ...p.cycle }, stats: { ...p.stats } };
     return { pairs, discarded: this.discarded, ledger: this.ledger.snapshot() };
   }
 
@@ -142,6 +163,8 @@ export class ControlGroup {
       pair.stats = { entries: st.entries, wins: st.wins, losses: st.losses, busts: st.busts, unitPnl: st.unitPnl };
       const lvl = raw.galeLevel;
       pair.galeLevel = typeof lvl === 'number' && Number.isInteger(lvl) && lvl >= 0 ? lvl : 0;
+      const c = raw.cycle;
+      if (c && Number.isFinite(c.galeMult) && Number.isFinite(c.maxGales)) pair.cycle = { galeMult: c.galeMult, maxGales: c.maxGales };
     }
     if (typeof s.discarded === 'number' && Number.isFinite(s.discarded) && s.discarded >= 0) this.discarded = s.discarded;
     this.ledger.restore(s.ledger);
@@ -164,13 +187,13 @@ export class ControlGroup {
     const id = `${sym}|${key}`;
     let st = this.pairs.get(id);
     if (!st) {
-      st = { rng: mulberry32((this.seed ^ hash(id)) >>> 0), galeLevel: 0, pending: null, stats: emptyStats() };
+      st = { rng: mulberry32((this.seed ^ hash(id)) >>> 0), galeLevel: 0, cycle: null, pending: null, stats: emptyStats() };
       this.pairs.set(id, st);
     }
     return st;
   }
 
-  private settle(sym: string, key: string, st: PairState, digit: number, ctx: ControlTickCtx): void {
+  private settle(sym: string, key: string, st: PairState, digit: number, ctx: SettleCtx): void {
     const p = st.pending!;
     st.pending = null;
     this.open.delete(`${sym}|${key}`);
@@ -187,7 +210,7 @@ export class ControlGroup {
       st.galeLevel = 0;
     } else {
       st.stats.losses++;
-      if (p.level >= ctx.params.maxGales) { st.stats.busts++; st.galeLevel = 0; } else st.galeLevel = p.level + 1;
+      if (p.level >= (st.cycle ?? ctx.params).maxGales) { st.stats.busts++; st.galeLevel = 0; } else st.galeLevel = p.level + 1;
     }
   }
 }

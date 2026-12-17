@@ -1,7 +1,7 @@
 "use client";
 
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
-import { useLabMarketFeed, useLabTicks } from '../../hooks/useLabMarketFeed';
+import { activeAccountId, useLabMarketFeed, useLabTicks } from '../../hooks/useLabMarketFeed';
 import { useLabRealExecution } from '../../hooks/useLabRealExecution';
 import { useLabResultSound } from '../../hooks/useLabResultSound';
 import PatternLabPanel from './components/PatternLabPanel';
@@ -12,7 +12,7 @@ import PatternLabPanel from './components/PatternLabPanel';
  */
 export default function LaboratorioWL() {
   const { connected, hasAccount, accountInfo } = useLabMarketFeed();
-  const lab = useBearPatternLab({ hasAccount });
+  const lab = useBearPatternLab({ hasAccount, accountId: activeAccountId(accountInfo) });
   useLabTicks(connected && lab.config.labOn);
   // Som de resultado igual ao do Bear Bot Ultra 2, no papel e no REAL próprio.
   useLabResultSound(lab.view?.paper);
@@ -25,7 +25,8 @@ export default function LaboratorioWL() {
   });
 
   return (
-    <div className="min-h-screen bg-[#0d0a18] text-[#eef2f8]">
+    // overflow-x-clip: os balões de ajuda, invisíveis, passam da borda e criavam rolagem horizontal na página
+    <div className="min-h-screen overflow-x-clip bg-[#0d0a18] text-[#eef2f8]">
       <div className="px-6 pt-4">
         <h1 className="text-lg font-bold">Laboratório W/L</h1>
       </div>

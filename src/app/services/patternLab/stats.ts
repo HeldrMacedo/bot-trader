@@ -180,14 +180,16 @@ export function lag1Autocorr(xs: boolean[]): { r: number; p: number } {
   const n = xs.length;
   if (n < 3) return { r: 0, p: 1 };
   const v = xs.map(x => (x ? 1 : 0));
-  const mean = v.reduce((a, b) => a + b, 0) / n;
-  let num = 0, den = 0;
-  for (let i = 0; i < n; i++) {
-    den += (v[i] - mean) ** 2;
-    if (i < n - 1) num += (v[i] - mean) * (v[i + 1] - mean);
+  const sum = v.reduce((a, b) => a + b, 0);
+  const meanX = (sum - v[n - 1]) / (n - 1), meanY = (sum - v[0]) / (n - 1);
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n - 1; i++) {
+    num += (v[i] - meanX) * (v[i + 1] - meanY);
+    dx += (v[i] - meanX) ** 2;
+    dy += (v[i + 1] - meanY) ** 2;
   }
-  if (den === 0) return { r: 0, p: 1 };
-  const r = num / den;
+  if (dx === 0 || dy === 0) return { r: 0, p: 1 };
+  const r = num / Math.sqrt(dx * dy);
   return { r, p: 2 * normalSf(Math.abs(r) * Math.sqrt(n)) };
 }
 

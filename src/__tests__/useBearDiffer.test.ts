@@ -1120,7 +1120,7 @@ describe('useBearDiffer - Custom Hook for Bear Bot Differ', () => {
 
     act(() => {
       mockObserver.emit('deriv.history', {
-        echo_req: { ticks_history: 'R_10' },
+        echo_req: { ticks_history: 'R_10', count: 5000 },
         history: { prices: [1234.561, 1234.562, 1234.563] },
       });
     });

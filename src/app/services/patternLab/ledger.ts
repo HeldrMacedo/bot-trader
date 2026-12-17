@@ -171,7 +171,7 @@ export class PaperLedger {
     if (typeof s.start !== 'number' || !Number.isFinite(s.start)) return;
     if (typeof s.balance !== 'number' || !Number.isFinite(s.balance)) return;
     if (!Array.isArray(s.records)) return;
-    const records = s.records.filter(isRecord).slice(0, MAX_RECORDS);
+    const records = s.records.filter(isRecord).slice(0, MAX_RECORDS).map(r => ({ ...r, balance: r.balance ?? null }));
     this.start = s.start;
     this.balance = s.balance;
     this.records = records;

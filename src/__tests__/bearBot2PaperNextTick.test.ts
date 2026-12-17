@@ -202,3 +202,16 @@ describe('papel: mercado do TradeLog (#15)', () => {
     expect(e.getState().trades[0].mercado).toBe(SYM);
   });
 });
+
+describe('papel congela o payout na abertura', () => {
+  it('cotação que muda entre o disparo e o próximo tick não altera a operação aberta', () => {
+    const e = paperEngine();
+    e.setPayout(SYM, 'DIGITOVER', 1, 0.2);
+    e.processTick(SYM, 100.05, 5);
+    e.prepareTrade('over');
+    e.startPaperTrade('over');
+    e.setPayout(SYM, 'DIGITOVER', 1, 0.5);
+    e.processTick(SYM, 100.07, 7);
+    expect(e.getState().trades[0].lucro).toBe('0.20');
+  });
+});

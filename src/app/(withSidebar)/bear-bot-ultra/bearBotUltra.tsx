@@ -800,7 +800,7 @@ export default function BearBotUltra() {
 
         // Subscrever a todos os mercados sintéticos
         MARKETS.forEach(m => {
-            derivService.subscribe({ ticks: m.sym });
+            derivService.subscribe({ ticks: m.sym }).catch(() => {}); // o canal público refaz na reconexão
         });
 
         return () => {

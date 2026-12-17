@@ -336,3 +336,66 @@ describe('LIMPAR só afeta a sombra dos padrões apagados (#24)', () => {
     expect(p.validation.entries).toBe(1);
   });
 });
+
+describe('LIMPAR e o armazenamento (revisão 2026-12-16)', () => {
+  const cfg = { ...DEFAULT_LAB_CONFIG, labOn: true };
+
+  it('gravação começada antes do LIMPAR não devolve os ticks apagados', async () => {
+    const store = memoryTickStore();
+    let release!: () => void;
+    const setState = store.setState.bind(store);
+    const slow = { ...store, setState: async (k: string, v: unknown) => { await new Promise<void>(r => { release = r; }); await setState(k, v); } };
+    const e = new PatternLabEngine(cfg, { store: slow, now: () => 0, seed: 1 });
+    e.onTick({ sym: SYM, epoch: 1, digit: 5 });
+    e.resetPaper(); // papel a gravar: a gravação do estado fica esperando
+    const flushing = e.flush();
+    const clearing = e.clearData({ sym: SYM });
+    slow.setState = setState;
+    release();
+    await flushing; await clearing;
+    expect(await store.last(SYM, 10)).toEqual([]);
+  });
+
+  it('LIMPAR grava já o livro limpo: recarregar não traz os padrões de volta', async () => {
+    const store = memoryTickStore();
+    const e = new PatternLabEngine(cfg, { store, now: () => 0, seed: 1 });
+    e.importPatterns(JSON.stringify({ version: 1, patterns: [{ sym: SYM, key: 'over:1', pattern: 'LLLL' }] }));
+    await e.flush();
+    await e.clearData();
+    const again = new PatternLabEngine(cfg, { store, now: () => 0, seed: 1 });
+    await again.loadLab();
+    expect(again.getView().generated.patterns).toEqual([]);
+  });
+
+  it('LIMPAR tudo preserva o papel gravado', async () => {
+    const store = memoryTickStore();
+    const e = new PatternLabEngine({ ...cfg, paperBalanceStart: 250 }, { store, now: () => 0, seed: 1 });
+    e.resetPaper();
+    await e.flush();
+    const before = await store.getState('bb2_lab_paper');
+    expect(before).toBeTruthy();
+    await e.clearData();
+    expect(await store.getState('bb2_lab_paper')).toEqual(before);
+  });
+});
+
+describe('engine — prova manual de contrato desativado fica pausada (D44)', () => {
+  const contracts = (on: boolean) => [{ id: 'c1', kind: 'over' as const, digit: 1, enabled: on }, { id: 'c2', kind: 'under' as const, digit: 7, enabled: true }];
+  const manual = (validate: boolean) => [{ id: 'm1', pattern: 'WWWL', contractKey: 'over:1', validate }];
+  const id = patternId(SYM, KEY, 'WWWL');
+
+  it.each([['over:1'], ['all']])('a prova em andamento sobrevive (contrato do padrão: %s); desmarcar ainda remove', (contractKey) => {
+    const { e } = make(random(400, 1), { contracts: contracts(true) });
+    e.updateConfig({ manualPatterns: [{ ...manual(true)[0], contractKey }] });
+    feed(e, random(400, 4));
+    const before = pat(e, id)!.validation.entries;
+    expect(before).toBeGreaterThan(0);
+    e.updateConfig({ contracts: contracts(false) });
+    expect(pat(e, id)!.validation.entries).toBe(before);
+    e.updateConfig({ contracts: contracts(true) });
+    expect(pat(e, id)!.validation.entries).toBe(before);
+    e.updateConfig({ contracts: contracts(false) });
+    e.updateConfig({ manualPatterns: [{ ...manual(false)[0], contractKey }] });
+    expect(pat(e, id)).toBeUndefined();
+  });
+});

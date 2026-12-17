@@ -437,3 +437,126 @@ describe('engine — contrato desativado com seleção do papel (#17)', () => {
     expect(e.getView().paper.selection).toBeNull();
   });
 });
+
+describe('engine — D2 vale entre sessões', () => {
+  it('ticks de antes da liquidação não completam o padrão do gale depois de reabrir', () => {
+    const ticks = random(400, 1).map((d, i) => ({ sym: SYM, epoch: 1 + i, digit: d }));
+    const create = () => {
+      const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => Date.UTC(2026, 10, 28, 15), seed: 1 });
+      e.setPayout(SYM, KEY, 0.2);
+      return e;
+    };
+    let ep = 401;
+    const push = (e: PatternLabEngine, ds: number[]) => ds.forEach(d => { const t = { sym: SYM, epoch: ep++, digit: d }; ticks.push(t); e.onTick(t); });
+    const a = create();
+    a.seed(SYM, ticks);
+    a.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' });
+    push(a, [W, L, L, L, L, L]);                    // entra e perde no 5º L: gale 1
+    expect(a.getView().paper.galeLevel).toBe(1);
+    const snap = JSON.parse(JSON.stringify(a.snapshotPaper()));
+
+    const b = create();
+    b.restorePaper(snap);
+    b.seed(SYM, ticks);
+    push(b, [L, L, L]);
+    expect(b.getView().paper.phase).toBe('waiting'); // só 3 L depois da liquidação
+    push(b, [L]);
+    expect(b.getView().paper.phase).toBe('pending');
+
+    const c = create();                              // fechado enquanto 3 L passaram: eles contam
+    c.restorePaper(snap);
+    c.seed(SYM, ticks.filter(t => t.epoch <= ep - 2));
+    c.onTick({ sym: SYM, epoch: ep - 1, digit: L });
+    expect(c.getView().paper.phase).toBe('pending');
+  });
+});
+
+describe('engine — controle com a lista de registros cheia', () => {
+  it('liquidação nova continua sendo gravada e aparece na tela', async () => {
+    const store = memoryTickStore();
+    const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true, maxGales: 0 }, { store, now: () => Date.UTC(2026, 10, 28, 15), seed: 1 });
+    e.setPayout(SYM, KEY, 0.2);
+    const control = (e as unknown as { control: { pair(s: string, k: string): unknown; ledger: { add(r: unknown): void } } }).control;
+    const meta = { kind: 'controle', origins: [], status: null, rank: null, patternLen: 0, wilson: null, margin: null, marginKind: 'estimada', expectationPer1: null, windowSize: 300, validationEntries: null, llr: null, costPer1: null, costRank: null };
+    for (let i = 0; i < 2000; i++) control.ledger.add({ t: '2026-11-28T15:00:00.000Z', mode: 'PAPEL', sym: SYM, key: KEY, pattern: '', galeLevel: 0, baseStake: 1, stake: 1, payout: 0.2, entryDigit: 5, exitDigit: 7, result: 'WIN', profit: 0.2, meta });
+    await e.flush();
+    let ep = 1;
+    for (const d of random(200, 3)) e.onTick({ sym: SYM, epoch: ep++, digit: d });
+    const entries = e.getView().paper.controlAll.entries;
+    expect(entries).toBeGreaterThan(0);
+    await e.flush();
+    const saved = await store.getState('bb2_lab_paper') as { control: { pairs: Record<string, { stats: { entries: number } }> } };
+    expect(saved.control.pairs[`${SYM}|${KEY}`].stats.entries).toBe(entries);
+  });
+});
+
+describe('engine — D2 ao operar de novo o mesmo padrão', () => {
+  it('clicar outra vez no alvo travado não reaproveita os resultados de antes da liquidação', () => {
+    const e = make({}, random(400, 1));
+    const sel = { sym: SYM, key: KEY, pattern: 'WWWW' };
+    e.selectManual(sel);
+    feed(e, [L, W, W, W, W, W]);                    // entra e ganha no 5º W
+    expect(e.getView().paper.records).toHaveLength(1);
+    expect(e.selectManual(sel).ok).toBe(true);
+    feed(e, [W, W, W]);
+    expect(e.getView().paper.phase).toBe('waiting');
+    feed(e, [W]);
+    expect(e.getView().paper.phase).toBe('pending');
+  });
+});
+
+describe('engine — D2 ao trocar de alvo e voltar', () => {
+  it.each([
+    ['outro padrão no meio', (e: PatternLabEngine) => { e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }); }],
+    ['destravar no meio', (e: PatternLabEngine) => { e.clearManual(); }],
+  ])('%s: os resultados de antes da liquidação continuam sem valer', (_n, between) => {
+    const e = make({}, random(400, 1));
+    const sel = { sym: SYM, key: KEY, pattern: 'WWWW' };
+    e.selectManual(sel);
+    feed(e, [L, W, W, W, W, W]);                    // entra e ganha no 5º W
+    between(e);
+    expect(e.selectManual(sel).ok).toBe(true);
+    feed(e, [W, W, W]);
+    expect(e.getView().paper.phase).toBe('waiting');
+    feed(e, [W]);
+    expect(e.getView().paper.phase).toBe('pending');
+  });
+});
+
+describe('engine — liquidação recuperada depois da meia-noite', () => {
+  it('entra no dia do tick, não no da reconexão', () => {
+    const midnight = new Date(2026, 10, 29).getTime();
+    let now = midnight - 20_000;
+    let ep = now / 1000 - 400;
+    const e = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => now, seed: 1 });
+    e.seed(SYM, random(400, 1).map(d => ({ sym: SYM, epoch: ep++, digit: d })));
+    e.setPayout(SYM, KEY, 0.2);
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'WWWL' });
+    for (const d of toDigits('WWWL')) e.onTick({ sym: SYM, epoch: ep++, digit: d });
+    expect(e.getView().paper.phase).toBe('pending');
+    now = midnight + 60_000;
+    e.refill(SYM, [...e.getTicks(SYM), { sym: SYM, epoch: ep, digit: 7 }, { sym: SYM, epoch: now / 1000, digit: 3 }]);
+    const p = e.getView().paper;
+    expect(p.records[0]).toMatchObject({ result: 'WIN', t: new Date(ep * 1000).toISOString() });
+    expect(p.today.entries).toBe(0);
+  });
+});
+
+describe('engine — D2 depois de reabrir, destravar e escolher de novo', () => {
+  it('a última liquidação do alvo restaurado continua valendo', () => {
+    const a = make({}, random(400, 1));
+    const sel = { sym: SYM, key: KEY, pattern: 'WWWW' };
+    a.selectManual(sel);
+    feed(a, [L, W, W, W, W, W]);                    // entra e ganha no 5º W
+    const b = new PatternLabEngine({ ...DEFAULT_LAB_CONFIG, labOn: true }, { store: memoryTickStore(), now: () => Date.UTC(2026, 10, 28, 15), seed: 1 });
+    b.setPayout(SYM, KEY, 0.2);
+    b.restorePaper(JSON.parse(JSON.stringify(a.snapshotPaper())));
+    b.seed(SYM, a.getTicks(SYM));
+    b.clearManual();
+    b.selectManual(sel);
+    feed(b, [W, W, W]);
+    expect(b.getView().paper.phase).toBe('waiting');
+    feed(b, [W]);
+    expect(b.getView().paper.phase).toBe('pending');
+  });
+});

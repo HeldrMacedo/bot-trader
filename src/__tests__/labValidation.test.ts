@@ -223,3 +223,38 @@ describe('ShadowValidator — sequência de dígitos (spec dígitos 5.3)', () =>
     expect(book.get(patternId('R_100', 'over:1', '587'))!.validation.entries).toBe(0);
   });
 });
+
+describe('ShadowValidator: interrupção não apaga o gale da sombra', () => {
+  it('contrato desativado entre os níveis: o terceiro loss ainda é o estouro', () => {
+    const t = setup();                             // maxGales 2
+    t.feed([L, L, L, L, L, L, L, L, L, L]);        // níveis 0 e 1 perdem
+    expect(t.book.get(t.id('LLLL'))!.validation).toMatchObject({ entries: 2, busts: 0 });
+    t.feed([W, W], { active: new Set() });
+    t.feed([L, L, L, L, L]);                       // nível 2 perde
+    expect(t.book.get(t.id('LLLL'))!.validation).toMatchObject({ entries: 3, busts: 1 });
+  });
+
+  it('interrupt: ticks de antes da lacuna não completam o padrão e a entrada aberta cai sem contar', () => {
+    const t = setup();
+    t.feed([L, L, L]);
+    t.v.interrupt('R_100');
+    t.feed([L, W]);
+    expect(t.book.get(t.id('LLLL'))!.validation.entries).toBe(0);
+    t.feed([L, L, L, L]);                          // entrada aberta
+    t.v.interrupt('R_100');
+    t.feed([W]);
+    expect(t.book.get(t.id('LLLL'))!.validation).toMatchObject({ entries: 0, discarded: 0 });
+  });
+});
+
+describe('ShadowValidator: o gale da sombra sobrevive a recarregar', () => {
+  it('dois losses, reabrir e o terceiro loss: estouro contado', () => {
+    const t = setup();                              // maxGales 2
+    t.feed([L, L, L, L, L, L, L, L, L, L]);
+    const book = new PatternBook();
+    book.restore(JSON.parse(JSON.stringify(t.book.snapshot())));
+    const v = new ShadowValidator();
+    [L, L, L, L, L].forEach((d, i) => v.onTick('R_100', CUT + 100 + i, d, { book, cfg, payoutFor: () => 0.2, seq: 100 + i, now: NOW }));
+    expect(book.get(t.id('LLLL'))!.validation).toMatchObject({ entries: 3, busts: 1 });
+  });
+});

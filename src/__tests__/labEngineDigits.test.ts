@@ -44,6 +44,15 @@ describe('engine — indicação de dígitos', () => {
     expect(digitPatterns(e)).toHaveLength(2);
   });
 
+  it('cota cheia é o motivo do card mesmo com histórico curto', () => {
+    const e = make({ digitMaxActive: 1 });
+    e.setPayout('R_75', KEY, 0.2);
+    e.seed('R_75', Array.from({ length: 300 }, () => BLOCK).flat().map((digit, i) => ({ sym: 'R_75', epoch: i + 1, digit })));
+    const d = e.getView().digits.R_75;
+    expect(d.ticks).toBeLessThan(d.neededTicks);
+    expect(d.reason).toBe('Cota de padrões de dígito cheia.');
+  });
+
   it('payout fixo não indica e o card diz por quê', () => {
     const e = make({ digitPayout: 0.2 });
     feed(e, [5]);
@@ -108,6 +117,18 @@ describe('engine — modo que opera (spec dígitos D5)', () => {
     expect(e.getView().paper.selection).toBeNull();
   });
 
+  it('modo trocado no meio do gale: o ciclo termina e a sequência é solta', () => {
+    const e = make({ analysisMode: 'digits' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: '587' }).ok).toBe(true);
+    feed(e, [5, 8, 7, 0]);
+    expect(e.getView().exec.galeLevel).toBe(1);
+    e.updateConfig({ analysisMode: 'wl' }); // o tick da perda chegou entre a checagem da tela e a config
+    expect(e.getView().paper.selection).toMatchObject({ pattern: '587' });
+    feed(e, [5, 8, 7, 9]);
+    expect(e.getView().paper.records).toHaveLength(2);
+    expect(e.getView().paper.selection).toBeNull();
+  });
+
   it('automático: candidatos só da família do modo ativo', () => {
     const e = make();
     feed(e, [5]);
@@ -163,5 +184,17 @@ describe('engine — recarga da página com sequência de dígito travada (Foco 
     const wl = make();
     wl.restorePaper(snap);
     expect(wl.getView().paper.selection).toBeNull();
+  });
+
+  it('segunda carga do histórico: a formação usa os últimos dígitos dela, não os da primeira', () => {
+    const e = make({ analysisMode: 'digits' });
+    e.selectManual({ sym: SYM, key: KEY, pattern: '587' });
+    const back = make({ analysisMode: 'digits' });
+    back.restorePaper(JSON.parse(JSON.stringify(e.snapshotPaper())));
+    const load = (ds: number[]) => back.seed(SYM, ds.map((digit, i) => ({ sym: SYM, epoch: i + 1, digit })));
+    load([9, 9, 5, 8]);             // ticks salvos no navegador
+    load([9, 9, 5, 8, 4, 2, 2]);    // histórico completo da Deriv
+    feed(back, [7]);                // 2 2 7
+    expect(back.getView().paper.phase).toBe('waiting');
   });
 });

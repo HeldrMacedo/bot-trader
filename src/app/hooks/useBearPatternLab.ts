@@ -85,7 +85,7 @@ export interface LabActions {
   releasePause(sym: string): void;
 }
 
-export function useBearPatternLab(opts: { hasAccount: boolean }) {
+export function useBearPatternLab(opts: { hasAccount: boolean; accountId?: string | null }) {
   const [config, setConfigState] = useState<LabConfig>(DEFAULT_LAB_CONFIG);
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<LabView | null>(null);
@@ -128,7 +128,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
 
     const rt = new LabRuntime(createDeps());
     runtimeRef.current = rt;
-    rt.setAccount(opts.hasAccount);
+    rt.setAccount(opts.hasAccount, opts.accountId);
     let offEngine: (() => void) | null = null;
     let dead = false;
 
@@ -165,7 +165,7 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
       rt.stop();
       if (runtimeRef.current === rt) runtimeRef.current = null;
     };
-    // `opts.hasAccount` é tratado no efeito abaixo, sem religar o runtime.
+    // a conta é tratada no efeito abaixo, sem religar o runtime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, config.labOn]);
 
@@ -183,8 +183,8 @@ export function useBearPatternLab(opts: { hasAccount: boolean }) {
   }, [config.labOn]);
 
   useEffect(() => {
-    runtimeRef.current?.setAccount(opts.hasAccount);
-  }, [opts.hasAccount, status.phase]);
+    runtimeRef.current?.setAccount(opts.hasAccount, opts.accountId);
+  }, [opts.hasAccount, opts.accountId, status.phase]);
 
   const getRngHealth = useCallback((sym: string): RngHealth | null => {
     return runtimeRef.current?.engine?.getRngHealth(sym) ?? null;

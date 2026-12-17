@@ -72,12 +72,23 @@ describe('useBearDiffer - caminhos de integração', () => {
 
     act(() => {
       mockObserver.emit('deriv.history', {
-        echo_req: { ticks_history: 'R_10' },
+        echo_req: { ticks_history: 'R_10', count: 5000 },
         history: { prices: [1234.561, 1234.562, 1234.563] },
       });
     });
 
     expect(result.current.engine.getDigits('R_10').length).toBeGreaterThan(0);
+  });
+
+  it('histórico pedido por outro módulo no mesmo canal não troca o buffer', () => {
+    const { result } = renderHook(() => useBearDiffer());
+    const history = (count: number, prices: number[]) => act(() => {
+      mockObserver.emit('deriv.history', { echo_req: { ticks_history: 'R_10', count }, history: { prices } });
+    });
+    history(5000, [1234.561, 1234.562, 1234.563]);
+    const own = [...result.current.engine.getDigits('R_10')];
+    history(2000, [1234.569]); // página antiga do laboratório que chegou atrasada
+    expect(result.current.engine.getDigits('R_10')).toEqual(own);
   });
 
   it('atualiza a conta ativa quando a corretora avisa', () => {

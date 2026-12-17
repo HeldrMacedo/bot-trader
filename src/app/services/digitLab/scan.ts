@@ -18,33 +18,35 @@ export function scanDigitSequences(digits: number[], keys: string[], opts: ScanO
   const out: DigitSeqStats[] = [];
   for (const key of keys) {
     const cycles = new Int32Array(1000), entries = new Int32Array(1000), wins = new Int32Array(1000), busts = new Int32Array(1000);
-    const winStake = new Float64Array(1000), lossStake = new Float64Array(1000);
+    const profit = new Float64Array(1000);
     // ciclo aberto: só entra nos totais quando fecha
     const level = new Int32Array(1000), oEntries = new Int32Array(1000), oWins = new Int32Array(1000);
-    const oWinStake = new Float64Array(1000), oLossStake = new Float64Array(1000);
+    const oProfit = new Float64Array(1000);
     const nextOk = new Int32Array(1000);
     const win = Array.from({ length: 10 }, (_, d) => outcomeOf(d, key));
+    const payout = opts.payoutFor(key);
+    const valid = payout !== null && Number.isFinite(payout) && payout > 0;
+    // stake e lucro de cada nível em centavos, como o papel: fração de centavo não pode virar "lucro > 0"
+    const stakes = Array.from({ length: opts.maxGales + 1 }, (_, k) => +Math.pow(opts.galeMult, k).toFixed(2));
+    const gains = stakes.map(s => (valid ? +(s * payout!).toFixed(2) : 0));
     for (let i = 2; i + 1 < n; i++) {
       const s = digits[i - 2] * 100 + digits[i - 1] * 10 + digits[i];
       if (i < nextOk[s]) continue;
       const k = level[s];
-      const stake = Math.pow(opts.galeMult, k);
       const w = win[digits[i + 1]];
       oEntries[s]++;
-      if (w) { oWins[s]++; oWinStake[s] += stake; } else oLossStake[s] += stake;
+      if (w) { oWins[s]++; oProfit[s] += gains[k]; } else oProfit[s] -= stakes[k];
       nextOk[s] = i + 1 + GAP;
       if (w || k >= opts.maxGales) {
         cycles[s]++;
         if (!w) busts[s]++;
         entries[s] += oEntries[s]; wins[s] += oWins[s];
-        winStake[s] += oWinStake[s]; lossStake[s] += oLossStake[s];
-        level[s] = 0; oEntries[s] = 0; oWins[s] = 0; oWinStake[s] = 0; oLossStake[s] = 0;
+        profit[s] += oProfit[s];
+        level[s] = 0; oEntries[s] = 0; oWins[s] = 0; oProfit[s] = 0;
       } else {
         level[s] = k + 1;
       }
     }
-    const payout = opts.payoutFor(key);
-    const valid = payout !== null && Number.isFinite(payout) && payout > 0;
     for (let s = 0; s < 1000; s++) {
       if (!cycles[s]) continue;
       const e = entries[s];
@@ -52,7 +54,8 @@ export function scanDigitSequences(digits: number[], keys: string[], opts: ScanO
         seq: String(s).padStart(3, '0'), key, cycles: cycles[s], entries: e, wins: wins[s], busts: busts[s],
         accuracy: e ? wins[s] / e : null,
         wilson: e ? wilsonLowerBound(wins[s], e, z) : null,
-        profit: valid ? winStake[s] * payout! - lossStake[s] : null,
+        // a soma volta a centavos: tira o ruído de ponto flutuante (e o -0)
+        profit: valid ? Math.round(profit[s] * 100) / 100 || 0 : null,
       });
     }
   }

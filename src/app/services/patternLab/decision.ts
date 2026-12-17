@@ -60,6 +60,8 @@ export interface OperatorTickCtx {
   now: string;
   /** Contador monotônico de ticks do sym. */
   seq: number;
+  /** Epoch (s) do tick. */
+  epoch?: number;
   /** Metadados do item 18; chamado só quando uma entrada é liquidada. */
   metaFor(sel: OperatorSelection): LabTradeMeta;
   /** REAL: pede a entrada à ponte; false = recusada (nada fica pendente). */
@@ -85,6 +87,10 @@ export interface OperatorState {
   skippedNoPayout: number;
   stopReason: string | null;
   cycle: OperatorParams | null;
+  /** Epoch do tick da última liquidação: a próxima ocorrência só vale depois dele (D2), inclusive ao recarregar. */
+  entryEpoch?: number | null;
+  /** Último tick gasto da seleção (`spentUntil`): com o loss virtual ligado o ZERAR não o apaga, ao contrário do `entryEpoch`. */
+  spentEpoch?: number | null;
 }
 
 export type OperatorPhase = 'idle' | 'waiting' | 'pending' | 'stopped';
@@ -99,6 +105,8 @@ interface Pending {
   entryDigit: number;
   meta: LabTradeMeta;
 }
+
+const targetId = (s: OperatorSelection): string => `${s.sym}|${s.key}|${s.pattern}`;
 
 const MIN_PATTERN = 4;
 const MAX_PATTERN = 8;
@@ -119,23 +127,34 @@ export class PaperOperator {
   gateReason: string | null = null;
 
   private pending: Pending | null = null;
-  /** Última entrada REAL abortada por timeout (o contrato pode liquidar depois). */
   /**
+   * Última entrada REAL abortada por timeout (o contrato pode liquidar depois), com os parâmetros do ciclo dela.
    * `follow`: o resultado tardio ainda pode seguir o ciclo. Encerrar ciclo, trocar de modo ou ZERAR
    * desligam (o resultado vai só ao registro do real): senão ele ressuscitaria um ciclo encerrado.
    */
-  private aborted: { p: Pending; sel: OperatorSelection; follow: boolean } | null = null;
+  private aborted: { p: Pending; sel: OperatorSelection; cycle: OperatorParams | null; follow: boolean } | null = null;
   /** Últimos resultados (W/L) do contrato selecionado. */
   private results: boolean[] = [];
   /** Últimos dígitos crus do sym selecionado (padrões de dígito). */
   private digits: number[] = [];
   /** Ticks depois do tick de liquidação da última entrada. */
   private sinceEntry = Infinity;
+  private entryEpoch: number | null = null;
+  /** Epoch da última liquidação de cada alvo: trocar de seleção e voltar não libera os resultados de antes dela (D2). */
+  private lastEntry = new Map<string, number>();
+  /** Último tick recuperado por volatilidade: nada até ele conta para a formação, seja qual for o alvo. */
+  private gapEnd = new Map<string, number>();
+  private tickEpoch: number | null = null;
   /** Parâmetros congelados no início do ciclo: mudar a config no meio do gale não muda o ciclo. */
   private cycle: OperatorParams | null = null;
   private entrySeqs = new Map<string, number[]>();
   /** Formação barrada pela porta do loss virtual, liquidada (sem entrada) no próximo tick do sym. */
   private virtualPending = false;
+  /**
+   * Último tick gasto pela formação virtual (contada ou descartada) ou pela entrada de papel de cada alvo: vale para o
+   * manual e o automático (D2). A liquidação REAL fica fora: chega depois da validação sombra e tiraria formação válida.
+   */
+  private spent = new Map<string, number>();
 
   constructor(private ledger: PaperLedger, private realLedger: PaperLedger = new PaperLedger(0, true)) {}
 
@@ -145,7 +164,7 @@ export class PaperOperator {
   setMode(mode: LabMode): boolean {
     if (this.isLocked()) return false;
     if (mode !== this.mode) this.unfollowAborted();
-    if (mode !== this.mode) this.virtualPending = false;
+    if (mode !== this.mode) this.dropVirtual();
     this.mode = mode;
     this.gateReason = null;
     this.stopReason = null; // o stop do papel não vale no REAL (que olha o resultado REAL do dia) e vice-versa
@@ -154,6 +173,7 @@ export class PaperOperator {
 
   setAuto(on: boolean): void {
     if (on !== this.auto) this.unfollowAborted(); // o ciclo era da outra execução: o resultado tardio só entra no log (R11)
+    if (on !== this.auto) this.dropVirtual(); // a pendência é da seleção do manual; o automático troca de seleção sem passar por `select`
     this.auto = on;
   }
 
@@ -197,23 +217,57 @@ export class PaperOperator {
     const chk = this.checkSel(sel);
     if (!chk.ok) return chk;
     const pattern = chk.pattern;
-    this.selection = { sym: sel.sym, key: sel.key, pattern };
-    this.virtualPending = false;
+    const cur = this.selection;
+    const next = { sym: sel.sym, key: sel.key, pattern };
+    this.dropVirtual(); // ainda com o alvo antigo: os ticks da formação descartada ficam gastos para ele
+    if (!cur || targetId(cur) !== targetId(next)) {
+      this.freshStart();
+      this.entryEpoch = this.lastEntry.get(targetId(next)) ?? null; // vale quando o histórico chegar por `prime`
+    }
+    this.selection = next;
     this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
     this.digits = recentDigits.slice(-MAX_PATTERN);
-    this.sinceEntry = Infinity;
     this.stopReason = null;
     return { ok: true };
   }
 
   clear(): { ok: true } | { ok: false; reason: string } {
     if (this.isLocked()) return { ok: false, reason: 'Ciclo em andamento: termine o gale antes de limpar.' };
+    this.dropVirtual();
     this.selection = null;
     this.results = [];
     this.digits = [];
-    this.virtualPending = false;
     return { ok: true };
   }
+
+  /**
+   * Descarta a formação virtual que esperava o tick seguinte. Os ticks dela não formam o padrão de novo
+   * (D2): sem isso, um padrão repetitivo (LLLL) voltaria a ficar pendente no tick seguinte.
+   */
+  dropVirtual(sym?: string): void {
+    if (!this.virtualPending || (sym && this.selection?.sym !== sym)) return;
+    this.virtualPending = false;
+    this.spendFormation();
+  }
+
+  private spendFormation(): void {
+    this.markEntry();
+    if (this.selection && this.tickEpoch !== null) this.spent.set(targetId(this.selection), this.tickEpoch);
+  }
+
+  /** Formação virtual do sym esperando o tick seguinte. */
+  hasVirtual(sym: string): boolean { return this.virtualPending && this.selection?.sym === sym; }
+
+  /** Formação contada (ou descartada) fora do operador, no automático: os ticks até `epoch` não formam de novo no manual (D2). */
+  spendTicks(id: string, epoch: number): void {
+    if (!Number.isFinite(epoch)) return; // LIMPAR já apagou os ticks
+    this.spent.set(id, epoch);
+    this.lastEntry.set(id, epoch);
+    if (this.selection && targetId(this.selection) === id) this.entryEpoch = epoch; // o `sinceEntry` sai no `prime`, na volta ao manual
+  }
+
+  /** Último tick gasto pelo alvo, no manual ou no automático; null = nenhum. */
+  spentUntil(id: string): number | null { return this.spent.get(id) ?? null; }
 
   /** Há entrada aberta (papel aguardando o tick, ou real aguardando a Deriv). */
   hasPending(): boolean { return this.pending !== null; }
@@ -225,7 +279,7 @@ export class PaperOperator {
   endCycle(): boolean {
     if (this.pending) return false;
     this.unfollowAborted();
-    this.virtualPending = false;
+    this.dropVirtual();
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -249,6 +303,8 @@ export class PaperOperator {
       skippedNoPayout: this.skippedNoPayout,
       stopReason: paper ? this.stopReason : null,
       cycle: paper ? this.cycle : null,
+      entryEpoch: this.entryEpoch,
+      spentEpoch: this.selection ? this.spentUntil(targetId(this.selection)) : null,
     };
   }
 
@@ -271,7 +327,10 @@ export class PaperOperator {
     this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
     this.results = [];
     this.digits = [];
-    this.sinceEntry = Infinity;
+    this.freshStart();
+    this.entryEpoch = typeof s.entryEpoch === 'number' && Number.isFinite(s.entryEpoch) ? s.entryEpoch : null;
+    if (this.entryEpoch !== null) this.lastEntry.set(targetId(this.selection), this.entryEpoch);
+    if (typeof s.spentEpoch === 'number' && Number.isFinite(s.spentEpoch)) this.spent.set(targetId(this.selection), s.spentEpoch);
     this.galeLevel = gale;
     this.cycle = gale > 0 && cycleOk ? { ...(cyc as OperatorParams) } : null;
     // sem os parâmetros do ciclo o gale não pode continuar com o stake certo: recomeça no nível 0
@@ -295,19 +354,35 @@ export class PaperOperator {
     this.cycle = null;
   }
 
-  /** Reabastece o buffer de resultados da seleção restaurada (só se estiver vazio). */
-  prime(sym: string, recentDigits: number[]): void {
+  /** Histórico do sym trocado (carga ou lacuna preenchida): os buffers da seleção seguem os últimos ticks dele. */
+  prime(sym: string, ticks: { epoch: number; digit: number }[]): void {
     const sel = this.selection;
-    if (!sel || sel.sym !== sym || this.results.length > 0) return;
-    this.results = recentDigits.slice(-MAX_PATTERN).map(d => outcomeOf(d, sel.key));
-    this.digits = recentDigits.slice(-MAX_PATTERN);
+    if (!sel || sel.sym !== sym) return;
+    const recent = ticks.slice(-MAX_PATTERN);
+    this.digits = recent.map(t => t.digit);
+    this.results = this.digits.map(d => outcomeOf(d, sel.key));
+    this.tickEpoch = recent.length ? recent[recent.length - 1].epoch : null;
+    const from = Math.max(this.entryEpoch ?? -Infinity, this.gapEnd.get(sym) ?? -Infinity);
+    this.sinceEntry = from === -Infinity ? Infinity : recent.filter(t => t.epoch > from).length;
   }
 
-  /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção. */
-  resetCycle(): void {
+  /** Lacuna preenchida: tick recuperado não conta para a formação; o padrão se forma de novo com os ao vivo. */
+  restartFormation(sym: string, epoch: number): void {
+    this.gapEnd.set(sym, epoch);
+    if (this.selection?.sym === sym) this.sinceEntry = 0;
+  }
+
+  /** A entrada de papel perdeu o tick seguinte (lacuna): sai sem resultado, e o gale continua no nível dela. */
+  dropPending(): void {
+    if (!this.pending || this.pending.external) return;
+    this.pending = null;
+    this.markEntry();
+  }
+
+  /** ZERAR PAPEL: descarta ciclo, pendência e stop; mantém a seleção e, com `keepSpent` (loss virtual ligado), os ticks já gastos. */
+  resetCycle(keepSpent = false): void {
     this.unfollowAborted();
     this.pending = null;
-    this.virtualPending = false;
     this.galeLevel = 0;
     this.curStake = 0;
     this.cycle = null;
@@ -317,10 +392,12 @@ export class PaperOperator {
     this.busts = 0;
     this.skippedNoPayout = 0;
     // entrySeqs fica: a taxa do controle não zera com ZERAR PAPEL (D30).
-    this.sinceEntry = Infinity;
+    if (this.virtualPending) { this.dropVirtual(); return; }
+    this.freshStart();
+    if (keepSpent && this.selection) this.entryEpoch = this.spentUntil(targetId(this.selection)); // quem chama refaz com `prime`
   }
 
-  /** Entradas do par nos últimos `n` ticks do sym (D10: base da taxa do controle). */
+  /** Entradas de papel do par nos últimos `n` ticks do sym (D10: base da taxa do controle). */
   entriesInLast(sym: string, key: string, seq: number, n: number): number {
     const list = this.entrySeqs.get(`${sym}|${key}`);
     if (!list) return 0;
@@ -331,6 +408,7 @@ export class PaperOperator {
   onTick(sym: string, digit: number, ctx: OperatorTickCtx): LabTradeRecord | null {
     const sel = this.selection;
     if (!sel || sel.sym !== sym) return null;
+    this.tickEpoch = ctx.epoch ?? null;
     const win = outcomeOf(digit, sel.key);
     this.results.push(win);
     if (this.results.length > MAX_PATTERN) this.results.shift();
@@ -344,7 +422,7 @@ export class PaperOperator {
     if (this.virtualPending) {
       // formação barrada pela porta: este tick é o resultado virtual, como o tick de liquidação (D2)
       this.virtualPending = false;
-      this.sinceEntry = 0;
+      this.spendFormation();
       ctx.onVirtual?.(sel, win);
       return null;
     }
@@ -363,15 +441,21 @@ export class PaperOperator {
     const chk = this.checkSel(sel);
     if (!chk.ok) return chk;
     const cur = this.selection;
+    const curEpochs = [this.entryEpoch, this.tickEpoch] as const;
     if (this.galeLevel > 0) {
       if (!cur || cur.sym !== sel.sym || cur.key !== sel.key || cur.pattern !== chk.pattern) {
         return { ok: false, reason: 'Ciclo em andamento: o alvo fica travado até o fim do gale.' };
       }
     } else {
       this.selection = { sym: sel.sym, key: sel.key, pattern: chk.pattern };
+      const id = targetId(this.selection);
+      if (!cur || targetId(cur) !== id) this.entryEpoch = this.lastEntry.get(id) ?? null; // o limite gravado é o do alvo novo
       this.stopReason = null;
     }
-    return this.openEntry(this.selection!, digit, ctx) ? { ok: true } : { ok: false, reason: this.gateReason ?? 'Entrada não aberta.' };
+    this.tickEpoch = ctx.epoch ?? null; // o `onTick` deste tick ainda viu a seleção anterior
+    if (this.openEntry(this.selection!, digit, ctx)) return { ok: true };
+    if (this.aborted?.follow) { this.selection = cur; [this.entryEpoch, this.tickEpoch] = curEpochs; } // recusada: o ciclo ainda é da ordem em timeout
+    return { ok: false, reason: this.gateReason ?? 'Entrada não aberta.' };
   }
 
   /** REAL: a Deriv liquidou a entrada pendente. */
@@ -380,7 +464,7 @@ export class PaperOperator {
     const sel = this.selection;
     if (!p || !p.external || !sel) return null;
     this.pending = null;
-    this.sinceEntry = 0;
+    this.markEntry();
     const rec = this.realLedger.add({
       t: res.now, mode: 'REAL', sym: sel.sym, key: sel.key, pattern: sel.pattern,
       galeLevel: p.galeLevel, baseStake: p.baseStake, stake: res.stake, payout: p.payout,
@@ -396,9 +480,9 @@ export class PaperOperator {
     if (reason) this.gateReason = `Compra recusada pela Deriv: ${reason}`;
     // timeout: o contrato pode liquidar depois (`restoreAborted`); erro de compra não deixa nada a esperar
     this.aborted = null;
-    if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection, follow: true };
+    if (maybeSettlesLater && this.selection) this.aborted = { p: this.pending, sel: this.selection, cycle: this.cycle, follow: true };
     this.pending = null;
-    this.sinceEntry = 0;
+    this.markEntry();
   }
 
   /**
@@ -410,8 +494,10 @@ export class PaperOperator {
     if (!a || !a.follow || this.pending || this.mode !== 'REAL' || this.galeLevel !== a.p.galeLevel) return false;
     if (this.selection && (this.selection.sym !== a.sel.sym || this.selection.key !== a.sel.key || this.selection.pattern !== a.sel.pattern)) return false;
     this.aborted = null;
+    this.virtualPending = false; // a formação veio com o contrato ainda aberto: não é do nível 0
     if (!this.selection) this.selection = a.sel;
     this.pending = a.p;
+    this.cycle = a.cycle; // uma entrada recusada nesse meio-tempo pode ter posto a config de agora
     return true;
   }
 
@@ -427,16 +513,33 @@ export class PaperOperator {
     });
   }
 
-  private unfollowAborted(): void {
-    if (this.aborted) this.aborted.follow = false;
+  /** O resultado tardio da ordem em timeout (todas, ou só a seleção que casa) não segue mais o ciclo. */
+  unfollowAborted(match?: (sel: OperatorSelection) => boolean): void {
+    if (this.aborted && (!match || match(this.aborted.sel))) this.aborted.follow = false;
   }
 
   // ── interno ──
 
+  /** O tick atual fecha uma entrada: a próxima ocorrência começa depois dele (D2). */
+  private markEntry(): void {
+    this.sinceEntry = 0;
+    this.entryEpoch = this.tickEpoch;
+    if (!this.selection || this.tickEpoch === null) return;
+    // resultado REAL tardio: o automático pode ter contado formações depois do último tick visto pelo operador
+    this.entryEpoch = Math.max(this.tickEpoch, this.lastEntry.get(targetId(this.selection)) ?? -Infinity);
+    this.lastEntry.set(targetId(this.selection), this.entryEpoch);
+  }
+
+  /** Nenhuma entrada anterior a respeitar. */
+  private freshStart(): void {
+    this.sinceEntry = Infinity;
+    this.entryEpoch = null;
+  }
+
   private settle(sel: OperatorSelection, digit: number, win: boolean, ctx: OperatorTickCtx): LabTradeRecord {
     const p = this.pending!;
     this.pending = null;
-    this.sinceEntry = 0; // este tick é o tick da entrada: a próxima ocorrência tem de começar depois dele
+    this.spendFormation(); // este tick é o tick da entrada: a próxima ocorrência tem de começar depois dele
     const profit = win ? +(p.stake * p.payout).toFixed(2) : -p.stake;
     const rec = this.ledger.add({
       t: ctx.now, mode: 'PAPEL', sym: sel.sym, key: sel.key, pattern: sel.pattern,
@@ -509,7 +612,7 @@ export class PaperOperator {
       if (!ok) {
         // o executor recusou entre a porta e o envio: sem motivo o ciclo ficaria mudo
         this.gateReason = 'A ordem real foi recusada pela execução (ordem anterior aberta, conta ou trava mudou): se persistir, use Encerrar ciclo.';
-        this.sinceEntry = 0;
+        this.markEntry();
         return false;
       }
     }
@@ -517,11 +620,13 @@ export class PaperOperator {
       external: real, stake, baseStake: cp.stake, galeLevel: this.galeLevel, payout: ctx.payout,
       entryDigit: digit, meta,
     };
-    const pair = `${sel.sym}|${sel.key}`;
-    const list = this.entrySeqs.get(pair) ?? [];
-    list.push(ctx.seq);
-    if (list.length > 600) list.splice(0, list.length - 600);
-    this.entrySeqs.set(pair, list);
+    if (!real) { // só o papel: é o lado comparado com o controle (D41)
+      const pair = `${sel.sym}|${sel.key}`;
+      const list = this.entrySeqs.get(pair) ?? [];
+      list.push(ctx.seq);
+      if (list.length > 600) list.splice(0, list.length - 600);
+      this.entrySeqs.set(pair, list);
+    }
     ctx.onEntryOpened?.(sel, this.galeLevel);
     return true;
   }

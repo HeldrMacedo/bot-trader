@@ -10,7 +10,7 @@
 
 **Spec:** [REVISAO_LABORATORIO_WL.md](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md), itens **R12 a R18** e "Validação e ordem proposta para o PR"; [LABORATORIO_PADROES.md](../../doc_laboratorio_wl/LABORATORIO_PADROES.md), itens 5.3, 5.4, 7, 12, 13 e 19.
 
-**Estado:** Tarefas 1 a 7 concluídas em 2026-12-16, com a revisão do Codex aplicada. Falta a Tarefa 8 (homologação, feita por uma pessoa em conta virtual); C1 e C2 seguem sobre as premissas, à espera do cliente. Os diffs abaixo são os do plano; o que mudou na execução está nos logs. **Dependia de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
+**Estado:** Tarefas 1 a 7 concluídas em 2026-12-16, com três rodadas de revisão do Codex aplicadas (a última em 2026-12-17). Da Tarefa 8 foi feito o que não exige conta (ver "Homologação" no log); falta o resto, com uma pessoa em conta virtual; C1 e C2 seguem sobre as premissas, à espera do cliente. Os diffs abaixo são os do plano; o que mudou na execução está nos logs. **Dependia de** [execução REAL](../completed/2026-12-15-lab-execucao-real.md) e [persistência](../completed/2026-12-15-lab-persistencia-real.md). As Tarefas 3 e 4 partem de duas decisões de produto (abaixo).
 
 ## Decisões de produto (confirmar com o cliente)
 
@@ -819,9 +819,9 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 **Papel (sem ordem na Deriv)**
 - [ ] 2 h no modo W/L com descoberta ligada: candidatos avançam, nenhuma *long task* acima de 50 ms no painel Performance, e a aba Network não mostra nenhum `buy`.
 - [ ] Conferência visual dos cards, abas e selos nos dois modos, com a janela larga e estreita.
-- [ ] 30 min com loss virtual em duas volatilidades: contadores separados e entrada só em N.
+- [x] 30 min com loss virtual em duas volatilidades: contadores separados e entrada só em N.
 - [ ] Modo Dígitos por alguns dias, comparado com a aba Controle.
-- [ ] LIMPAR por volatilidade, por contrato e tudo: a tela esvazia na hora e o resultado REAL continua.
+- [ ] LIMPAR por volatilidade, por contrato e tudo: a tela esvazia na hora e o resultado REAL continua. Ficam de propósito os padrões fixados e, no LIMPAR por contrato, os ticks e os REPROVADOS em quarentena.
 
 **REAL em conta virtual**
 - [ ] 1 h no automático. O esperado é `Aguardando padrão validado`.
@@ -846,6 +846,23 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 | 2026-12-16 | 1 a 6 | Feitas com TDD. Além do plano: com o worker ocupado, a config e a carga novas esperavam o próximo tick (Tarefa 1); teste do manual que cai no meio do gale (Tarefa 3). |
 | 2026-12-16 | 7 | Cópia limpa com MySQL descartável: `npm ci`, `prisma generate`, `db push`, build e 1.964 testes ok. As cinco rotas abrem e recebem ticks; em `/laboratorio-wl` nenhum pedido de ticks antes de ligar, sete depois, nenhum `buy`. O build falhava, já na `main`, porque `vitest.score.config.ts` trazia o `vitest.config.ts` para a checagem de tipos: corrigido no `tsconfig.json`. O build também exige `RESEND_API_KEY` (registrado no `CLAUDE.md`). |
 | 2026-12-16 | Revisão | Codex (`gpt-6.3-astra`, esforço médio): 3 críticos, 6 importantes, 3 menores. Corrigidos com teste: gerado removido do livro continuava o gale REAL; a elegibilidade não era conferida no envio; APROVADO sem margem aceitava confirmação; a confirmação valia para outro padrão; queda só do canal público deixava todos os módulos sem ticks; resultado de ticks substituídos indicava candidatos; desconectar a conta não refazia o ranking; LIMPAR uma volatilidade descartava a análise de outra; payout fixo refazia à toa. Os menores que ficaram estão na dívida 51. |
+| 2026-12-16 | 8, preparo | `npm test` 2.023 ok, lint sem erro, `tsc` limpo e build de produção ok em cópia limpa. Com o Node 16 ativo os testes e o lint nem abrem: usar Node 20.12 ou mais novo. |
+| 2026-12-16 | Revisão 2 | Codex (`gpt-6.3-astra`, esforço médio), quatro passadas sobre as correções da revisão anterior e as mudanças de loss virtual e dígitos. Corrigidos com teste falhando antes: resultado tardio retomava o gale REAL depois de trocar de família, desativar o contrato ou soltar o padrão; confirmação do item 12 valia em outra conta; ordem saía sem payout atual ou com o stop atingido durante o registro; gale de contrato desativado ficava preso ou usava payout velho; formação com o contrato REAL aberto contava loss virtual; gravação ou carga iniciada antes do LIMPAR devolvia ticks; LIMPAR tudo apagava o papel gravado; assinatura de ticks perdida ou duplicada na reconexão; aprovação gravada incoerente era aceita. Ficou a dívida 53. |
+| 2026-12-16 | 8, papel sem conta | Ver "Homologação". Três defeitos achados no navegador e corrigidos: histórico parava em 2.000 ticks (a Deriv devolve no máximo 2.000 por pedido, o código pedia 5.000 e entendia que tinha acabado) e podia ficar com buraco depois de uma ausência; balões de ajuda escondidos criavam rolagem horizontal; gravar o histórico de uma vez travava a tela por até 105 ms por volatilidade. Dívida 54 aberta. |
+| 2026-12-17 | Revisão 3 | Codex (`gpt-6.3-astra`, esforço médio), sobre tudo o que estava sem commit, incluindo os três consertos da homologação. Primeira passada: 3 críticos, 5 importantes, 1 menor. Corrigidos com teste falhando antes: gale de ordem em timeout usava o stake da config nova; outro padrão recusado durante o timeout encerrava o ciclo dela; aprovação gravada com menos de 50 entradas liberava o REAL; pedido de histórico perdido na queda travava a carga; LIMPAR e desligar no meio da gravação devolvia ticks apagados; falha ao gravar a primeira página apagava o histórico salvo; payout da conta anterior valia depois da troca de conta; assinatura perdida nunca era encerrada; balão de ajuda cortado na borda. Segunda passada, sobre essas correções: 3 importantes e 2 menores, também corrigidos (lacuna que cresce enquanto o pedido espera; laço duplicado na Home; histórico do laboratório aceito pelo Differ; pedido depois de cancelar; runtime que voltava a `ready` depois de desligado). Terceira passada: 1 importante (computador suspenso com o pedido pendente deixava lacuna), corrigido do mesmo jeito; essa última correção não voltou ao Codex. |
+| 2026-12-17 | 8 | `npm test` 2.044 ok, lint sem erro, `tsc` limpo. Nenhum item novo do roteiro foi cumprido: o que falta exige conta virtual e uma pessoa. O balão de ajuda foi conferido só em teste, não no navegador. |
+
+### Homologação
+
+Build de produção em cópia limpa, MySQL descartável, Chrome sem janela, ticks reais da Deriv, **sem conta conectada**. Sem conta não há payout, então não há validação, entrada em papel nem indicação de dígitos. Nenhum item do roteiro foi marcado nessa sessão. Em 2026-12-17 viu-se que o canal público responde `proposal` sem conta, e o item de loss virtual foi cumprido assim.
+
+| Item | Feito por | Resultado | O que falta |
+|---|---|---|---|
+| 2 h no W/L com descoberta | Claude, 20 min em Gerados e 8 min em Ranking | Nenhuma *long task* acima de 50 ms depois da carga; depois da correção, nenhuma na carga também. Nenhum `buy` nem `proposal`. Sem erro no console | 2 h com conta, vendo candidato avançar |
+| Conferência visual | Claude, 1.600 e 390 px, as seis abas do W/L e o modo Dígitos | Abrem sem erro e sem rolagem horizontal depois da correção | Selos, validados e linhas de dígito preenchidas |
+| Loss virtual em duas volatilidades | Claude, 2026-12-17, 30 min em R_100 e R_75, fora da página, com ticks e payouts reais | Cumprido: contadores separados e entrada só em N, sem divergência em 5.418 ticks ([log do plano](../completed/2026-12-10-loss-virtual-laboratorio-wl.md)) | Nada. A tela com contagem andando pode ser vista junto com a conferência visual |
+| LIMPAR | Claude, por contrato, R_100 e tudo | Tela e IndexedDB esvaziam na hora; por contrato os ticks ficam; o papel gravado continua | Resultado REAL preservado |
+| Dígitos por alguns dias e todos os de REAL | — | Não feitos | Pessoa, em conta virtual |
 
 ## Log de decisões
 
@@ -854,4 +871,7 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 | 2026-12-15 | R17: os métodos vazios da ponte são removidos, não só recomentados. |
 | 2026-12-15 | Ao desligar o laboratório os ticks não são desassinados: a assinatura é compartilhada por `DerivService` com os outros módulos. |
 | 2026-12-16 | No manual REAL só a confirmação do próprio padrão libera o que não está APROVADO com margem > 0; o gale aberto, sozinho, não libera mais. APROVADO que perdeu a margem espera ela voltar: já passou pela prova, então não é o caso do item 12. |
+| 2026-12-16 | Ordem em timeout: trocar de família, desativar o contrato ou soltar o padrão, sem gale aberto, faz o resultado tardio só entrar no log e no stop. Com gale aberto o ciclo segue, e só o resultado diz em que nível. |
+| 2026-12-17 | O payout é da conta: trocar de conta apaga os coletados e recomeça a coleta. Até o novo chegar, nenhuma ordem REAL sai. |
+| 2026-12-16 | A confirmação do item 12 é do par conta × padrão, e só vale em resposta ao aviso daquela conta. |
 | 2026-12-16 | Padrão removido do livro pelo usuário volta a ser padrão da janela e aceita a confirmação do item 12. REPROVADO não pode ser removido durante a quarentena. |

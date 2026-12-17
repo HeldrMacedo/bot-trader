@@ -85,6 +85,10 @@ export class DerivService {
   private pendingResubscribes = new Map<string, any>();
   /** Assinaturas do canal público a refazer na reconexão; saem daqui quando a Deriv confirma. */
   private marketPendingResubscribes = new Map<string, any>();
+  /** Assinaturas do canal público pedidas e ainda sem resposta; `sent` = já saiu por um socket (não está na fila). */
+  private marketSubscribing = new Map<string, { payload: any; promise: Promise<any>; sent: boolean }>();
+  /** Encerra cada pedido já enviado pelo canal público e ainda sem resposta (queda ou prazo): senão a promessa ficaria aberta para sempre. */
+  private marketInFlight = new Set<(error: { code: string; message: string }) => void>();
   private currentAccount: AccountInfo | null = null;
   private balanceSubscriptionId: string | null = null;
   private reconnectTimeout: NodeJS.Timeout | null = null;
@@ -656,6 +660,7 @@ export class DerivService {
 
     this.dispatchMarketPendingResubscribes();
     this.dispatchPendingRequests();
+    this.marketSubscribing.forEach(s => { s.sent = true; }); // a fila acabou de sair por este socket
 
     if (this.marketPingInterval) {
       clearInterval(this.marketPingInterval);
@@ -705,12 +710,15 @@ export class DerivService {
       return;
     }
     this.marketSubscribes.forEach(payload => this.marketPendingResubscribes.set(JSON.stringify(payload), payload));
+    this.marketSubscribing.forEach((s, key) => { if (s.sent) this.marketPendingResubscribes.set(key, s.payload); });
     this.cleanupMarketWs();
     this.reconnectMarketWs();
   }
 
   public cleanupMarketWs() {
     this.marketSubscribes.clear();
+    this.marketSubscribing.forEach((s, key) => { if (s.sent) this.marketSubscribing.delete(key); }); // a resposta não vem mais
+    this.marketInFlight.forEach(fail => fail({ code: 'Disconnected', message: 'O canal de mercado caiu antes da resposta' }));
     this.marketWs = null;
     if (this.marketPingInterval) {
       clearInterval(this.marketPingInterval);
@@ -893,10 +901,23 @@ export class DerivService {
       const needAuthorize = this.checkNeedAuthorize(payload);
       const isMarket = this.isMarketRequest(payload);
 
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const stopWaiting = () => {
+        this.observer.removeById(listenerId);
+        clearTimeout(deadline);
+        this.marketInFlight.delete(fail);
+      };
+      const fail = (error: { code: string; message: string }) => { stopWaiting(); reject(error); };
+      const trackMarket = () => {
+        if (payload.forget !== undefined) return; // `disconnect` espera os `forget` para fechar: o prazo fecharia a conexão nova
+        this.marketInFlight.add(fail);
+        deadline = setTimeout(() => fail({ code: 'Timeout', message: 'Sem resposta da corretora' }), 20000);
+      };
+
       const listenerId = this.observer.on("message", (data) => {
 
         if (data.req_id === reqId) {
-          this.observer.removeById(listenerId);
+          stopWaiting();
           data.error ? reject(data.error) : resolve(data);
         }
       });
@@ -904,8 +925,9 @@ export class DerivService {
       if (isMarket) {
         if (this.isMarketConnected) {
           this.marketWs!.send(JSON.stringify({ ...payload, req_id: reqId }));
+          trackMarket();
         } else {
-          this.queueRequest(payload, reqId, false, resolve, reject);
+          this.queueRequest(payload, reqId, false, resolve, reject, undefined, trackMarket);
         }
       } else {
         if (this.isConnected && (!needAuthorize || this.isAuthorized)) {
@@ -1022,7 +1044,8 @@ export class DerivService {
     needAuthorize: boolean,
     resolve: (value: any) => void,
     reject: (reason?: any) => void,
-    stillValid?: () => boolean
+    stillValid?: () => boolean,
+    onSent?: () => void
   ) {
     const isMarket = this.isMarketRequest(payload);
     const timeToCancel = setTimeout(() => {
@@ -1052,6 +1075,7 @@ export class DerivService {
           const targetWs = isMarket ? this.marketWs : this.ws;
           if (targetWs && targetWs.readyState === WebSocket.OPEN) {
             targetWs.send(JSON.stringify({ ...payload, req_id: reqId }));
+            onSent?.();
           }
         }
       },
@@ -1072,7 +1096,12 @@ export class DerivService {
       return Promise.resolve({ subscription: { id: 'existing' } });
     }
 
-    return this.send({ ...payload, subscribe: 1 })
+    // Pedido igual ainda sem resposta (dois módulos, ou módulo e reconexão): um só vai à Deriv.
+    const key = JSON.stringify(payload);
+    const inFlight = isMarket ? this.marketSubscribing.get(key) : undefined;
+    if (inFlight) return inFlight.promise;
+
+    const promise = this.send({ ...payload, subscribe: 1 })
       .then((response) => {
         if (response.subscription?.id) {
           subMap.set(response.subscription.id, payload);
@@ -1083,8 +1112,15 @@ export class DerivService {
         if (error.code === 'AlreadySubscribed') {
           return { subscription: { id: 'server_existing' } };
         }
+        // sem resposta no prazo (já enviado, não na fila): a reconexão refaz
+        if (error.code === 'Timeout' && this.marketSubscribing.get(key)?.sent) this.marketPendingResubscribes.set(key, payload);
         throw error;
+      })
+      .finally(() => {
+        if (this.marketSubscribing.get(key)?.promise === promise) this.marketSubscribing.delete(key);
       });
+    if (isMarket) this.marketSubscribing.set(key, { payload, promise, sent: this.isMarketConnected });
+    return promise;
   }
 
   private isMarketRequest(payload: Record<string, any>): boolean {

@@ -83,6 +83,41 @@ describe('análise de dígitos sem tick novo (R12)', () => {
     expect(d(e).patterns[0].profit).toEqual([null, null, null]);
   });
 
+  it('payout que some com o worker ocupado: o resultado antigo não indica candidatos', async () => {
+    const e = make();
+    e.clearPayouts();
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    await flush();
+    expect(h.calls).toHaveLength(2);
+    h.calls[1].resolve(computeDigitView(h.calls[1].input));
+    await flush();
+    expect(digitPatterns(e)).toEqual([]);
+  });
+
+  it('histórico máximo menor: a análise é refeita na hora, sem os ticks cortados', () => {
+    const e = new PatternLabEngine({ ...cfg, historyMax: 1200 }, { store: memoryTickStore(), now: () => 0, seed: 1 });
+    e.seed(SYM, ticks());
+    expect(d(e).ticks).toBe(1200);
+    e.updateConfig({ historyMax: 1000 });
+    expect(d(e).ticks).toBe(1000);
+  });
+
+  it('histórico máximo menor com o worker ocupado: o resultado dos ticks cortados não vale', async () => {
+    const e = make();
+    e.updateConfig({ historyMax: 1000 });
+    h.calls[0].resolve(computeDigitView(h.calls[0].input));
+    await flush();
+    expect(h.calls.map(c => c.input.digits.length)).toEqual([1200, 1000]);
+    expect(d(e).ticks).toBe(0);
+  });
+
+  it('carga que substitui o histórico tira da tela a análise anterior', () => {
+    const e = make(false);
+    expect(d(e).ticks).toBe(1200);
+    e.seed(SYM, []);
+    expect(d(e).ticks).toBe(0);
+  });
+
   it.each([['outra volatilidade', { sym: 'R_75' }], ['um contrato', { key: 'under:7' }]])('LIMPAR %s não descarta a análise em andamento', async (_n, filter) => {
     const e = make();
     await e.clearData(filter);

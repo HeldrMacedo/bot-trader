@@ -250,6 +250,7 @@ describe('log com entradas REAL', () => {
   it('mostra o modo REAL sem saldo e inclui no CSV', () => {
     const e = engineWith({ exec: 'manual' });
     e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }); // o aviso vem antes do confirmar
     e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }, { confirmUnvalidated: true });
     let ep = 70_000;
     [L, L, L, L].forEach(d => { (e as any).tickClock(); e.onTick({ sym: SYM, epoch: ep++, digit: d }); });
@@ -286,6 +287,7 @@ describe('resultado real na tela (#36)', () => {
     // padrão da 1ª linha do ranking exibido: é a que a tabela mostra
     const top = buildSymRanking(e.getView().syms[SYM], { topN: 5, contractFilter: null, maxGales: 2, galeMult: 2.1 }).exploratory[0];
     e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: top.key, pattern: top.pattern }); // o aviso vem antes do confirmar
     e.selectManual({ sym: SYM, key: top.key, pattern: top.pattern }, { confirmUnvalidated: true });
     let ep = 90_000;
     const digits = top.pattern.split('').map(c => (c === 'W' ? 5 : L));
@@ -326,6 +328,7 @@ describe('resumos do real na tela (#37)', () => {
   function withReal() {
     const e = engineWith({ exec: 'manual' });
     e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }); // o aviso vem antes do confirmar
     e.selectManual({ sym: SYM, key: KEY, pattern: 'LLLL' }, { confirmUnvalidated: true });
     let ep = 95_000;
     const run = (win: boolean) => {

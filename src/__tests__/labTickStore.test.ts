@@ -41,14 +41,24 @@ function suite(name: string, make: () => Promise<TickStore>) {
       expect(await s.last('R_50', 10)).toHaveLength(1);
     });
 
-    it('clear(sym) mantém os outros; clear() apaga tudo', async () => {
+    it('clear(sym) mantém os outros; clear() apaga todos os ticks e preserva o estado', async () => {
       const s = await make();
       await s.append([tk('R_10', 1), tk('R_50', 1)]);
       await s.clear('R_10');
       expect(await s.last('R_10', 5)).toEqual([]);
       expect(await s.last('R_50', 5)).toHaveLength(1);
+      await s.setState('papel', { saldo: 7 });
       await s.clear();
       expect(await s.last('R_50', 5)).toEqual([]);
+      expect(await s.getState('papel')).toEqual({ saldo: 7 });
+    });
+
+    it('replace troca só os ticks do sym', async () => {
+      const s = await make();
+      await s.append([tk('R_10', 1), tk('R_10', 2), tk('R_50', 1)]);
+      await s.replace('R_10', [tk('R_10', 8), tk('R_10', 9)]);
+      expect((await s.last('R_10', 10)).map(t => t.epoch)).toEqual([8, 9]);
+      expect(await s.last('R_50', 10)).toHaveLength(1);
     });
 
     it('estado: chave inexistente é undefined; set/get roundtrip', async () => {
@@ -68,6 +78,13 @@ suite('IndexedDB', async () => {
   return s;
 });
 suite('memória', async () => memoryTickStore());
+
+it('IndexedDB: replace que falha ao gravar mantém os ticks antigos', async () => {
+  const s = await openTickStore(uniq());
+  await s.append([tk('R_10', 1), tk('R_10', 2)]);
+  await expect(s.replace('R_10', [tk('R_10', 8), { sym: 'R_10', epoch: NaN, digit: 1 }])).rejects.toBeTruthy();
+  expect((await s.last('R_10', 10)).map(t => t.epoch)).toEqual([1, 2]);
+});
 
 describe('fallback', () => {
   it('sem indexedDB cai para memória, sinaliza e continua funcionando', async () => {

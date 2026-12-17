@@ -110,12 +110,18 @@ export class LabRealExecutor implements RealBridge {
     if (!this.deps.leaseHeld()) return 'Aguardando a trava exclusiva do REAL.';
     const waiting = this.deps.journal.block(this.deps.accountId()!);
     if (waiting) return waiting;
+    const stop = this.stopBlock();
+    if (stop) return stop;
+    if (this.open) return 'Operação em andamento.';
+    if (this.late) return 'Aguardando o contrato anterior liquidar na Deriv.';
+    return null;
+  }
+
+  private stopBlock(): string | null {
     const l = this.deps.limits();
     if (!l) return 'O laboratório ainda está carregando.';
     if (l.pnlToday <= -Math.abs(l.stopLoss)) return 'Stop Loss do REAL do laboratório atingido.';
     if (l.pnlToday >= Math.abs(l.stopWin)) return 'Stop Win do REAL do laboratório atingido.';
-    if (this.open) return 'Operação em andamento.';
-    if (this.late) return 'Aguardando o contrato anterior liquidar na Deriv.';
     return null;
   }
 
@@ -133,9 +139,9 @@ export class LabRealExecutor implements RealBridge {
   /** Registra e compra. Se a página fechou, o prazo passou ou a autorização caiu durante o registro, não compra. */
   private async place(e: Entry): Promise<{ contractId: number } | { error: string }> {
     e.id = await this.deps.journal.open(e.account, e.req);
-    // o registro é assíncrono: a conta e a posse podem ter mudado desde a porta
+    // o registro é assíncrono: conta, posse, padrão, payout e stops podem ter mudado desde a porta
     if (e.phase !== 'open' || this.deps.accountId() !== e.account || !this.deps.leaseHeld()) return { error: 'Ordem cancelada antes do envio.' };
-    const barred = this.deps.entryBlock();
+    const barred = this.deps.entryBlock() ?? this.stopBlock();
     if (barred) return { error: barred };
     return this.deps.port.buy({ sym: e.req.sym, contractType: DERIV_CONTRACT_TYPE[e.req.kind], barrier: e.req.barrier, stake: e.req.stake });
   }

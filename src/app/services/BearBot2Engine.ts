@@ -135,6 +135,8 @@ interface PaperPending {
   sym: string; kind: string; stake: number;
   digit: number; under: number; over: number;
   prevDigit: number; entryDigit: number;
+  /** Cotações na abertura: o contrato real também fica com o payout da compra. */
+  payouts: Record<string, number>;
 }
 
 export class BearBotEngine {
@@ -1647,6 +1649,7 @@ export class BearBotEngine {
       over: this.config.comboOver ?? 5,
       prevDigit: digits.length > 1 ? digits[digits.length - 2] : digits[digits.length - 1],
       entryDigit: digits[digits.length - 1],
+      payouts: { ...this.payouts },
     };
     return true;
   }
@@ -1655,7 +1658,7 @@ export class BearBotEngine {
     const p = this.paperPending;
     if (!p || p.sym !== sym) return;
     this.paperPending = null;
-    const r = this.evaluatePaper(sym, p.kind, p.stake, p, exitDigit, p.prevDigit, p.entryDigit);
+    const r = this.evaluatePaper(sym, p.kind, p.stake, p, exitDigit, p.prevDigit, p.entryDigit, p.payouts);
     // o TradeLog é do sym da pendência: o activeSym pode ter mudado com o lock ligado (#15)
     this.settlingSym = p.sym;
     try { this.settleContract(r.profit, r.isLoss, p.kind, r.exitDig, r.audit); } finally { this.settlingSym = null; }
@@ -1663,8 +1666,8 @@ export class BearBotEngine {
 
   private settlingSym: string | null = null;
 
-  private paperProfit(sym: string, ct: string, barrier: number, stake: number): number {
-    let ratio = this.getPayout(sym, ct, barrier);
+  private paperProfit(sym: string, ct: string, barrier: number, stake: number, payouts: Record<string, number>): number {
+    let ratio: number | null = payouts[`${sym}|${ct}|${barrier}`] ?? null;
     if (ratio === null) {
       ratio = 0.94;
       if (!this.paperPayoutWarned) {
@@ -1679,6 +1682,7 @@ export class BearBotEngine {
     sym: string, kind: string, stake: number,
     bar: { digit: number; under: number; over: number },
     exitDigit: number, prevDigit: number, entryDigit: number,
+    payouts: Record<string, number> = this.payouts,
   ) {
     const audit = {
       tick_previous: String(prevDigit),
@@ -1690,8 +1694,8 @@ export class BearBotEngine {
     if (kind === 'combo') {
       const minD = Math.min(bar.under, bar.over);
       const maxD = Math.max(bar.under, bar.over);
-      const p1 = exitDigit > maxD ? this.paperProfit(sym, 'DIGITOVER', maxD, stake) : -stake;
-      const p2 = exitDigit < minD ? this.paperProfit(sym, 'DIGITUNDER', minD, stake) : -stake;
+      const p1 = exitDigit > maxD ? this.paperProfit(sym, 'DIGITOVER', maxD, stake, payouts) : -stake;
+      const p2 = exitDigit < minD ? this.paperProfit(sym, 'DIGITUNDER', minD, stake, payouts) : -stake;
       const profit = +(p1 + p2).toFixed(2);
       // WIN only on real net gain (matches real combo settlement)
       return { profit, isLoss: profit <= 0, exitDig: exitDigit as number | null, audit };
@@ -1700,7 +1704,7 @@ export class BearBotEngine {
     const win = isWinCheck(exitDigit, kind, bar.digit, bar.under, bar.over);
     const k = kind.toLowerCase();
     const ct = k.includes('over') ? 'DIGITOVER' : k.includes('under') ? 'DIGITUNDER' : 'DIGITDIFF';
-    const profit = win ? this.paperProfit(sym, ct, bar.digit, stake) : -stake;
+    const profit = win ? this.paperProfit(sym, ct, bar.digit, stake, payouts) : -stake;
     return { profit, isLoss: !win, exitDig: exitDigit as number | null, audit };
   }
 

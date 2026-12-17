@@ -11,9 +11,9 @@
 
 Este modo **só analisa**: não opera.
 
-**Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam respostas do cliente a DG1, DG2, DG5, DG6 e DG8.
+**Estado:** concluído em 2026-12-16, com auditoria e revisão externa aplicadas. As dúvidas abertas com o cliente (DG1, DG2, DG5, DG6, DG8 e a nova DG11) passaram para o plano [Dígitos com entradas](../active/2026-12-11-digitos-com-entradas.md).
 
-> **2026-12-15: substituído em parte** pelo plano [Dígitos com entradas](2026-12-11-digitos-com-entradas.md). A tela deste plano (`DigitModePanel`, cards de destaque, "Outros padrões lucrativos", barras de consistência) foi removida, `digitRecoveryMult` não existe mais, o cálculo foi para um Web Worker e o modo opera em papel e REAL. O que continua daqui: a varredura, os três períodos e o aviso de amostra. A [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) achou na análise o R12 (dados antigos depois do LIMPAR); a correção está no plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md).
+> **2026-12-15: substituído em parte** pelo plano [Dígitos com entradas](../active/2026-12-11-digitos-com-entradas.md). A tela deste plano (`DigitModePanel`, cards de destaque, "Outros padrões lucrativos", barras de consistência) foi removida, `digitRecoveryMult` não existe mais, o cálculo foi para um Web Worker e o modo opera em papel e REAL. O que continua daqui: a varredura, os três períodos e o aviso de amostra. A [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) achou na análise o R12 (dados antigos depois do LIMPAR); a correção está no plano de [conformidade e homologação](../active/2026-12-15-lab-conformidade-homologacao.md).
 
 ---
 
@@ -184,8 +184,8 @@ O que as imagens mostram:
 - [x] README do Ultra 2 (seção do laboratório), `ARCHITECTURE.md` (novo `services/digitLab/` na camada de serviços puros) e `QUALITY_SCORE.md`.
 - [x] Confirmar que `architectureGuard.test.ts` cobre `services/digitLab/` (sem React e sem `window`). Se não cobrir, incluir.
 - [x] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
-- [-] ~~Gate manual: com conta conectada e `historyMax` 20.000, abrir o modo Dígitos numa volatilidade. Conferir as contas de um card à mão sobre o CSV de ticks e confirmar nenhuma long task > 50 ms no recálculo.~~ A tela conferida por este gate não existe mais; o que resta (papel por alguns dias, long tasks) está no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md), Tarefa 8.
-- [ ] Mover este plano para `completed/`.
+- [-] ~~Gate manual: com conta conectada e `historyMax` 20.000, abrir o modo Dígitos numa volatilidade. Conferir as contas de um card à mão sobre o CSV de ticks e confirmar nenhuma long task > 50 ms no recálculo.~~ A tela conferida por este gate não existe mais; o que resta (papel por alguns dias, long tasks) está no roteiro único do plano de [conformidade e homologação](../active/2026-12-15-lab-conformidade-homologacao.md), Tarefa 8.
+- [x] Mover este plano para `completed/`.
 
 ---
 
@@ -211,7 +211,7 @@ O que as imagens mostram:
 | DG6 | Proporção dos períodos Descoberta/Seleção/Validação? | Três partes iguais em número de ticks. |
 | DG7 | Critério de "resultados interessantes" × "outros lucrativos"? | Interessantes = 4 primeiros pela Seleção com Validação > 0; outros = os 10 seguintes com lucro > 0 na Seleção. Substituída por [SPEC_DIGITOS_COM_ENTRADAS.md](../../doc_laboratorio_wl/SPEC_DIGITOS_COM_ENTRADAS.md) (2026-12-11). |
 | DG8 | Por volatilidade ou somando todas? As imagens não citam a volatilidade. | Por volatilidade, como no W/L (independência por volatilidade, pedido também no plano do loss virtual). |
-| DG9 | O cliente vai querer **operar** as sequências (papel/real)? | Respondida: sim. Feito no plano [Dígitos com entradas](2026-12-11-digitos-com-entradas.md) (2026-12-11). |
+| DG9 | O cliente vai querer **operar** as sequências (papel/real)? | Respondida: sim. Feito no plano [Dígitos com entradas](../active/2026-12-11-digitos-com-entradas.md) (2026-12-11). |
 | DG10 | Amostra: com 20.000 ticks, cada sequência tem perto de 20 ciclos, longe dos cerca de 1.000 das imagens. O cliente aceita a amostra menor? | Aceito pelo desenvolvedor (2026-12-10), com aviso na tela e `digitMinCycles`. |
 
 ## Log de decisões
@@ -221,6 +221,10 @@ O que as imagens mostram:
 | 2026-12-10 | O modo por dígitos vive dentro do laboratório, reusa o histórico e os contratos e só analisa (não opera). |
 | 2026-12-10 | Amostra = histórico do laboratório (até 20.000 ticks por volatilidade), escolha do desenvolvedor. |
 | 2026-12-10 | A defesa contra resultado de sorte é a divisão cronológica em três períodos, com a Validação fora da amostra como resultado decisivo. A lição do 587 nas imagens vira regra da tela. |
+| 2026-12-16 | O corte do candidato é o tick em que o ranking chega do worker, não o do pedido: perde no máximo uma formação e nunca conta tick sem passar pela validação. |
+| 2026-12-16 | LIMPAR só por contrato não descarta a análise em andamento: os dígitos continuam, e o recálculo seguinte indicaria as mesmas sequências, com corte novo. |
+| 2026-12-16 | Recálculo periódico que vence com outro em andamento sai no tick seguinte (1–2 s). |
+| 2026-12-16 | O intervalo de 3 ticks depois de um resultado não é gravado no estado do papel: recarregar a página em menos de 3 ticks pode antecipar uma entrada em papel de sequência repetida (`000`). Não afeta o REAL, que sempre volta desligado. |
 
 ## Log de progresso
 
@@ -229,3 +233,4 @@ O que as imagens mostram:
 | 2026-12-10 | Imagens analisadas e regras resumidas. Design aprovado pelo desenvolvedor. Execução não iniciada. |
 | 2026-12-10 | Tarefas 1–6 implementadas com TDD. Desvios do plano: (1) os ciclos não se sobrepõem **por sequência × contrato** (cada sequência é uma estratégia própria); (2) o hook expõe `getDigitView(sym, force)`, como o `getRngHealth`, em vez de estado `digitView` e da ação `analyzeDigits`; (3) o analisador também recalcula quando o tamanho do histórico muda sem tick ao vivo (carga, LIMPAR) e quando o payout real aparece ou some: o engine ganhou `getTickSeq`, `getHistorySize` e `getPayout`; (4) "Consistência financeira" mostra as 5 primeiras da Seleção, onde aparecem os casos que caíram na validação; (5) o lucro do card é o do histórico inteiro, como nas imagens, com o da Validação logo abaixo. Achados no caminho: `configure` descartava o cache a cada leitura; `outcomeOf` por tick deixava a análise lenta (tabela por contrato). `architectureGuard` agora cobre `services/digitLab/`. Medido: 20 mil ticks × 3 contratos em 21–29 ms isolado. Pendente: gate manual com conta conectada. |
 | 2026-12-15 | Conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) e o plano de 2026-12-11: marcado como substituído em parte, DG9 respondida, gate cancelado (tela removida). Pode ir para `completed/` quando as DG abertas forem respondidas ou passadas ao plano de 2026-12-11. |
+| 2026-12-16 | Auditoria contra o plano e o spec vigente, e revisão externa (ChatGPT, `gpt-6.3-astra`, esforço medium): 16 achados. Nove corrigidos com teste falhando antes: lucro zero contado como positivo por arredondamento (2); candidato indicado depois de o payout real sumir; ranking que ainda contava ticks cortados ao reduzir `historyMax`; ranking antigo na tela depois de nova carga; status APROVADO restaurado sem o registro da aprovação; seleção restaurada que usava os dígitos da primeira carga; sequência de dígito que seguia operando depois de trocar de modo no meio do gale; card que culpava o histórico curto com a cota cheia. Um era só de documentação. Um virou dúvida (DG11). Quatro ficaram como estão (log de decisões). Um ficou registrado como dívida 52. Uma segunda passada do mesmo modelo, só sobre as correções, achou mais três casos: dois corrigidos com teste (arredondamento por entrada e não no total; aprovação gravada pela metade) e um recusado (LIMPAR não apaga os últimos ticks que o operador guarda, decisão de 2026-12-16 do [loss virtual](2026-12-10-loss-virtual-laboratorio-wl.md)). Essas duas últimas correções não passaram por nova revisão externa. `npm test`: 1997/1997; lint sem erro. |

@@ -1915,6 +1915,19 @@ git commit -m "feat(pattern-lab): REAL para sequências de dígito APROVADAS (fa
 | 2026-12-12 | Dívida 45 | 35ff687, 0371585, 5e66a11 | Runner da descoberta injetado (`LabDeps.discovery`); sai `manualSym`, `manualSymLocked` e `manualSelection`; views em `labViews.ts` (engine ~1.570 → ~1.280 linhas) |
 | 2026-12-15 | Revisão | — | Conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md): R02, R05 e R12 reabrem as Tarefas 10, 8 e 7; correções nos planos de 2026-12-15 |
 
+## Decisões em aberto com o cliente
+
+Vieram do plano [modo de análise por dígitos](../completed/2026-12-10-modo-digitos-laboratorio.md), concluído em 2026-12-16.
+
+| # | Dúvida | O que vale até a resposta |
+|---|--------|---------------------------|
+| DG1 | "Esquecida" muda alguma regra (por exemplo, só entrar quando a sequência está há muitos ticks sem sair)? | É só o nome do modo; não há regra de atraso. |
+| DG2 | O tamanho da sequência é sempre 3? | Fixo em 3. |
+| DG5 | Payout real da Deriv ou o hipotético de 23% das imagens? | Payout real, com opção de fixar um valor (só análise: desliga a indicação). |
+| DG6 | Proporção dos períodos Descoberta/Seleção/Validação? | Três partes iguais em número de ticks. |
+| DG8 | Por volatilidade ou somando todas? | Por volatilidade. |
+| DG11 | Com payout fixo e nenhum padrão de dígito no livro, a tela deve listar o ranking? O spec 4.3 diz "calculado e mostrado", mas a tela do spec 6 só lista padrões do livro. Sem a lista, fixar o payout não serve para comparar com o relatório do cliente (DG5). | Não lista: o card mostra só "Payout fixo: indicação desligada." |
+
 ## Log de decisões
 
 - 2026-12-11: plano escrito a partir do spec. A cota de dígitos conta CANDIDATO, EM PROVA, APROVADO e EM QUEDA (o limite W/L `maxActivePatterns` conta só CANDIDATO e EM PROVA).

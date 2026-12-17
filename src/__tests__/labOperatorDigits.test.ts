@@ -34,7 +34,7 @@ describe('PaperOperator — sequência de dígitos', () => {
     const op = new PaperOperator(new PaperLedger(100));
     op.restoreState({ selection: { sym: 'R_100', key: 'over:1', pattern: '587' }, galeLevel: 0 });
     expect(op.selection).toMatchObject({ pattern: '587' });
-    op.prime('R_100', [4, 4, 5, 8]);
+    op.prime('R_100', [4, 4, 5, 8].map((digit, epoch) => ({ epoch, digit })));
     run(op, [7]);
     expect(op.phase()).toBe('pending');
   });

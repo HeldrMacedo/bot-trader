@@ -64,6 +64,15 @@ const NO_ACTIONS: LabActions = {
   releasePause: () => {},
 };
 
+/** Contador do card: o do padrão em ciclo na volatilidade; sem ciclo, o mais adiantado (no manual só vem o selecionado). */
+function cardVirtualLoss(view: LabView, sym: string) {
+  const sel = view.paper.selection;
+  const items = view.exec.virtualLoss.filter(v => v.sym === sym);
+  const inCycle = view.exec.galeLevel > 0 || view.paper.phase === 'pending';
+  if (inCycle && sel?.sym === sym) return items.find(v => v.key === sel.key && v.pattern === sel.pattern) ?? null;
+  return items.sort((a, b) => b.count - a.count)[0] ?? null;
+}
+
 export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, actions = NO_ACTIONS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
@@ -171,7 +180,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
                   {MARKETS.map(m => (
                     <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={null} mode={view.exec.mode} generated={view.generated.patterns} pauseMs={view.exec.pauses.find(p => p.sym === m.sym)?.remainingMs ?? null}
-                      virtualLoss={view.exec.virtualLoss.filter(v => v.sym === m.sym).sort((a, b) => b.count - a.count)[0] ?? null}
+                      virtualLoss={cardVirtualLoss(view, m.sym)}
                       digit={view.digits[m.sym]} vlItems={view.exec.virtualLoss} />
                   ))}
                 </div>
@@ -229,7 +238,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
               {MARKETS.map(m => (
                 <VolatilityCard key={m.sym} sym={m.sym} name={m.nm} view={view.syms[m.sym]} config={config} paper={view.paper} actions={actions} contractFilter={filter} mode={view.exec.mode} generated={view.generated.patterns} pauseMs={view.exec.pauses.find(p => p.sym === m.sym)?.remainingMs ?? null}
-                  virtualLoss={view.exec.virtualLoss.filter(v => v.sym === m.sym).sort((a, b) => b.count - a.count)[0] ?? null} />
+                  virtualLoss={cardVirtualLoss(view, m.sym)} />
               ))}
             </div>
           ) : tab === 'generated' ? (

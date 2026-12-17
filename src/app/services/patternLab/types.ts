@@ -154,6 +154,9 @@ export const DEFAULT_LAB_CONFIG: LabConfig = {
 };
 
 /** Buffer mínimo da janela por volatilidade: janela máxima (500) + padrão máximo (8). */
+/** Segundos entre dois ticks acima dos quais faltou tick: os 7 mercados mandam um a cada 2 s exatos (medido em 2026-12-17). */
+export const MAX_TICK_GAP_S = 3;
+
 export const WINDOW_BUFFER = 508;
 
 // ── Operações do laboratório (item 18 da spec) ──

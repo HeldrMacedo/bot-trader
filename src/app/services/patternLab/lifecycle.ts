@@ -72,6 +72,8 @@ export interface LabPattern {
   /** Padrão manual criado pela caixa "validar": id do `ManualPattern` de origem. */
   manualId?: string;
   validation: ValidationStats;
+  /** Gale da sombra em andamento, com os parâmetros congelados no início do ciclo (D29); null = fora de ciclo. */
+  gale: { level: number; galeMult: number; maxGales: number } | null;
   /** Últimos `rollingWindow` resultados fora da amostra. */
   rolling: boolean[];
   approval: { at: number; entries: number; accuracy: number } | null;
@@ -375,7 +377,7 @@ export class PatternBook {
     return {
       id, sym, key, pattern, origin, status: 'candidato', pinned: false,
       cutEpoch: ctx.epochOf(sym), createdAt: ctx.now, createdSeq: ctx.seqOf(sym),
-      discovery, validation: emptyValidation(), rolling: [], approval: null,
+      discovery, validation: emptyValidation(), gale: null, rolling: [], approval: null,
       postApproval: { entries: 0, wins: 0 }, fallingStreak: 0, sinceReeval: 0,
       rejectedAtEpoch: null, lastP0: null,
       log: [{ t: ctx.now, text: origin === 'gerado' ? 'descoberto: candidato' : origin === 'digitos' ? 'indicado pelo ranking de dígitos: candidato' : 'adicionado à validação (manual)' }],
@@ -392,6 +394,7 @@ export class PatternBook {
 
   private resetValidation(p: LabPattern, ctx: EntryCtx): void {
     p.validation = emptyValidation();
+    p.gale = null;
     p.rolling = [];
     p.approval = null;
     p.postApproval = { entries: 0, wins: 0 };
@@ -440,7 +443,7 @@ export class PatternBook {
     const base = p.approval?.accuracy ?? null;
     if (base !== null && p.postApproval.entries >= cfg.suspendMinEntries) {
       const acc = p.postApproval.wins / p.postApproval.entries;
-      if ((base - acc) * 100 >= cfg.suspendDropPts) {
+      if ((base - acc) * 100 >= cfg.suspendDropPts - 1e-9) { // 95% − 80% dá 14,999… em ponto flutuante
         this.move(p, 'suspenso', ctx, `assertividade ${(acc * 100).toFixed(1)}% caiu ${((base - acc) * 100).toFixed(1)} pts da aprovação (${(base * 100).toFixed(1)}%)`);
         return;
       }
@@ -464,6 +467,23 @@ export class PatternBook {
   }
 }
 
+/** Piso absoluto de entradas para aprovar (spec 5.3); o `clampLabConfig` não deixa configurar menos. */
+const MIN_APPROVAL_ENTRIES = 50;
+
+const isCount = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+/** Contadores que uma prova de verdade pode ter; ausente vale 0 (snapshot antigo ou parcial). */
+function coherent(v: Partial<ValidationStats>): boolean {
+  const { entries = 0, wins = 0, losses = entries - wins, busts = 0 } = v;
+  return [entries, wins, losses, busts].every(isCount) && wins + losses === entries && busts <= losses;
+}
+
+/** Cada nível do gale é um loss seguido: nível acima de `lossRun` ou do máximo do ciclo não aconteceu. */
+function normalizeGale(g: LabPattern['gale'], lossRun: number): LabPattern['gale'] {
+  if (!g || typeof g !== 'object' || !isCount(g.level) || !isCount(g.maxGales) || !Number.isFinite(g.galeMult)) return null;
+  if (g.galeMult < 1 || g.level > g.maxGales || g.level > lossRun) return null;
+  return { level: g.level, galeMult: g.galeMult, maxGales: g.maxGales };
+}
+
 const finite = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -477,14 +497,22 @@ function normalizePattern(raw: unknown): LabPattern | null {
   if (typeof x.sym !== 'string' || typeof x.key !== 'string' || typeof x.pattern !== 'string') return null;
   if (!/^([WL]+|\d{3})$/.test(x.pattern) || x.id !== patternId(x.sym, x.key, x.pattern)) return null;
   if (typeof x.status !== 'string' || !(x.status in TRANSITIONS)) return null;
-  const v = (x.validation && typeof x.validation === 'object' ? x.validation : {}) as Partial<ValidationStats>;
-  const pa = (x.postApproval && typeof x.postApproval === 'object' ? x.postApproval : {}) as Partial<LabPattern['postApproval']>;
+  const saved = (x.validation && typeof x.validation === 'object' ? x.validation : {}) as Partial<ValidationStats>;
+  // contadores impossíveis não sustentam nem o LLR nem a aprovação: a prova recomeça do zero
+  const sane = coherent(saved);
+  const v = sane ? saved : {};
+  const pa = (sane && x.postApproval && typeof x.postApproval === 'object' ? x.postApproval : {}) as Partial<LabPattern['postApproval']>;
   const ap = x.approval as Partial<NonNullable<LabPattern['approval']>> | null | undefined;
+  const approval = ap && typeof ap === 'object' && Number.isFinite(ap.at) && Number.isInteger(ap.entries) && ap.entries! >= MIN_APPROVAL_ENTRIES && ap.entries! <= finite(v.entries)
+    && Number.isFinite(ap.accuracy) && ap.accuracy! >= 0 && ap.accuracy! <= 1 && finite(v.wins) >= 0 && finite(v.wins) <= finite(v.entries)
+    ? { at: ap.at!, entries: ap.entries!, accuracy: ap.accuracy! } : null;
   const d = x.discovery as Partial<NonNullable<LabPattern['discovery']>> | null | undefined;
   return {
     id: x.id, sym: x.sym, key: x.key, pattern: x.pattern,
     origin: x.origin === 'manual' ? 'manual' : x.origin === 'digitos' ? 'digitos' : 'gerado',
-    status: x.status,
+    // sem o registro da aprovação não há prova que sustente o status (só ele libera o REAL): volta à prova.
+    // EM QUEDA não: em prova, o manual aceitaria a confirmação do item 12
+    status: approval ? x.status : x.status === 'aprovado' ? 'em_prova' : x.status === 'em_queda' ? 'suspenso' : x.status,
     pinned: x.pinned === true,
     cutEpoch: finite(x.cutEpoch),
     createdAt: finite(x.createdAt),
@@ -493,14 +521,14 @@ function normalizePattern(raw: unknown): LabPattern | null {
       ? { pValue: d.pValue!, N: d.N!, stats: d.stats } : null,
     ...(typeof x.manualId === 'string' ? { manualId: x.manualId } : {}),
     validation: {
-      entries: finite(v.entries), wins: finite(v.wins), losses: finite(v.losses), llr: finite(v.llr),
+      entries: finite(v.entries), wins: finite(v.wins), losses: finite(v.losses, finite(v.entries) - finite(v.wins)), llr: finite(v.llr),
       busts: finite(v.busts), unitPnl: finite(v.unitPnl), discarded: finite(v.discarded),
       lossRun: finite(v.lossRun), lossRuns: finite(v.lossRuns), lossRunTotal: finite(v.lossRunTotal),
       maxLossRun: finite(v.maxLossRun), minLossRun: finite(v.minLossRun),
     },
-    rolling: Array.isArray(x.rolling) ? x.rolling.map(w => w === true) : [],
-    approval: ap && typeof ap === 'object' && Number.isFinite(ap.accuracy)
-      ? { at: finite(ap.at), entries: finite(ap.entries), accuracy: ap.accuracy! } : null,
+    gale: sane ? normalizeGale(x.gale, Math.min(finite(v.lossRun), finite(v.losses))) : null,
+    rolling: sane && Array.isArray(x.rolling) ? x.rolling.map(w => w === true) : [],
+    approval,
     postApproval: { entries: finite(pa.entries), wins: finite(pa.wins) },
     fallingStreak: finite(x.fallingStreak),
     sinceReeval: finite(x.sinceReeval),

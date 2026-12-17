@@ -11,3 +11,5 @@ Histórico, **não** descreve o estado atual do sistema. Para o estado atual use
 | [Autorização de cada ordem REAL do laboratório](2026-12-15-lab-execucao-real.md) | Concluído (R01, R02, R04, R05, R08, R11); gate em conta virtual no plano de conformidade |
 | [Combo com uma perna liquidada antes do timeout](2026-12-15-classico-combo-timeout.md) | Concluído (R07); isolado no clássico |
 | [Cada liquidação REAL contada uma vez](2026-12-15-lab-persistencia-real.md) | Concluído (R03, R06, R09, R10 e dívida 47); gate em conta virtual no plano de conformidade |
+| [Modo de análise por dígitos no laboratório](2026-12-10-modo-digitos-laboratorio.md) | Concluído; a tela foi substituída pelo plano [Dígitos com entradas](../active/2026-12-11-digitos-com-entradas.md), que guarda as dúvidas abertas |
+| [Loss virtual no laboratório W/L](2026-12-10-loss-virtual-laboratorio-wl.md) | Concluído; gate em papel de 30 min feito por sessão automatizada com ticks reais; LV1–LV10 seguem em aberto com o cliente |

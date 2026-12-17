@@ -6,9 +6,9 @@
 
 **Objetivo:** antes de entrar num padrão, o laboratório espera que esse padrão acumule N losses virtuais. A contagem segue as mesmas regras do Loss Virtual do bot clássico (consecutivo ou acumulado). Cada volatilidade tem o próprio contador.
 
-**Estado:** tarefas 1–6 implementadas (2026-12-10). Faltam o gate manual em papel e as respostas do cliente (LV1–LV7).
+**Estado:** concluído em 2026-12-17. As respostas do cliente a LV1–LV10 continuam em aberto: o código segue as premissas da tabela no fim.
 
-> **2026-12-15:** a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) não achou defeito neste recurso. Dois ajustes de contexto: o laboratório saiu do Ultra 2 para `/laboratorio-wl`, e a ponte da Tarefa 5 (`labExecutionBridge.test.tsx`, gale do clássico) foi removida em 2026-12-11; a porta no REAL hoje é coberta por `labEngineVirtualLoss.test.ts`. O [plano de execução REAL](../completed/2026-12-15-lab-execucao-real.md) mantém "o gale nunca é bloqueado pela porta", mas um padrão que perde a aprovação no meio do gale passa a encerrar o ciclo.
+> **2026-12-15:** a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md) não achou defeito neste recurso. Dois ajustes de contexto: o laboratório saiu do Ultra 2 para `/laboratorio-wl`, e a ponte da Tarefa 5 (`labExecutionBridge.test.tsx`, gale do clássico) foi removida em 2026-12-11; a porta no REAL hoje é coberta por `labEngineVirtualLoss.test.ts`. O [plano de execução REAL](2026-12-15-lab-execucao-real.md) mantém "o gale nunca é bloqueado pela porta", mas um padrão que perde a aprovação no meio do gale passa a encerrar o ciclo.
 
 ---
 
@@ -174,8 +174,8 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 ### Tarefa 7: Docs e fechamento
 - [x] Atualizar a seção do laboratório no README do Ultra 2 e a linha do laboratório em `QUALITY_SCORE.md`.
 - [x] Rodar `npm test` e `npm run lint`, depois `graphify update .`.
-- [ ] Gate manual: sessão de 30 min em papel com `vlOn` ligado em duas volatilidades. Conferir que os contadores andam separados e que a entrada só sai em N. Está no roteiro único do plano de [conformidade e homologação](2026-12-15-lab-conformidade-homologacao.md), Tarefa 8; por ser só papel, pode ser feito antes das correções do REAL.
-- [ ] Mover este plano para `completed/`.
+- [x] Gate em papel: sessão de 30 min em papel com `vlOn` ligado em duas volatilidades. Conferir que os contadores andam separados e que a entrada só sai em N. Está no roteiro único do plano de [conformidade e homologação](../active/2026-12-15-lab-conformidade-homologacao.md), Tarefa 8; por ser só papel, pode ser feito antes das correções do REAL. Feito em 2026-12-17 por sessão automatizada, não na página: ver o log.
+- [x] Mover este plano para `completed/`.
 
 ---
 
@@ -201,6 +201,9 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 | LV5 | No automático, o loss virtual conta para **todos** os padrões que disparam ou só para o padrão do topo? | Conta para todos os padrões do livro que disparam no sym (custo baixo: o W/L do tick já é calculado). |
 | LV6 | Loss virtual com stop atingido ou pausa por volatilidade ativa: continua contando? | Continua contando. A porta só controla a entrada, e stop e pausa seguem bloqueando por conta própria. |
 | LV7 | Trocar a config do loss virtual no meio da contagem zera os contadores? | Zera (o clássico zera ao mudar `vlOn`, `vlQty`, `vlMode` e `vlWindow`). |
+| LV8 | Ordem REAL aceita pela ponte, mas recusada depois pela Deriv: consome a contagem no `analyze`? | Consome: o contador zera no disparo, como o `vlReset` do clássico. Alternativa: devolver a contagem na recusa definitiva. |
+| LV9 | No `recover`, com a porta liberada, o card mostra `0/N · liberado` e as entradas seguintes gravam `loss_virtual = 0`. Mostrar `N/N`? | Mostra a contagem corrente. |
+| LV10 | LIMPAR só por contrato zera os contadores daquele contrato? | Não: só o LIMPAR por volatilidade e o LIMPAR tudo zeram. |
 
 ## Log de decisões
 
@@ -209,6 +212,11 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 | 2026-12-10 | Loss virtual por padrão (`sym × contrato × padrão`), com as regras do clássico (consecutivo e acumulado), por resposta do cliente. Descartado o loss virtual por tick do contrato. |
 | 2026-12-10 | A porta vale só para abrir ciclo. O gale nunca é bloqueado (igual ao `isRecovery` do clássico). |
 | 2026-12-10 | O tracker é puro e fica no engine. O operador só recebe `entryGate`/`onVirtual` e não conhece as regras. |
+| 2026-12-16 | Formação virtual pendente é descartada no LIMPAR, na troca da regra (LV7), na troca PAPEL × REAL e na troca manual × automático, e os ticks dela não formam o padrão de novo. Os contadores já liquidados só zeram no LIMPAR e na troca da regra. |
+| 2026-12-16 | LIMPAR não apaga os últimos ticks que o operador guarda para reconhecer o padrão: são ticks reais e seguidos, e apagá-los mudaria o comportamento com `vlOn=false`. |
+| 2026-12-17 | Um tick nunca serve a duas formações do mesmo alvo, no manual ou no automático. O limite (`spent`) recebe formação virtual e entrada de papel. A liquidação REAL fica fora: ela chega depois da validação sombra, e contá-la tiraria uma formação válida. |
+| 2026-12-17 | Com o loss virtual ligado, ZERAR PAPEL não devolve os ticks já gastos. Desligado, ZERAR segue como antes. |
+| 2026-12-17 | Lacuna de ticks: a formação que esperava é contada com o tick seguinte recuperado; sem ele, é descartada. |
 
 ## Log de progresso
 
@@ -217,3 +225,6 @@ Referência: `BearBot2Engine.vlOnDigitM` e `vlGateOpenM`, e a doc [RISCO_E_EXECU
 | 2026-12-10 | Áudios transcritos e regras resumidas. Design aprovado pelo desenvolvedor. Execução não iniciada. |
 | 2026-12-10 | Tarefas 1–6 implementadas com TDD. Desvios do plano: (1) `OperatorTickCtx` ganhou também `onEntryOpened`, para o engine saber quando o ciclo abre; (2) `LabTradeMeta.vlCount` é opcional, para não mexer em todo registro gravado e na validação do `restore`; (3) a dica do loss virtual fica no próprio `ExecPanel`, como a da pausa; (4) o zerar do gale do clássico no nível 0 (D52) continua na ponte da página e não foi testado no engine. Achado no caminho: um estouro liquidado pela ponte do real não fechava a porta no "Continuar operando" (corrigido com teste). Suíte do laboratório verde, exceto os testes de tempo sob carga paralela (passam isolados) e as duas suítes que dependem de `fake-indexeddb`, ausente no `node_modules` deste checkout. Pendente: gate manual de 30 min em papel. `npm test`: 1681/1690; as falhas são as de tempo sob carga (passam isoladas) e `fake-indexeddb` ausente; `npm run lint` sem erro e sem aviso novo; `graphify` não instalado nesta máquina. |
 | 2026-12-15 | Conferido contra a [revisão de 2026-12-14](../../doc_laboratorio_wl/REVISAO_LABORATORIO_WL.md): sem achado. Contexto e gate atualizados. |
+| 2026-12-16 | Auditoria contra o plano e revisão externa (ChatGPT, `gpt-6.3-astra`, esforço medium). Corrigidos com teste falhando antes: formação pendente do manual contada em outra volatilidade depois da troca para o automático; entrada aberta durante o LIMPAR (a memória só era limpa depois do armazenamento); formação pendente que sobrevivia ao LIMPAR, à troca da regra e à troca PAPEL × REAL; loss virtual contado durante o gale retomado por resultado REAL tardio; card do automático com o contador de outro padrão. Uma segunda passada sobre as correções achou mais três casos, também corrigidos com teste (porta do `recover` reaberta por resultado tardio depois de trocar a regra, formação reaproveitada depois de revogar o REAL, card sem contador ao sair do manual); esses três não passaram por nova revisão externa. `npm test`: 1988/1988; lint sem erro. Dúvidas novas: LV8 a LV10. Continua pendente: gate manual de 30 min em papel. |
+| 2026-12-17 | Revisão externa (ChatGPT, `gpt-6.3-astra`, esforço medium), seis passadas. As três correções de 2026-12-16 que faltavam revisar estão certas. Achados novos, todos reproduzidos em teste antes da correção: ticks de uma formação usados de novo (ao trocar de padrão e voltar, ao soltar o padrão, no ZERAR, entre manual e automático, ao religar o laboratório, depois de resultado REAL tardio), um deles abrindo entrada de papel ou REAL antes da hora; formação perdida numa lacuna de ticks; limite de um padrão gravado em outro; contador fora do card no gale depois de trocar a regra. A sexta passada não achou defeito. `npm test`: 2120/2120; `tsc` limpo; lint sem erro. |
+| 2026-12-17 | Gate em papel, 30 min em R_100 e R_75 no código final, com ticks e payouts reais da Deriv pelo canal público (sem conta). O `LabRuntime` de produção rodou fora da página, num script de teste, e cada tick foi comparado com um simulador independente da regra. Três casos juntos, N = 3, padrão `LLLL`: manual trocando de volatilidade a cada 3 min (consecutivo, voltar a analisar), automático igual e automático acumulado em 10 com continuar operando. Em 5.418 ticks, 266 formações virtuais, 83 entradas de nível 0 (42 em R_100 e 41 em R_75) e 114 de gale: nenhuma divergência, nenhum contador mudou com tick da outra volatilidade, e no "voltar a analisar" toda entrada de nível 0 saiu com contador 3. Nenhuma ordem enviada. Limites: no automático o padrão foi mantido APROVADO à força, porque `LLLL` não passa na prova; a tela não foi olhada nesta sessão (a seção, o status e o card têm teste jsdom). Uma primeira sessão igual, antes das correções do dia, também não divergiu. |

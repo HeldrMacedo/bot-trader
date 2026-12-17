@@ -333,8 +333,8 @@ export function buildDigitSymView(i: DigitSymViewInput): DigitSymView {
     if (!v) reason = 'Aguardando a primeira análise.';
     else if (v.reason) reason = v.reason;
     else if (v.payoutSource === 'fixo') reason = 'Payout fixo: indicação desligada.';
+    else if (i.digitActiveCount >= cfg.digitMaxActive) reason = 'Cota de padrões de dígito cheia.'; // antes do histórico curto, que já tem aviso próprio na barra
     else if (ticks < neededTicks) reason = `Histórico curto: ${ticks} ticks; para ${cfg.digitMinCycles} ciclos por sequência são precisos cerca de ${neededTicks}.`;
-    else if (i.digitActiveCount >= cfg.digitMaxActive) reason = 'Cota de padrões de dígito cheia.';
     else reason = 'Nenhuma sequência consistente nos três períodos.';
   }
   return { sym, ticks, neededTicks, payoutSource: v?.payoutSource ?? (cfg.digitPayout === null ? 'real' : 'fixo'), patterns, reason };

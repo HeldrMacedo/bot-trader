@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { labLease } from './realLeases';
+import { activeAccountId } from './useLabMarketFeed';
 import { DerivService } from '../services/DerivService';
 import { persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
@@ -35,12 +36,6 @@ const LEASE_UNSUPPORTED = 'REAL indisponível: este navegador não oferece a tra
 const REAL_CHANNEL = 'bb2_lab_real';
 const RECHECK_MS = 15_000;
 const ASK_TIMEOUT_MS = 10_000;
-
-/** Id da conta ativa na corretora (nunca o token, que é segredo e muda a cada login); null = sem conta. */
-function activeAccountId(info: any | null): string | null {
-  const t = info?.tokens?.find((x: any) => x.token === info.activeToken);
-  return t?.acct ?? t?.loginid ?? null;
-}
 
 /** Objeto de conta para o `persistBotOperation`, com a conta da COMPRA como ativa. */
 function accountInfoFor(account: string): any | null {

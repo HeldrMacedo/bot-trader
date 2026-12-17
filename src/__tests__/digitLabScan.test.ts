@@ -58,6 +58,17 @@ describe('scanDigitSequences — ciclo com o gale do W/L', () => {
     expect(r).toMatchObject({ cycles: 1, accuracy: 1, profit: null });
   });
 
+  it('empate não vira lucro por ruído de ponto flutuante nem por fração de centavo', () => {
+    // (7 × 1,5 + 2) × 0,56 − 7 = 0
+    const noise = [...Array.from({ length: 7 }, () => [5, 8, 7, 0, 5, 8, 7, 9]).flat(), 5, 8, 7, 9, 5, 8, 7, 9];
+    expect(find(scanDigitSequences(noise, ['over:1'], { payoutFor: () => 0.56, galeMult: 1.5, maxGales: 1 }), '587')!.profit).toBe(0);
+    // 2,1 × 0,4762 − 1 = 0,00002: o papel, em centavos, fecha em 0
+    expect(find(scanDigitSequences([5, 8, 7, 0, 5, 8, 7, 9], ['over:1'], { payoutFor: () => 0.4762, galeMult: 2.1, maxGales: 1 }), '587')!.profit).toBe(0);
+    // dois ciclos de 2,1 × 0,478 − 1 = 0,0038: o arredondamento é por entrada, não no total
+    const two = [5, 8, 7, 0, 5, 8, 7, 9, 5, 8, 7, 0, 5, 8, 7, 9];
+    expect(find(scanDigitSequences(two, ['over:1'], { payoutFor: () => 0.478, galeMult: 2.1, maxGales: 1 }), '587')!.profit).toBe(0);
+  });
+
   it('sequência com zero à esquerda mantém os 3 dígitos', () => {
     expect(find(scanDigitSequences([0, 9, 0, 5], ['over:1'], OPTS), '090')).toMatchObject({ cycles: 1, wins: 1 });
   });

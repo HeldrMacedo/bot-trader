@@ -147,3 +147,9 @@ describe('binomialSf (p-valor exato da descoberta, D15 revisto)', () => {
     expect(binomialSf(1, 10, 1)).toBe(1);
   });
 });
+
+describe('lag1Autocorr — Pearson entre os pares (x_t, x_t+1)', () => {
+  it('W/L alternado dá −1 exato mesmo em série curta', () => {
+    expect(lag1Autocorr([true, false, true, false]).r).toBeCloseTo(-1, 10);
+  });
+});

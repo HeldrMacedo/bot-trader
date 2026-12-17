@@ -10,13 +10,14 @@ import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import type { LabActions } from '../app/hooks/useBearPatternLab';
 
-const ACC = { activeToken: 'a', tokens: [{ token: 'a', is_virtual: false }] };
+const ACC = { activeToken: 'a', tokens: [{ token: 'a', acct: 'CR1', is_virtual: false }] };
 const labHook = vi.fn();
 const ticksHook = vi.fn();
 vi.mock('../app/hooks/useBearPatternLab', () => ({
   useBearPatternLab: (opts: { hasAccount: boolean }) => labHook(opts),
 }));
-vi.mock('../app/hooks/useLabMarketFeed', () => ({
+vi.mock('../app/hooks/useLabMarketFeed', async (orig) => ({
+  ...(await orig<typeof import('../app/hooks/useLabMarketFeed')>()),
   useLabMarketFeed: () => ({ connected: true, hasAccount: true, accountInfo: ACC }),
   useLabTicks: (active: boolean) => ticksHook(active),
 }));
@@ -58,7 +59,7 @@ function mountWith(e: PatternLabEngine) {
 describe('página do laboratório fora do Ultra 2', () => {
   it('liga o executor REAL próprio com a conta, as ações e o modo do laboratório', () => {
     const { actions } = mountWith(engine());
-    expect(labHook).toHaveBeenCalledWith({ hasAccount: true });
+    expect(labHook).toHaveBeenCalledWith({ hasAccount: true, accountId: 'CR1' });
     expect(realHook).toHaveBeenCalledWith({
       enabled: true, ready: true, accountInfo: ACC, actions, mode: 'PAPEL',
     });

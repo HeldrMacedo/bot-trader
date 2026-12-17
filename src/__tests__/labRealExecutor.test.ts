@@ -71,6 +71,20 @@ describe('LabRealExecutor — autorização conferida no envio', () => {
     expect(t.journal.failed).toHaveBeenCalledWith('p1');
     expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false, reason: 'Padrão em queda.' });
   });
+
+  it('stop atingido enquanto a ordem é registrada: a compra não sai', async () => {
+    let registered!: (id: string) => void;
+    const t = setup();
+    t.setLimits({ stopWin: 20, stopLoss: 20, pnlToday: -10 });
+    t.journal.open.mockImplementationOnce(() => new Promise<string>(r => { registered = r; }));
+    expect(t.ex.gate()).toBeNull();
+    expect(t.ex.fire(REQ)).toBe(true);
+    t.setLimits({ stopWin: 20, stopLoss: 10, pnlToday: -10 }); // o usuário baixou o stop
+    registered('p1');
+    await flush();
+    expect(t.port.buy).not.toHaveBeenCalled();
+    expect(t.sink.realAborted).toHaveBeenCalledWith({ late: false, reason: 'Stop Loss do REAL do laboratório atingido.' });
+  });
 });
 
 describe('LabRealExecutor — disponibilidade e porta', () => {

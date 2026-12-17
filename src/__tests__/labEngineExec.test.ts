@@ -92,6 +92,17 @@ describe('automático em PAPEL', () => {
     expect(view(e).paper.phase).toBe('pending');
   });
 
+  it('contrato desativado no meio do gale: o ciclo ainda reentra e termina (D29)', () => {
+    const e = make({ contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }, { id: 'c2', kind: 'under', digit: 7, enabled: true }] });
+    feed(e, [...LLLL, L]);
+    expect(view(e).paper.galeLevel).toBe(1);
+    e.updateConfig({ contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: false }, { id: 'c2', kind: 'under', digit: 7, enabled: true }] });
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+    feed(e, [7]);
+    expect(view(e).paper).toMatchObject({ galeLevel: 0, selection: null });
+  });
+
   it('status: sem aprovado mostra "Aguardando padrão validado"', () => {
     const e = make({}, 'candidato');
     expect(view(e).exec.status).toBe('Aguardando padrão validado');
@@ -339,6 +350,7 @@ describe('revisão da Fase 4 — real', () => {
     const b = bridge();
     e.setRealBridge(b);
     e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT }); // o aviso vem antes do confirmar
     e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true });
     feed(e, LLLL);
     e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: L, exitDigit: 0 });
@@ -410,6 +422,7 @@ describe('revisão da Fase 4 — real', () => {
     e.requestMode('REAL');
     expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: false, reason: FALLEN_REAL_BLOCKED });
     book(e).get(ID).status = 'em_prova';
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT }); // o aviso vem antes do confirmar
     expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }, { confirmUnvalidated: true })).toEqual({ ok: true });
     expect(book(e).get(ID).status).toBe('em_prova');
   });
@@ -670,5 +683,125 @@ describe('registro do REAL (R03, R10)', () => {
     expect(e.snapshotPaper().real).toEqual(old);
     e.resetPaper();
     expect(e.snapshotPaper().real).toEqual(old);
+  });
+});
+
+describe('tamanho do padrão mudado na config (item 3)', () => {
+  it('automático não abre ciclo novo com padrão fora do tamanho atual', () => {
+    const e = make();
+    e.updateConfig({ minLen: 5 });
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('idle');
+    e.updateConfig({ minLen: 4 });
+    feed(e, [W, ...LLLL]);
+    expect(view(e).paper.phase).toBe('pending');
+  });
+
+  it('automático: o gale já aberto termina como começou (D29)', () => {
+    const e = make();
+    feed(e, [...LLLL, L]);                          // LOSS: gale 1
+    expect(view(e).paper.galeLevel).toBe(1);
+    e.updateConfig({ minLen: 5 });
+    feed(e, LLLL);
+    expect(view(e).paper.phase).toBe('pending');
+    feed(e, [7]);
+    expect(view(e).paper.records[0]).toMatchObject({ galeLevel: 1, result: 'WIN' });
+    expect(view(e).paper.selection).toBeNull();
+  });
+
+  it('manual: a seleção fora do tamanho é solta, ou no fim do gale', () => {
+    const e = make({ exec: 'manual' });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }).ok).toBe(true);
+    e.updateConfig({ minLen: 5 });
+    expect(view(e).paper.selection).toBeNull();
+
+    const g = make({ exec: 'manual' });
+    g.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(g, [...LLLL, L]);
+    g.updateConfig({ minLen: 5 });
+    expect(view(g).paper.selection).not.toBeNull();
+    feed(g, [...LLLL, 7]);
+    expect(view(g).paper.selection).toBeNull();
+  });
+});
+
+describe('tamanho mudado com REAL no meio', () => {
+  const LOST = { win: false, profit: -1, stake: 1, payout: null, entryDigit: 0, exitDigit: 0 };
+  function real() {
+    const e = make({ exec: 'manual' });
+    const b = bridge();
+    e.setRealBridge(b);
+    expect(e.requestMode('REAL')).toMatchObject({ ok: true, applied: true });
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }).ok).toBe(true);
+    feed(e, [W, ...LLLL]);
+    expect(b.fired).toHaveLength(1);
+    return { e, b };
+  }
+
+  it('voltar ao PAPEL no meio do gale solta o padrão que não tem mais o tamanho', () => {
+    const { e } = real();
+    e.recordRealResult(LOST);
+    expect(view(e).paper.galeLevel).toBe(1);
+    e.updateConfig({ minLen: 5 });
+    expect(view(e).paper.selection).not.toBeNull();
+    e.requestMode('PAPEL');
+    expect(view(e).paper.selection).toBeNull();
+  });
+
+  it('resultado tardio de ordem em timeout não traz de volta o padrão solto', () => {
+    const { e } = real();
+    e.realAborted({ late: true });
+    e.updateConfig({ minLen: 5 });
+    expect(view(e).paper.selection).toBeNull();
+    expect(e.recordLateRealResult(LOST)).toMatchObject({ mode: 'REAL', result: 'LOSS' });
+    expect(view(e).paper).toMatchObject({ selection: null, galeLevel: 0 });
+  });
+});
+
+describe('lacuna preenchida com o laboratório ligado', () => {
+  const hist = (e: PatternLabEngine) => e.getTicks(SYM);
+  const gapTicks = (from: number, ds: number[]) => ds.map((digit, i) => ({ sym: SYM, epoch: from + i, digit }));
+
+  it('REAL: resultados recuperados não completam o gale; o padrão forma de novo ao vivo', () => {
+    const e = make({ exec: 'manual' });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, [W, ...LLLL]);
+    const last = epoch - 1;
+    e.recordRealResult({ win: false, profit: -1, stake: 1, entryDigit: 0, exitDigit: 0 }); // liquida durante a busca
+    e.refill(SYM, [...hist(e), ...gapTicks(last + 1, [L, L, L, L, L, L])]);
+    epoch = last + 7;
+    feed(e, [L, L, L]);
+    expect(b.fired).toHaveLength(1);
+    feed(e, [L]);
+    expect(b.fired).toHaveLength(2);
+  });
+
+  it('papel: sem o tick seguinte à abertura, a entrada cai sem resultado e o gale fica', () => {
+    const e = make({ exec: 'manual' });
+    e.selectManual({ sym: SYM, key: KEY, pattern: PAT });
+    feed(e, [W, ...LLLL, L, ...LLLL]);               // perdeu no nível 0 e abriu o nível 1
+    expect(view(e).paper).toMatchObject({ phase: 'pending', galeLevel: 1 });
+    e.refill(SYM, gapTicks(epoch + 900, random(600, 9)));
+    expect(view(e).paper).toMatchObject({ phase: 'waiting', galeLevel: 1 });
+    expect(view(e).paper.records).toHaveLength(1);
+  });
+});
+
+describe('lacuna: vale para qualquer padrão da volatilidade, não só o travado', () => {
+  it('REAL: padrão escolhido depois da busca não usa os resultados recuperados', () => {
+    const e = make({ exec: 'manual' });
+    const b = bridge();
+    e.setRealBridge(b);
+    e.requestMode('REAL');
+    e.refill(SYM, [...e.getTicks(SYM), ...LLLL.map((digit, i) => ({ sym: SYM, epoch: epoch + i, digit }))]);
+    epoch += 4;
+    expect(e.selectManual({ sym: SYM, key: KEY, pattern: PAT }).ok).toBe(true);
+    feed(e, [L, L, L]);
+    expect(b.fired).toHaveLength(0);
+    feed(e, [L]);
+    expect(b.fired).toHaveLength(1);
   });
 });

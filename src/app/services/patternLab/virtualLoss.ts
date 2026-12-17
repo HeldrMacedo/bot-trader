@@ -49,12 +49,13 @@ export class VirtualLossTracker {
     this.cfg = { ...cfg };
   }
 
-  /** Nova config. Mudar a regra de contagem zera tudo (como no clássico); mudar só `vlAfter` não. */
-  configure(cfg: VirtualLossConfig): void {
+  /** Nova config. Mudar a regra de contagem zera tudo (como no clássico) e devolve true; mudar só `vlAfter` não. */
+  configure(cfg: VirtualLossConfig): boolean {
     const p = this.cfg;
     const ruleChanged = p.vlOn !== cfg.vlOn || p.vlMode !== cfg.vlMode || p.vlQty !== cfg.vlQty || p.vlWindow !== cfg.vlWindow;
     this.cfg = { ...cfg };
     if (ruleChanged) this.map.clear();
+    return ruleChanged;
   }
 
   /** Janela efetiva: nunca menor que a quantidade (senão a porta nunca abriria). */
@@ -94,13 +95,20 @@ export class VirtualLossTracker {
     if (e.hist.length > w) e.hist.splice(0, e.hist.length - w);
   }
 
+  /** Zera a contagem do padrão sem mexer na porta que o `recover` deixou aberta. */
+  clearCount(id: string): void {
+    const e = this.map.get(id);
+    if (!e) return;
+    e.streak = 0;
+    e.hist = [];
+  }
+
   /** O ciclo abriu (entrada de nível 0). */
   onCycleOpen(id: string): void {
     if (!this.cfg.vlOn) return;
     const e = this.map.get(id);
     if (!e) return;
-    e.streak = 0;
-    e.hist = [];
+    this.clearCount(id);
     e.latched = this.cfg.vlAfter === 'recover';
   }
 
@@ -110,8 +118,7 @@ export class VirtualLossTracker {
     const e = this.map.get(id);
     if (!e) return;
     e.latched = false;
-    e.streak = 0;
-    e.hist = [];
+    this.clearCount(id);
   }
 
   /** Padrões com algum evento, na ordem em que apareceram. */

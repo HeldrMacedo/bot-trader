@@ -1,6 +1,6 @@
 // Autorização de cada ordem REAL do laboratório (exec-plan 2026-12-15, execução REAL): R01, R02, R04, R11.
 import { describe, it, expect } from 'vitest';
-import { PatternLabEngine, DIGIT_REAL_NEEDS_APPROVED, AUTO_REAL_NEEDS_APPROVED, REAL_ACCOUNT_CHANGED, REAL_ACCOUNT_OFFLINE, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
+import { PatternLabEngine, DIGIT_REAL_NEEDS_APPROVED, AUTO_REAL_NEEDS_APPROVED, REAL_ACCOUNT_CHANGED, REAL_ACCOUNT_OFFLINE, REAL_NO_PAYOUT, type RealBridge } from '../app/services/patternLab/PatternLabEngine';
 import { LabRealExecutor, type SettledContract } from '../app/services/patternLab/realExecutor';
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { DEFAULT_LAB_CONFIG, type LabConfig } from '../app/services/patternLab/types';
@@ -280,6 +280,39 @@ describe('R11 — manual × automático não troca no meio do ciclo', () => {
     expect(exec(t.e).galeLevel).toBe(1);
   });
 
+  // ordem em timeout: o executor recusa outra compra até o contrato liquidar
+  const lateOrder = () => {
+    const t = withBridge({ exec: 'auto' });
+    let busy = false;
+    const fired: RealEntryRequest[] = [];
+    t.e.setRealBridge({ fire: (r) => { fired.push(r); return true; }, gate: () => (busy ? 'Aguardando o contrato anterior liquidar na Deriv.' : null), available: () => null, account: () => 'CR1' });
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.realAborted({ late: true });
+    busy = true;
+    return { ...t, orders: () => fired.map(f => [f.sym, f.galeLevel, f.stake]), free: () => { busy = false; } };
+  };
+
+  it('config mudada com a ordem em timeout: o gale usa o stake com que o ciclo começou', () => {
+    const t = lateOrder();
+    t.e.updateConfig({ stake: 10 });
+    t.feed(SYM, FORM);                              // recusada: o contrato anterior segue aberto
+    t.free();
+    t.e.recordLateRealResult(LOSS);
+    t.feed(SYM, FORM);
+    expect(t.orders()).toEqual([[SYM, 0, 1], [SYM, 1, 2.1]]);
+  });
+
+  it('outro padrão recusado durante o timeout não tira o ciclo da ordem tardia', () => {
+    const t = lateOrder();
+    t.feed(OTHER, FORM);                            // recusada
+    t.free();
+    t.e.recordLateRealResult(LOSS);
+    expect(exec(t.e).galeLevel).toBe(1);
+    t.feed(SYM, FORM);
+    expect(t.orders()).toEqual([[SYM, 0, 1], [SYM, 1, 2.1]]);
+  });
+
   it('fora de ciclo a troca vale', () => {
     const t = withBridge(pausing);
     expect(t.e.execBlock('manual')).toBeNull();
@@ -333,5 +366,103 @@ describe('R14 — disputa entre volatilidades é por mensagem de tick', () => {
     t.e.requestMode('REAL');
     t.feed(SYM, FORM);
     expect(t.fired.map(f => f.key)).toEqual(['over:2']);
+  });
+});
+
+describe('revisão 2026-12-16 — autorização que não pode sobreviver', () => {
+  const WL = { sym: SYM, key: KEY, pattern: 'LLLL' };
+
+  it('ordem de dígitos em timeout e troca para W/L: o resultado tardio só entra no log, sem gale', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.realAborted({ late: true });
+    t.e.updateConfig({ analysisMode: 'wl' });
+    expect(t.e.recordLateRealResult(LOSS)).toMatchObject({ mode: 'REAL', result: 'LOSS' });
+    expect(exec(t.e).galeLevel).toBe(0);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1]);
+    expect(t.e.realLimits().pnlToday).toBe(-1);
+  });
+
+  it.each([
+    ['contrato desativado', (e: PatternLabEngine) => { e.updateConfig({ contracts: [{ id: 'c2', kind: 'under', digit: 7, enabled: true }] }); }],
+    ['padrão solto pelo usuário', (e: PatternLabEngine) => { e.clearManual(); }],
+  ] as const)('%s na espera do resultado tardio: o ciclo não volta', (_n, drop) => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    t.e.realAborted({ late: true });
+    drop(t.e);
+    expect(t.e.recordLateRealResult(LOSS)).toMatchObject({ result: 'LOSS' });
+    expect(exec(t.e).galeLevel).toBe(0);
+    expect(t.e.getView().paper.selection).toBeNull();
+  });
+
+  it('a confirmação do item 12 vale só para a conta em que foi dada, mesmo passando pelo PAPEL', () => {
+    const t = withBridge({ analysisMode: 'wl' });
+    expect(t.e.selectManual(WL)).toEqual({ ok: true });
+    expect(t.e.requestMode('REAL')).toMatchObject({ ok: false, needsConfirm: true });
+    expect(t.e.requestMode('REAL', { confirmUnvalidated: true })).toEqual({ ok: true, applied: true });
+    t.e.requestMode('PAPEL');
+    t.setAccount('CR2');
+    expect(t.e.requestMode('REAL')).toMatchObject({ ok: false, needsConfirm: true });
+    expect(t.e.requestMode('REAL', { confirmUnvalidated: true })).toEqual({ ok: true, applied: true });
+  });
+
+  it.each([['sem aviso ao engine', false], ['com o aviso da página', true]])('conta que muda com a confirmação aberta (%s): o "confirmar" não vale para a conta nova', (_n, told) => {
+    const t = withBridge({ analysisMode: 'wl' });
+    t.e.selectManual(WL);
+    expect(t.e.requestMode('REAL')).toMatchObject({ needsConfirm: true });
+    t.setAccount('CR2');
+    if (told) t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(t.e.requestMode('REAL', { confirmUnvalidated: true })).toMatchObject({ ok: false, needsConfirm: true });
+  });
+
+  it.each([['WIN', { ...LOSS, win: true, profit: 0.42 }, 0], ['LOSS', LOSS, 2]] as const)('gale 1 em timeout e contrato desativado: o %s tardio segue o ciclo, sem repetir o nível', (_n, res, level) => {
+    const t = withBridge({ exec: 'auto', contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: true }, { id: 'c2', kind: 'under', digit: 7, enabled: true }] });
+    t.e.requestMode('REAL');
+    t.feed(SYM, FORM);
+    t.e.recordRealResult(LOSS);
+    t.feed(SYM, FORM);
+    expect(t.stakes()).toEqual([1, 2.1]);
+    t.e.realAborted({ late: true });
+    t.e.updateConfig({ contracts: [{ id: 'c1', kind: 'over', digit: 1, enabled: false }, { id: 'c2', kind: 'under', digit: 7, enabled: true }] });
+    t.e.recordLateRealResult(res);
+    expect(exec(t.e).galeLevel).toBe(level);
+  });
+
+  it('aviso do card aberto na conta A: confirmar depois de ligar o REAL na conta B pede de novo', () => {
+    const t = withBridge({ analysisMode: 'wl' });
+    t.e.requestMode('REAL');
+    expect(t.e.selectManual(WL, { mode: 'REAL' })).toMatchObject({ needsConfirm: true });
+    t.setAccount('CR2');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    t.e.requestMode('REAL');
+    expect(t.e.selectManual(WL, { mode: 'REAL', confirmUnvalidated: true })).toMatchObject({ ok: false, needsConfirm: true });
+    expect(t.e.selectManual(WL, { mode: 'REAL', confirmUnvalidated: true })).toEqual({ ok: true });
+  });
+
+  it('conta que muda com a tela em PAPEL apaga a confirmação: voltar à primeira conta pede de novo', () => {
+    const t = withBridge({ analysisMode: 'wl' });
+    t.e.selectManual(WL);
+    t.e.requestMode('REAL');
+    t.e.requestMode('REAL', { confirmUnvalidated: true });
+    t.e.requestMode('PAPEL');
+    t.e.revokeReal(REAL_ACCOUNT_CHANGED);
+    expect(t.e.requestMode('REAL')).toMatchObject({ ok: false, needsConfirm: true });
+  });
+
+  it('payout que some com a ordem já pedida: a ordem perde a autorização no envio', () => {
+    const t = withBridge();
+    armManual(t);
+    t.feed(SYM, FORM);
+    expect(t.e.realEntryBlock()).toBeNull();
+    const p = (t.e as unknown as { book: { get(id: string): any } }).book.get(patternId(SYM, KEY, SEQ));
+    p.lastP0 = 1 / 1.2; // último empate conhecido: sozinho, deixaria a margem positiva
+    t.e.setPayout(SYM, KEY, null);
+    expect(t.e.realEntryBlock()).toBe(REAL_NO_PAYOUT);
+    t.e.setPayout(SYM, KEY, 0.2);
+    expect(t.e.realEntryBlock()).toBeNull();
   });
 });
