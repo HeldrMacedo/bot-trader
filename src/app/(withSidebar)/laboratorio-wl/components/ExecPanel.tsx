@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { LabActions } from '../../../hooks/useBearPatternLab';
+import type { LabAccount } from '../../../hooks/useLabMarketFeed';
 import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
 import type { ExecView } from '../../../services/patternLab/PatternLabEngine';
 import type { LabConfig } from '../../../services/patternLab/types';
@@ -13,7 +14,8 @@ interface Props {
   updateConfig: (partial: Partial<LabConfig>) => void;
   exec: ExecView;
   actions: LabActions;
-  /** Quem executa o REAL (muda só os textos). */
+  account?: LabAccount | null;
+  onSwitchAccount?: (virtual: boolean) => Promise<void>;
 }
 
 const mmss = (ms: number) => {
@@ -24,8 +26,10 @@ const mmss = (ms: number) => {
 const SELECT = 'bg-[#0e131d] border border-[#222c3f] rounded px-1.5 py-1 text-xs text-[#eef2f8]';
 
 /** Modo (papel × real), execução (auto × manual), status, filtros do automático e pausa por volatilidade. */
-export default function ExecPanel({ config, updateConfig, exec, actions }: Props) {
-  const [confirmReal, setConfirmReal] = useState(false);
+export default function ExecPanel({ config, updateConfig, exec, actions, account = null, onSwitchAccount }: Props) {
+  /** Dinheiro escolhido, esperando a troca de conta ou a confirmação. */
+  const [asking, setAsking] = useState<'virtual' | 'real' | null>(null);
+  const [switching, setSwitching] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** Texto do item 12 quando o padrão manual travado não é APROVADO com margem > 0. */
   const [unvalidated, setUnvalidated] = useState<string | null>(null);
@@ -33,10 +37,22 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
 
   const applyMode = (mode: 'PAPEL' | 'REAL', confirmUnvalidated = false) => {
     const r = confirmUnvalidated ? actions.requestMode(mode, { confirmUnvalidated: true }) : actions.requestMode(mode);
-    setConfirmReal(false);
+    setAsking(null);
     if ('needsConfirm' in r && r.needsConfirm) { setUnvalidated(r.reason); setNotice(null); return; }
     setUnvalidated(null);
     setNotice('reason' in r ? r.reason : null);
+  };
+
+  const ask = (target: 'virtual' | 'real') => { setNotice(null); setUnvalidated(null); setAsking(target); };
+  // sai da conta de agora, e não do clique: se a conta mudar com o aviso aberto, o "Confirmar" some
+  const needsSwitch = asking !== null && account !== null && account.virtual !== (asking === 'virtual');
+  const switchTo = async (virtual: boolean) => {
+    setSwitching(true);
+    setNotice(null);
+    try { await onSwitchAccount?.(virtual); } catch (e) {
+      setAsking(null);
+      setNotice(e instanceof Error ? e.message : 'Não foi possível trocar de conta.');
+    } finally { setSwitching(false); }
   };
 
   return (
@@ -53,16 +69,24 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
       <div className="flex flex-wrap items-center gap-2">
         <span
           data-testid="mode-badge"
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold tracking-wider ${exec.mode === 'REAL'
-            ? 'bg-red-500/10 text-red-200 border-red-500/50' : 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'}`}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-bold tracking-wider ${exec.mode !== 'REAL'
+            ? 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50' : account?.virtual ? 'bg-teal-500/10 text-teal-200 border-teal-500/50' : 'bg-red-500/10 text-red-200 border-red-500/50'}`}
         >
           <span aria-hidden="true">●</span>
-          {`Modo atual: ${exec.mode}`}
+          {`Modo atual: ${exec.mode}${exec.mode === 'REAL' && account ? ` · dinheiro ${account.virtual ? 'virtual' : 'real'}` : ''}`}
         </span>
         {exec.mode === 'PAPEL' ? (
-          <button type="button" onClick={() => { setNotice(null); setConfirmReal(true); }} className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 hover:border-red-500/70">
-            Operar no real
-          </button>
+          <>
+            <button type="button" disabled={switching || !account?.hasVirtual} onClick={() => ask('virtual')}
+              title={account?.hasVirtual ? 'Envia ordens à Deriv com o saldo da conta demo' : 'Conecte um login que tenha conta virtual'}
+              className="text-[11px] px-2.5 py-1 rounded-md border border-teal-500/40 text-teal-300 enabled:hover:border-teal-500/70 disabled:opacity-50">
+              Operar com dinheiro virtual
+            </button>
+            <button type="button" disabled={switching || (account !== null && !account.hasReal)} onClick={() => ask('real')}
+              className="text-[11px] px-2.5 py-1 rounded-md border border-red-500/40 text-red-300 enabled:hover:border-red-500/70 disabled:opacity-50">
+              Operar no real
+            </button>
+          </>
         ) : (
           <button type="button" onClick={() => applyMode('PAPEL')} className="text-[11px] px-2.5 py-1 rounded-md border border-[#2e3a52] text-[#c3ccdb] hover:border-indigo-500/60">
             Voltar ao papel
@@ -70,12 +94,24 @@ export default function ExecPanel({ config, updateConfig, exec, actions }: Props
         )}
       </div>
 
-      {confirmReal && (
-        <div data-testid="confirm-real" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-red-200 bg-red-500/10 border border-red-500/40 rounded px-3 py-2">
-          <span>Você vai operar com dinheiro real. Confirmar?</span>
+      {asking && needsSwitch && (
+        <div data-testid="confirm-switch" role="alertdialog" className="flex flex-col gap-2 text-[11px] text-yellow-200 bg-yellow-500/10 border border-yellow-500/40 rounded px-3 py-2">
+          <span>{`Esta aba está na conta ${account!.virtual ? 'VIRTUAL' : 'REAL'}. Para operar com dinheiro ${asking === 'virtual' ? 'virtual' : 'real'}, troque de conta primeiro.`}</span>
           <span className="flex gap-2">
-            <button type="button" onClick={() => applyMode('REAL')} className="px-2 py-1 rounded border border-red-500/60 text-red-200">Confirmar</button>
-            <button type="button" onClick={() => setConfirmReal(false)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
+            <button type="button" disabled={switching} onClick={() => { void switchTo(asking === 'virtual'); }} className="px-2 py-1 rounded border border-yellow-500/60 text-yellow-200 disabled:opacity-50">
+              {switching ? 'Trocando…' : `Trocar para a conta ${asking === 'virtual' ? 'VIRTUAL' : 'REAL'}`}
+            </button>
+            <button type="button" onClick={() => setAsking(null)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
+          </span>
+        </div>
+      )}
+      {(asking === 'real' || (asking === 'virtual' && account?.virtual)) && !needsSwitch && (
+        <div data-testid="confirm-real" role="alertdialog" className={`flex flex-col gap-2 text-[11px] rounded border px-3 py-2 ${asking === 'virtual'
+          ? 'text-teal-200 bg-teal-500/10 border-teal-500/40' : 'text-red-200 bg-red-500/10 border-red-500/40'}`}>
+          <span>{asking === 'virtual' ? 'Você vai enviar ordens à Deriv com dinheiro virtual (conta demo). Confirmar?' : 'Você vai operar com dinheiro real. Confirmar?'}</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => applyMode('REAL')} className="px-2 py-1 rounded border border-current">Confirmar</button>
+            <button type="button" onClick={() => setAsking(null)} className="px-2 py-1 rounded border border-[#2e3a52] text-[#8593aa]">Cancelar</button>
           </span>
         </div>
       )}

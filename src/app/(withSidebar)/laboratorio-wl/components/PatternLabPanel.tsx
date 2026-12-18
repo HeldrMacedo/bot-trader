@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { MARKETS } from '../../../services/bearbot2.types';
 import type { LabActions } from '../../../hooks/useBearPatternLab';
+import type { LabAccount } from '../../../hooks/useLabMarketFeed';
 import { activeContractKeys, contractLabel } from '../../../services/patternLab/contracts';
 import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
 import type { LabView } from '../../../services/patternLab/PatternLabEngine';
@@ -30,6 +31,8 @@ interface Props {
   status: LabRuntimeStatus;
   getRngHealth: (sym: string) => RngHealth | null;
   hasAccount: boolean;
+  account?: LabAccount | null;
+  onSwitchAccount?: (virtual: boolean) => Promise<void>;
   actions?: LabActions;
 }
 
@@ -73,7 +76,7 @@ function cardVirtualLoss(view: LabView, sym: string) {
   return items.sort((a, b) => b.count - a.count)[0] ?? null;
 }
 
-export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, actions = NO_ACTIONS }: Props) {
+export default function PatternLabPanel({ config, updateConfig, view, status, getRngHealth, hasAccount, account = null, onSwitchAccount, actions = NO_ACTIONS }: Props) {
   const [tab, setTab] = useState<Tab>('ranking');
   const [contractFilter, setContractFilter] = useState<string | null>(null);
   const [modeError, setModeError] = useState<string | null>(null);
@@ -119,7 +122,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
 
   return (
     <div className="w-full p-4 flex flex-col gap-4">
-      <LabHeader config={config} updateConfig={updateConfig} status={status} hasAccount={hasAccount} mode={view?.exec.mode ?? 'PAPEL'} />
+      <LabHeader config={config} updateConfig={updateConfig} status={status} hasAccount={hasAccount} account={account} mode={view?.exec.mode ?? 'PAPEL'} />
       {view && <BestStrip view={view} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -127,7 +130,7 @@ export default function PatternLabPanel({ config, updateConfig, view, status, ge
         <aside id="lab-aside" data-testid="lab-aside" hidden={asideHidden} className={`lg:col-span-3 ${asideHidden ? 'hidden' : 'flex'} flex-col gap-4`}>
           <ContractsPanel config={config} updateConfig={updateConfig} />
           <ManualPatternsPanel config={config} updateConfig={updateConfig} />
-          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} />}
+          {view && <ExecPanel config={config} updateConfig={updateConfig} exec={view.exec} actions={actions} account={account} onSwitchAccount={onSwitchAccount} />}
           {view && <PaperPanel config={config} updateConfig={updateConfig} paper={view.paper} actions={actions} />}
           <LabSettings config={config} updateConfig={updateConfig} />
         </aside>

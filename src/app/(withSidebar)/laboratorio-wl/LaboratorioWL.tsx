@@ -1,7 +1,7 @@
 "use client";
 
 import { useBearPatternLab } from '../../hooks/useBearPatternLab';
-import { activeAccountId, useLabMarketFeed, useLabTicks } from '../../hooks/useLabMarketFeed';
+import { activeAccountId, labAccount, switchLabAccount, useLabMarketFeed, useLabTicks } from '../../hooks/useLabMarketFeed';
 import { useLabRealExecution } from '../../hooks/useLabRealExecution';
 import { useLabResultSound } from '../../hooks/useLabResultSound';
 import PatternLabPanel from './components/PatternLabPanel';
@@ -37,6 +37,8 @@ export default function LaboratorioWL() {
         status={lab.status}
         getRngHealth={lab.getRngHealth}
         hasAccount={hasAccount}
+        account={labAccount(accountInfo)}
+        onSwitchAccount={(virtual) => switchLabAccount(accountInfo, virtual)}
         actions={lab.actions}
       />
     </div>

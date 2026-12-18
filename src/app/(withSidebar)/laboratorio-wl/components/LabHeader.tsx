@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import type { LabAccount } from '../../../hooks/useLabMarketFeed';
 import type { LabRuntimeStatus } from '../../../services/patternLab/labRuntime';
 import type { LabConfig } from '../../../services/patternLab/types';
 import HelpTip from '../../components/HelpTip';
@@ -11,11 +12,12 @@ interface Props {
   updateConfig: (partial: Partial<LabConfig>) => void;
   status: LabRuntimeStatus;
   hasAccount: boolean;
+  account?: LabAccount | null;
   /** Modo do laboratório (próprio, efêmero: toda carga volta para PAPEL). */
   mode?: 'PAPEL' | 'REAL';
 }
 
-export default function LabHeader({ config, updateConfig, status, hasAccount, mode = 'PAPEL' }: Props) {
+export default function LabHeader({ config, updateConfig, status, hasAccount, account = null, mode = 'PAPEL' }: Props) {
   const [draft, setDraft] = useState(String(config.windowSize));
   const editing = useRef(false);
   // Só sincroniza com a config quando o usuário não está digitando (não atropela o rascunho).
@@ -37,11 +39,21 @@ export default function LabHeader({ config, updateConfig, status, hasAccount, mo
         <span
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider ${mode === 'REAL'
             ? 'bg-red-500/10 text-red-200 border-red-500/50' : 'bg-indigo-500/10 text-indigo-200 border-indigo-500/50'}`}
-          title={mode === 'REAL' ? 'Entradas com dinheiro real, pelo executor do próprio laboratório.' : undefined}
+          title={mode === 'REAL' ? `Ordens enviadas à Deriv com dinheiro ${account?.virtual ? 'virtual' : 'real'}, pelo executor do próprio laboratório.` : undefined}
         >
           <span aria-hidden="true">●</span>
           <span>{mode === 'REAL' ? 'MODO REAL' : 'MODO PAPEL'}</span>
         </span>
+        {account && (
+          <span
+            data-testid="account-badge"
+            title="Conta Deriv ativa nesta aba"
+            className={`px-3 py-1.5 rounded-md border text-xs font-bold tracking-wider ${account.virtual
+              ? 'bg-teal-500/10 text-teal-200 border-teal-500/50' : 'bg-red-500/10 text-red-200 border-red-500/50'}`}
+          >
+            {account.virtual ? 'CONTA VIRTUAL' : 'CONTA REAL'}
+          </span>
+        )}
 
         <label className="flex items-center gap-2 text-xs text-[#c3ccdb]">
           <span>Janela:</span>
@@ -60,7 +72,7 @@ export default function LabHeader({ config, updateConfig, status, hasAccount, mo
           <HelpTip label="Janela" hint={LAB_HINTS.janela} idPrefix="lab-win" />
         </label>
 
-        <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#2e3a52] text-[#8593aa]">{mode === 'REAL' ? 'dinheiro real' : 'papel · sem risco'}</span>
+        <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#2e3a52] text-[#8593aa]">{mode === 'REAL' ? (account?.virtual ? 'dinheiro virtual' : 'dinheiro real') : 'papel · sem risco'}</span>
 
         <button
           type="button"

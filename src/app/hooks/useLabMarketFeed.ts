@@ -10,6 +10,23 @@ export function activeAccountId(info: any | null): string | null {
   return t?.acct ?? t?.loginid ?? null;
 }
 
+/** Tipo da conta ativa e quais tipos o login tem. */
+export interface LabAccount { virtual: boolean; hasVirtual: boolean; hasReal: boolean }
+
+export function labAccount(info: any | null): LabAccount | null {
+  const tokens: any[] = info?.tokens ?? [];
+  const active = tokens.find(t => t.token === info.activeToken);
+  if (!active) return null;
+  return { virtual: active.is_virtual === true, hasVirtual: tokens.some(t => t.is_virtual === true), hasReal: tokens.some(t => t.is_virtual !== true) };
+}
+
+/** Troca a conta desta aba para a virtual ou a real do mesmo login. Rejeita com o motivo. */
+export async function switchLabAccount(info: any | null, virtual: boolean): Promise<void> {
+  const target = info?.tokens?.find((t: any) => (t.is_virtual === true) === virtual);
+  if (!target) throw new Error(`Este login não tem conta ${virtual ? 'VIRTUAL' : 'REAL'}.`);
+  await DerivService.getInstance().switchAccount(target.token);
+}
+
 /**
  * Conexão e conta do laboratório na página própria (`/laboratorio-wl`). No Ultra 2 quem faz isso, e
  * assina os ticks, é o `useBearBot2`. Os ticks daqui são do `useLabTicks`.
