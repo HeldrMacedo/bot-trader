@@ -23,6 +23,8 @@ function make(over: Partial<LabConfig> = {}) {
   const book = (e as unknown as { book: { get(id: string): any } }).book;
   for (const sym of [SYM, OTHER]) {
     e.seed(sym, Array.from({ length: 300 }, () => BLOCK).flat().map(d => ({ sym, epoch: epoch++, digit: d })));
+    // como a coleta: todo contrato tem resposta, com ou sem cotação
+    for (const c of over.contracts ?? []) if (`${c.kind}:${c.digit}` !== KEY) e.setPayout(sym, `${c.kind}:${c.digit}`, null);
     e.setPayout(sym, KEY, 0.2);
     e.onTick({ sym, epoch: epoch++, digit: 5 }); // primeira análise: indica 587
     const p = book.get(patternId(sym, KEY, SEQ));

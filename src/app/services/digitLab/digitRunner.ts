@@ -56,10 +56,18 @@ function viaWorker(w: Worker, input: DigitComputeInput): Promise<DigitLabView> {
 }
 
 let disposed = 0;
+let turn: Promise<unknown> = Promise.resolve();
+
+/** Sem worker: um cálculo por vez, cada um na própria tarefa, para a tela respirar entre as 7 volatilidades. */
+function onMainThread(input: DigitComputeInput): Promise<DigitLabView> {
+  const mine = turn.then(() => new Promise(r => setTimeout(r, 0))).then(() => computeDigitView(input));
+  turn = mine.catch(() => {});
+  return mine;
+}
 
 export async function runDigitCompute(input: DigitComputeInput): Promise<DigitLabView> {
   const w = getWorker();
-  if (!w) return computeDigitView(input);
+  if (!w) return onMainThread(input);
   const gen = disposed;
   try {
     return await viaWorker(w, input);
@@ -68,7 +76,7 @@ export async function runDigitCompute(input: DigitComputeInput): Promise<DigitLa
     broken = true;
     worker?.terminate();
     worker = null;
-    return computeDigitView(input);
+    return onMainThread(input);
   }
 }
 

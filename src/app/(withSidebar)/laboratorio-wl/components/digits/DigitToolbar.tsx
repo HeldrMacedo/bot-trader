@@ -16,7 +16,7 @@ interface Props {
 
 /** Topo do modo Dígitos: parâmetros, "Analisar agora" e avisos (spec dígitos 6). */
 export default function DigitToolbar({ config, updateConfig, digits, actions }: Props) {
-  const short = Object.values(digits).filter(d => d.ticks > 0 && d.ticks < d.neededTicks);
+  const short = Object.values(digits).filter(d => d.historySize > 0 && d.historySize < d.neededTicks);
   return (
     <div className="bg-[#131925] border border-[#222c3f] rounded-xl p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
@@ -33,7 +33,7 @@ export default function DigitToolbar({ config, updateConfig, digits, actions }: 
       </div>
       {config.digitPayout !== null && <p className="text-[11px] text-amber-200">Payout fixo: indicação desligada.</p>}
       {short.map(d => (
-        <p key={d.sym} className="text-[11px] text-amber-200">{`${d.sym}: ${d.ticks} ticks; para ${config.digitMinCycles} ciclos por sequência são precisos cerca de ${d.neededTicks}.`}</p>
+        <p key={d.sym} className="text-[11px] text-amber-200">{`${d.sym}: ${d.historySize} ticks; para ${config.digitMinCycles} ciclos por sequência são precisos cerca de ${d.neededTicks}.`}</p>
       ))}
     </div>
   );

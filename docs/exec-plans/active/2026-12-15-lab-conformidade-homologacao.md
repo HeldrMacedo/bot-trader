@@ -824,14 +824,14 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 - [ ] LIMPAR por volatilidade, por contrato e tudo: a tela esvazia na hora e o resultado REAL continua. Ficam de propósito os padrões fixados e, no LIMPAR por contrato, os ticks e os REPROVADOS em quarentena.
 
 **REAL em conta virtual**
-- [ ] 1 h no automático. O esperado é `Aguardando padrão validado`.
+- [x] 1 h no automático. O esperado é `Aguardando padrão validado`.
 - [ ] Manual W/L confirmado: stake, gale e os dois stops batem com o painel Operação.
 - [ ] Para cada contrato, os mesmos valores no extrato da Deriv, no log, no CSV e no resumo do dia. Em `/operations` **não** aparece: conta virtual não é gravada.
 - [ ] Anotar formação, compra e liquidação de 10 contratos: confirmar se liquidam em t+1 ou t+2 (dívida 48) e o atraso entre a formação e a compra.
 - [ ] Trocar de conta com ordem aberta e, depois, entre níveis do gale: nenhuma compra na conta nova.
 - [ ] Duas abas do laboratório e laboratório × clássico pedindo REAL ao mesmo tempo: só um opera. Repetir com uma aba em segundo plano por 5 min.
 - [ ] Fechar a página com contrato aberto e voltar; repetir desligando a rede durante o contrato: o resultado aparece uma vez e conta no stop.
-- [ ] Sequência de dígito não aprovada: botão desabilitado no REAL.
+- [x] Sequência de dígito não aprovada: botão desabilitado no REAL.
 
 **Fechamento**
 - [ ] Registrar o que não pôde ser observado. É provável não haver sequência de dígito APROVADA para operar: nesse caso, dizer isso, sem marcar como testado.
@@ -851,6 +851,9 @@ Roteiro único. Substitui os gates soltos dos planos de 2026-11-28, 2026-12-10 e
 | 2026-12-16 | 8, papel sem conta | Ver "Homologação". Três defeitos achados no navegador e corrigidos: histórico parava em 2.000 ticks (a Deriv devolve no máximo 2.000 por pedido, o código pedia 5.000 e entendia que tinha acabado) e podia ficar com buraco depois de uma ausência; balões de ajuda escondidos criavam rolagem horizontal; gravar o histórico de uma vez travava a tela por até 105 ms por volatilidade. Dívida 54 aberta. |
 | 2026-12-17 | Revisão 3 | Codex (`gpt-6.3-astra`, esforço médio), sobre tudo o que estava sem commit, incluindo os três consertos da homologação. Primeira passada: 3 críticos, 5 importantes, 1 menor. Corrigidos com teste falhando antes: gale de ordem em timeout usava o stake da config nova; outro padrão recusado durante o timeout encerrava o ciclo dela; aprovação gravada com menos de 50 entradas liberava o REAL; pedido de histórico perdido na queda travava a carga; LIMPAR e desligar no meio da gravação devolvia ticks apagados; falha ao gravar a primeira página apagava o histórico salvo; payout da conta anterior valia depois da troca de conta; assinatura perdida nunca era encerrada; balão de ajuda cortado na borda. Segunda passada, sobre essas correções: 3 importantes e 2 menores, também corrigidos (lacuna que cresce enquanto o pedido espera; laço duplicado na Home; histórico do laboratório aceito pelo Differ; pedido depois de cancelar; runtime que voltava a `ready` depois de desligado). Terceira passada: 1 importante (computador suspenso com o pedido pendente deixava lacuna), corrigido do mesmo jeito; essa última correção não voltou ao Codex. |
 | 2026-12-17 | 8 | `npm test` 2.044 ok, lint sem erro, `tsc` limpo. Nenhum item novo do roteiro foi cumprido: o que falta exige conta virtual e uma pessoa. O balão de ajuda foi conferido só em teste, não no navegador. |
+| 2026-12-18 | Dívidas | Pagas 41, 51, 52, 53 e 54, a 49 menos a multiplicidade do SPRT e a 50 menos a conferência do `shortcode` real. Continua aberta a 48, que exige compra. Dois defeitos anteriores a este trabalho, em todos os módulos, corrigidos junto: operação real gravada no usuário errado quando outra aba trocava o login, e duas trocas de conta seguidas deixando a tela em uma conta e o socket na outra. Compra pedida em uma conta agora é recusada se o socket for de outra; o resto desse caso (dívida 55) foi pago em seguida. `npm test` 2.161 ok, lint sem erro, `tsc` limpo. |
+| 2026-12-18 | Revisão 4 | Codex (`gpt-6.3-astra`, esforço médio) sobre as dívidas, em passadas sucessivas. Primeira: 2 críticos, 6 importantes, 3 menores. Segunda: 1 crítico, 4 importantes, 2 menores. Terceira: 1 crítico, 2 importantes, 1 menor. Quarta: 1 crítico, 1 menor; a correção deles não voltou ao Codex. Corrigidos com teste, exceto dois deixados de propósito: aumentar o histórico só vale na próxima ativação (a tela avisa) e ausência maior que uma página recarrega tudo. A captura do dono no `layout.js` não tem teste de tela: o Vitest do projeto não lê JSX em `.js`. |
+| 2026-12-18 | Dívida 55 | Cada aba reconecta na própria conta, mesmo se outra aba trocar a conta ativa. Vale para todos os robôs, com teste. A revisão do Codex achou 1 crítico, 3 altos e 3 médios; corrigidos com teste, menos o login legado da Deriv, que já existia e não compra (dívida 56). Entre eles: trocar de conta com o token de antes de uma renovação mostrava DEMO e comprava na REAL; uma aba antiga regravava a sessão depois do logout; a Home descartava operações de login só com conta real. |
 
 ### Homologação
 
@@ -864,10 +867,26 @@ Build de produção em cópia limpa, MySQL descartável, Chrome sem janela, tick
 | LIMPAR | Claude, por contrato, R_100 e tudo | Tela e IndexedDB esvaziam na hora; por contrato os ticks ficam; o papel gravado continua | Resultado REAL preservado |
 | Dígitos por alguns dias e todos os de REAL | — | Não feitos | Pessoa, em conta virtual |
 
+#### Sessão de 2026-12-18 (Claude, navegador Hero, pelo túnel)
+
+Servidor de **desenvolvimento**, conta **virtual** conectada, ticks e payouts reais. Todo `buy` foi descartado na página antes de sair: nenhum contrato foi comprado.
+
+| Item | Resultado | O que falta |
+|---|---|---|
+| Sequência de dígito não aprovada no REAL | Cumprido: 40 de 40 botões desabilitados ("Não aprovada"), com o motivo no `title` | Nada |
+| Conferência visual | Seis abas do W/L e o modo Dígitos, em 1.600 e 390 px, sem rolagem horizontal nem `NaN`/`undefined`; linhas de dígito preenchidas, selos CANDIDATO e EM PROVA vistos; imagem conferida só em Gerados (390 px) e Dígitos (1.600 px) | Selos APROVADO, EM QUEDA, SUSPENSO e REPROVADO, e a tabela de validados preenchida |
+| 1 h no automático REAL | Cumprido: 60 min, todas as leituras em `Aguardando padrão validado`, nenhum `buy` tentado. A Deriv fechou o canal uma vez e o laboratório reconectou sem mudar de estado | Nada |
+| 2 h no W/L com descoberta | 121 min (a primeira hora em REAL automático). Padrões EM PROVA de 11 para 39, nenhum aprovado ou reprovado, nenhum `buy` | Desempenho: nenhuma *long task* acima de 50 ms nos primeiros 81 min, mas a aba ficou visível só em cerca de 8 deles. Depois disso outros testes rodavam na máquina e a medida não vale. Repetir com a aba visível e build de produção |
+| LIMPAR | R_100, contrato Over 1 e tudo: a tela esvazia em cerca de 0,3 s e os ticks somem do IndexedDB; por contrato os ticks ficam; o padrão fixado ficou nos três | Resultado REAL preservado (não havia operação REAL gravada) e REPROVADO em quarentena (não havia nenhum) |
+| Duas abas pedindo REAL | A segunda aba do laboratório é recusada com aviso, também depois de 5 min com a primeira em segundo plano | Laboratório × clássico |
+| Erro de hidratação no console | Não é do app: o Hero injeta um atributo no `<html>` | Nada |
+
 ## Log de decisões
 
 | Data | Decisão |
 |---|---|
+| 2026-12-18 | **C1 e C2 confirmadas pelo cliente** com a resposta adotada no código: a confirmação do item 12 não vale para gerado sem aprovação nem para EM QUEDA, SUSPENSO ou REPROVADO; "mesmo tick" é a mesma mensagem. |
+| 2026-12-18 | Dívida 41: o limite de estouros cresce com os ciclos da prova, até a taxa de um padrão no empate; limite 0 segue sendo nenhum. Dívida 49: perder a entrada pode chegar exatamente ao stop loss, não passar; gale que não cabe encerra o ciclo. |
 | 2026-12-15 | R17: os métodos vazios da ponte são removidos, não só recomentados. |
 | 2026-12-15 | Ao desligar o laboratório os ticks não são desassinados: a assinatura é compartilhada por `DerivService` com os outros módulos. |
 | 2026-12-16 | No manual REAL só a confirmação do próprio padrão libera o que não está APROVADO com margem > 0; o gale aberto, sozinho, não libera mais. APROVADO que perdeu a margem espera ela voltar: já passou pela prova, então não é o caso do item 12. |

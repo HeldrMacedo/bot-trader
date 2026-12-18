@@ -158,7 +158,7 @@ export class ShadowValidator {
     const bust = !win && pend.level >= cycle.maxGales;
     const profit = win ? +(stake * pend.payout).toFixed(4) : -stake;
     p.gale = win || bust ? null : { galeMult: cycle.galeMult, maxGales: cycle.maxGales, level: pend.level + 1 };
-    ctx.book.recordEntry(p.id, { win, p0: breakEven(pend.payout)!, profit, bust }, { seq: ctx.seq, now: ctx.now, epoch }, ctx.cfg);
+    ctx.book.recordEntry(p.id, { win, p0: breakEven(pend.payout)!, profit, bust, maxGales: cycle.maxGales }, { seq: ctx.seq, now: ctx.now, epoch }, ctx.cfg);
   }
 
   private noteEntry(p: LabPattern, seq: number): void {

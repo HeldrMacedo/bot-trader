@@ -2,14 +2,13 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { DerivService } from "@/app/services/DerivService";
 import { ChevronDownIcon, CodeBracketIcon } from "@heroicons/react/24/outline";
-import { saveOperation } from "@/app/services/operationService";
-import { buildFinishedTrade, buildOperationRecord } from "./finishedTrade";
+import { persistBotOperation } from "@/app/services/botOperationPersistence";
+import { buildFinishedTrade } from "./finishedTrade";
 import { toast } from "react-toastify";
 
 interface BuyTableProps {
   authToken?: string;
   currency?: string;
-  isVirtual?: boolean;
   multiplicadorProp: (data: string) => void;
   onPurchaseStatusChange: (status: string) => void;
   onHoverTradeType?: (
@@ -21,7 +20,6 @@ interface BuyTableProps {
 const BuyTable = ({
   authToken,
   currency,
-  isVirtual,
   multiplicadorProp,
   onPurchaseStatusChange,
   onHoverTradeType,
@@ -34,6 +32,8 @@ const BuyTable = ({
   const [multiplicador, setMultiplicador] = useState("1");
   const derivService = DerivService.getInstance();
   const [activeContractId, setActiveContractId] = useState<string | null>(null);
+  // conta da compra: até a liquidação a conta da tela pode ter mudado
+  const boughtWithRef = useRef<ReturnType<typeof derivService.getStorageDerivAccount>[number] | null>(null);
   const [buyResponseId, setBuyResponseId] = useState<string | null>(null);
   const [tradeType, setTradeType] = useState<Number>(1);
   const [disabledBuyButton, setDisabledBuyButton] = useState<boolean>(false);
@@ -50,18 +50,12 @@ const BuyTable = ({
           if (data.proposal_open_contract?.is_valid_to_sell || data.proposal_open_contract?.is_sold) {
             derivService.send({ forget: data.subscription.id });
             onPurchaseStatusChange("");
+            persistBotOperation(data.proposal_open_contract, boughtWithRef.current);
 
             const accounts = derivService.getStorageDerivAccount();
             const account = accounts && accounts[0];
             if (!account) return;
             const finishedTradeList = buildFinishedTrade(data.proposal_open_contract);
-
-            const token = localStorage.getItem("access_token");
-            saveOperation({
-              ...buildOperationRecord(data.proposal_open_contract, account.name),
-              token: token,
-              isVirtual: isVirtual,
-            });
 
             account.finishedTradeList.push(finishedTradeList);
 
@@ -141,6 +135,7 @@ const BuyTable = ({
         proposal_open_contract: 1,
         contract_id: contractId,
       });
+      boughtWithRef.current = accountInfo;
       setActiveContractId(contractId);
       if (buyResponse.echo_req) {
         setDisabledBuyButton(false);

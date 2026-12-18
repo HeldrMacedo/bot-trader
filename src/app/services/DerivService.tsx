@@ -76,6 +76,13 @@ export class DerivService {
   /** Conta a que o socket de trading atual pertence (o OTP é por conta); null no login legado ou sem socket. */
   private wsAccountId: string | null = null;
   private authorizeToken: string | null = null;
+  /**
+   * Conta (`acct`) desta aba: definida na primeira conexão e só muda por troca pedida aqui. O localStorage é de
+   * todas as abas, e uma reconexão não pode levar um robô ligado para a conta que outra aba escolheu.
+   */
+  private pageAccount: string | null = null;
+  /** A conta desta aba sumiu do navegador (logout ou outro login em outra aba). */
+  private accountGone = false;
   private pingInterval: NodeJS.Timeout | null = null;
   private marketPingInterval: NodeJS.Timeout | null = null;
   private manualClose = false;
@@ -93,6 +100,12 @@ export class DerivService {
   private balanceSubscriptionId: string | null = null;
   private reconnectTimeout: NodeJS.Timeout | null = null;
   private marketReconnectTimeout: NodeJS.Timeout | null = null;
+  /** `disconnect` pedido e nenhum `connect` depois: o canal público não reabre sozinho. */
+  private marketClosed = false;
+  /** Pedido de OTP em andamento: um `disconnect` ou outro `connect` invalida o anterior. */
+  private connectAttempt = 0;
+  /** Troca de conta em andamento: uma nova supera a anterior. */
+  private switchAttempt = 0;
   private reconnectAttempts = 0;
   private marketReconnectAttempts = 0;
   private readonly MAX_RECONNECT_ATTEMPTS = 5;
@@ -220,6 +233,7 @@ export class DerivService {
 
   public async processAuthenticatedUserData() {
     await this.waitForConnection();
+    if (this.dropGoneAccount()) return;
 
     const savedAccounts = this.getStorageDerivAccount();
 
@@ -261,7 +275,7 @@ export class DerivService {
         userCRT
       );
 
-      this.saveAccount(newAccount);
+      this.storeNewAccount(newAccount);
       this.setAccountData(newAccount);
     } catch (error) {
       this.handleAuthError(error);
@@ -289,8 +303,24 @@ export class DerivService {
     });
   }
 
-  public saveAccount(account: AccountInfo) {
+  private storeNewAccount(account: AccountInfo) {
     localStorage.setItem("deriv_accounts", JSON.stringify([account]));
+  }
+
+  /**
+   * Atualiza a conta gravada (saldo, valor, resultados). Os tokens são sempre os gravados: outra aba pode ter renovado
+   * o login. Se a sessão acabou ou é outra, não grava nada: senão esta aba traria de volta credenciais antigas.
+   */
+  public saveAccount(account: AccountInfo) {
+    const stored = this.getStorageDerivAccount()?.[0];
+    const active = this.accountOf(account.activeToken) ?? account.tokens.find(t => t.token === account.activeToken)?.acct;
+    const current = stored?.tokens.find(t => (active ? t.acct === active : t.token === account.activeToken));
+    if (!stored || !current) return;
+    this.storeNewAccount({
+      ...account,
+      activeToken: current.token,
+      tokens: stored.tokens.map(t => ({ ...t, balance: account.tokens.find(x => x.acct === t.acct)?.balance ?? t.balance })),
+    });
   }
 
   private removeDerivAccount() {
@@ -302,11 +332,13 @@ export class DerivService {
     this.observer.emit("account.update", null);
   }
 
-  private handleExpiredOAuthSession() {
+  private handleExpiredOAuthSession(refused: string) {
+    if (this.getToken() !== refused) { this.connect(); return; } // outra aba já renovou (ou trocou) o login: o 401 é do antigo
     this.removeDerivAccount();
     localStorage.removeItem(`${this.derivTokenScope}token_list`);
     localStorage.removeItem(`${this.derivTokenScope}active_token`);
     this.authorizeToken = null;
+    this.pageAccount = null;
     this.isAuthorized = false;
     this.cleanAccountData();
 
@@ -368,7 +400,7 @@ export class DerivService {
 
       const accounts = this.getStorageDerivAccount();
       const currentAcc = accounts?.[0];
-      const activeTokenInfo = currentAcc?.tokens.find(t => t.token === token);
+      const activeTokenInfo = currentAcc?.tokens.find(t => t.acct === accountId || t.token === token); // o token pode ter sido renovado
       this.isAuthorized = true;
 
       // A conexão OAuth/OTP já vem pré-autorizada. Como o `isAuthorized` só é
@@ -494,7 +526,8 @@ export class DerivService {
           tokens: tokenList,
         };
 
-        this.saveAccount(newAccount);
+        this.pageAccount = null; // login novo: a conta é a que ele trouxe
+        this.storeNewAccount(newAccount);
         this.setAccountData(newAccount);
 
         await this.reconnect();
@@ -536,7 +569,27 @@ export class DerivService {
 
   public getStorageDerivAccount(): AccountInfo[] | null {
     const data = localStorage.getItem("deriv_accounts");
-    return data ? JSON.parse(data) : null;
+    const accounts: AccountInfo[] | null = data ? JSON.parse(data) : null;
+    // a conta ativa gravada pode ser a de outra aba: aqui vale a desta
+    const mine = this.pageAccount ? accounts?.[0]?.tokens?.find(t => t.acct === this.pageAccount) : undefined;
+    if (this.pageAccount && !mine && !this.getTokens().some(t => t.acct === this.pageAccount)) return null; // o login gravado é outro
+    if (accounts && mine) accounts[0] = { ...accounts[0], activeToken: mine.token, selectedLoginId: mine.acct, loginId: mine.loginid ?? mine.acct };
+    return accounts;
+  }
+
+  /**
+   * A conta desta aba ainda está no navegador? Se outra aba saiu ou entrou com outro login, fecha o canal, recusa a fila
+   * e avisa. Conferido a cada passo da conexão, porque a sessão pode mudar no meio. Devolve true se a conta sumiu.
+   */
+  private dropGoneAccount(): boolean {
+    this.accountGone = this.pageAccount !== null && (!this.getStorageDerivAccount()?.length || !this.getToken());
+    if (!this.accountGone) return false;
+    this.connectAttempt++;
+    try { this.ws?.close(); } catch { }
+    this.cleanup();
+    this.cleanAccountData();
+    toast.error("A conta Deriv desta aba saiu ou foi substituída em outra aba. Recarregue a página.", { toastId: "deriv-account-replaced" });
+    return true;
   }
 
   public connect(): void {
@@ -545,9 +598,9 @@ export class DerivService {
     // Conectar o canal público de mercado
     this.connectMarketWs();
 
-    if (!this.getStorageDerivAccount() || this.getStorageDerivAccount()?.length === 0) {
-      return;
-    }
+    const live = this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING);
+    if (!live && this.dropGoneAccount()) return;
+    if (!this.getStorageDerivAccount()?.length) return;
 
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
@@ -556,20 +609,16 @@ export class DerivService {
 
     this.manualClose = false;
 
-    if (
-      this.ws &&
-      (this.ws.readyState === WebSocket.OPEN ||
-        this.ws.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
+    if (live) return;
 
     const activeToken = this.getToken();
+    this.pageAccount ??= this.accountOf(activeToken);
     if (activeToken && activeToken.startsWith('oauth:')) {
       const parts = activeToken.split(':');
       const accessToken = parts[1];
       const accountId = parts[2];
 
+      const attempt = ++this.connectAttempt;
       fetch('/api/deriv-otp', {
         method: 'POST',
         headers: {
@@ -578,22 +627,24 @@ export class DerivService {
         body: JSON.stringify({ accessToken, accountId }),
       })
         .then((res) => {
+          if (attempt !== this.connectAttempt) return null; // pedido superado: nem o 401 dele vale
           // 401 = access token OAuth vencido/inválido. Sem refresh token (o
           // client não pode pedir `offline_access`), só um novo login resolve.
           if (res.status === 401) {
-            this.handleExpiredOAuthSession();
+            this.handleExpiredOAuthSession(activeToken);
             return null;
           }
           if (!res.ok) throw new Error(`Failed to get OTP (${res.status})`);
           return res.json();
         })
         .then((otpData) => {
-          if (!otpData) return;
+          if (!otpData || attempt !== this.connectAttempt || this.dropGoneAccount()) return;
           if (!otpData.websocket_url) throw new Error('OTP response without websocket_url');
           this.establishWebSocketConnection(otpData.websocket_url);
           this.wsAccountId = accountId;
         })
         .catch((err) => {
+          if (attempt !== this.connectAttempt) return;
           // Não cair no WebSocket legado: ele não autentica tokens OAuth.
           console.error('Failed to get OTP WebSocket URL:', err);
           this.reconnect();
@@ -621,6 +672,7 @@ export class DerivService {
 
   private connectMarketWs(): void {
     if (typeof window === 'undefined') return;
+    this.marketClosed = false;
 
     if (this.marketReconnectTimeout) {
       clearTimeout(this.marketReconnectTimeout);
@@ -727,7 +779,7 @@ export class DerivService {
   }
 
   public reconnectMarketWs() {
-    if (this.marketReconnectTimeout) {
+    if (this.marketReconnectTimeout || this.marketClosed) {
       return;
     }
 
@@ -760,6 +812,8 @@ export class DerivService {
     if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) {
       return;
     }
+
+    if (this.dropGoneAccount()) return;
 
     // Conexão bem-sucedida: resetar contador de reconexão
     this.reconnectAttempts = 0;
@@ -843,6 +897,26 @@ export class DerivService {
 
   public disconnect(): void {
     this.manualClose = true;
+    this.marketClosed = true;
+    this.connectAttempt++;
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+    if (this.marketReconnectTimeout) {
+      clearTimeout(this.marketReconnectTimeout);
+      this.marketReconnectTimeout = null;
+    }
+    // só os sockets de agora: um `connect` antes do fim do desligamento (troca de conta) pode abrir outros
+    const ws = this.ws;
+    const marketWs = this.marketWs;
+    const marketPayloads: any[] = [];
+    // no começo e no fim da espera: uma assinatura pode ser confirmada (ou esquecida pelo `forget`) no meio
+    const capture = () => {
+      marketPayloads.push(...this.marketSubscribes.values());
+      this.marketSubscribing.forEach(s => { if (s.sent) marketPayloads.push(s.payload); });
+    };
+    capture();
 
     // Cancelar todas as subscriptions do ws principal
     const forgetPromises = Array.from(this.subscribes.keys()).map(id =>
@@ -855,16 +929,17 @@ export class DerivService {
     );
 
     Promise.all([...forgetPromises, ...forgetMarketPromises]).finally(() => {
-      if (this.ws) {
-        this.ws.close();
-        this.ws = null;
+      ws?.close();
+      marketWs?.close();
+      const reopen = (ws !== null && this.ws === ws) || (marketWs !== null && this.marketWs === marketWs);
+      if (this.marketWs === marketWs) capture();
+      if (this.ws === ws) this.cleanup();
+      if (this.marketWs === marketWs) this.cleanupMarketWs();
+      // o `connect` pedido nesse meio-tempo achou os sockets antigos ainda abertos e não abriu nada
+      if (reopen && !this.manualClose) {
+        marketPayloads.forEach(payload => this.marketPendingResubscribes.set(JSON.stringify(payload), payload));
+        this.connect();
       }
-      if (this.marketWs) {
-        this.marketWs.close();
-        this.marketWs = null;
-      }
-      this.cleanup();
-      this.cleanupMarketWs();
     });
   }
 
@@ -880,8 +955,9 @@ export class DerivService {
       this.pingInterval = null;
     }
 
-    // Limpar requests pendentes
-    this.pendingRequests.forEach(request => {
+    // Recusa os pedidos de trading; os do canal público seguem esperando por ele, salvo no desligamento
+    const keep = this.marketClosed ? [] : this.pendingRequests.filter(request => request.isMarket);
+    this.pendingRequests.filter(request => !keep.includes(request)).forEach(request => {
       if (request.timeToCancel) {
         clearTimeout(request.timeToCancel);
       }
@@ -889,10 +965,10 @@ export class DerivService {
         request.reject(new Error('Connection closed'));
       }
     });
-    this.pendingRequests = [];
+    this.pendingRequests = keep;
   }
 
-  /** `stillValid`: conferido se o pedido esperou a conexão na fila; false = rejeita em vez de enviar (compras). */
+  /** Compra fica presa à conta da tela no pedido: a reconexão pode ter seguido a conta que outra aba escolheu. `stillValid`: conferido se o pedido esperou a conexão na fila; false = rejeita em vez de enviar (compras). */
   public send<T = any>(payload: Record<string, any>, stillValid?: () => boolean): Promise<T> {
 
     return new Promise((resolve, reject) => {
@@ -900,6 +976,9 @@ export class DerivService {
       payload.req_id = reqId;
       const needAuthorize = this.checkNeedAuthorize(payload);
       const isMarket = this.isMarketRequest(payload);
+      const shown = this.currentAccount?.activeToken;
+      const buyAccount = payload.buy !== undefined && shown?.startsWith('oauth:') ? shown.split(':')[2] : null;
+      const sameAccount = () => buyAccount === null || this.wsAccountId === null || this.wsAccountId === buyAccount;
 
       let deadline: ReturnType<typeof setTimeout> | undefined;
       const stopWaiting = () => {
@@ -931,56 +1010,29 @@ export class DerivService {
         }
       } else {
         if (this.isConnected && (!needAuthorize || this.isAuthorized)) {
+          if (!sameAccount()) { fail({ code: 'Cancelled', message: 'Compra cancelada: a conexão aberta é de outra conta' }); return; }
           this.ws!.send(JSON.stringify({ ...payload, req_id: reqId }));
         } else {
-          this.queueRequest(payload, reqId, needAuthorize, resolve, reject, stillValid);
+          this.queueRequest(payload, reqId, needAuthorize, resolve, reject, () => sameAccount() && (stillValid?.() ?? true));
         }
       }
     });
-  }
-
-  public async handleDemoAccountChange() {
-    const tokenDemo = this.getTokenDemo() || "";
-
-    if (!tokenDemo) {
-      throw new Error("Token demo não encontrado");
-    }
-
-    this.authorizeToken = tokenDemo;
-
-    let loginId = "";
-    let balance = 0;
-
-    if (tokenDemo.startsWith('oauth:')) {
-      const parts = tokenDemo.split(':');
-      loginId = parts[2];
-
-      this.disconnect();
-      await this.connect();
-
-      const accounts = this.getStorageDerivAccount();
-      const demoTokenInfo = accounts?.[0]?.tokens.find(t => t.token === tokenDemo);
-      balance = demoTokenInfo?.balance || 0;
-    } else {
-      const authResponse = await this.send({ authorize: tokenDemo });
-      loginId = authResponse.authorize.loginid;
-      balance = authResponse.authorize.balance;
-    }
-
-    const updatedAccount = {
-      ...this.getStorageDerivAccount()[0],
-      activeToken: tokenDemo,
-      selectedLoginId: loginId,
-    };
-
-    localStorage.setItem("deriv_accounts", JSON.stringify([updatedAccount]));
-    this.setAccountData(updatedAccount);
   }
 
   public async switchAccount(token: string): Promise<any> {
     if (!token) {
       throw new Error("Token inválido");
     }
+
+    if (token.startsWith('oauth:')) {
+      // a tela pode ter o token de antes de uma renovação feita em outra aba: vale o gravado para a mesma conta
+      const current = this.knownTokens().find(t => t.acct === this.accountOf(token))?.token;
+      if (!current) throw new Error('Esta conta não está mais neste navegador. Recarregue a página.');
+      token = current;
+    }
+
+    const mine = ++this.switchAttempt;
+    const check = () => { if (mine !== this.switchAttempt) throw new Error('Troca de conta cancelada: outra troca foi pedida depois.'); };
 
     // Atualizar token ativo
     this.setToken(token);
@@ -1003,8 +1055,14 @@ export class DerivService {
 
       this.connect(); // Dispara nova conexão que vai buscar o OTP da conta correspondente
 
-      // Aguardar conexão estar ativa
-      await this.waitForConnection();
+      // Aguardar a conexão desta conta (não a de uma troca mais nova)
+      while (!this.isConnected) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        check();
+        if (this.accountGone) throw new Error('A conta saiu ou foi substituída em outra aba.');
+      }
+      check();
+      if (this.wsAccountId !== loginId) throw new Error('A conexão aberta é de outra conta. Tente trocar de novo.');
 
       // Autorizar e obter saldos
       const authResult = await this.authenticate(token);
@@ -1020,14 +1078,16 @@ export class DerivService {
       balance = authResponse.authorize.balance;
     }
 
+    check();
     const accounts = this.getStorageDerivAccount();
     if (accounts && accounts.length > 0) {
       const currentAcc = accounts[0];
-      currentAcc.activeToken = token;
+      // renovado durante a troca: o `getStorageDerivAccount` já traz o token atual da conta
+      if (!token.startsWith('oauth:') || !currentAcc.tokens.some(t => t.token === currentAcc.activeToken && t.acct === loginId)) currentAcc.activeToken = token;
       currentAcc.selectedLoginId = loginId;
       currentAcc.loginId = loginId;
       currentAcc.tokens = currentAcc.tokens.map(t => {
-        if (t.token === token) {
+        if (t.token === currentAcc.activeToken) {
           return { ...t, balance };
         }
         return t;
@@ -1216,13 +1276,27 @@ export class DerivService {
   public setToken(token: string): void {
     localStorage.setItem(`${this.derivTokenScope}active_token`, token);
     this.authorizeToken = token;
+    this.pageAccount = this.accountOf(token);
   }
 
+  private knownTokens(): TokenData[] {
+    return [...(this.getStorageDerivAccount()?.[0]?.tokens ?? []), ...this.getTokens()];
+  }
+
+  private accountOf(token: string | null): string | null {
+    if (!token) return null;
+    return token.startsWith('oauth:') ? token.split(':')[2] : this.knownTokens().find(t => t.token === token)?.acct ?? null;
+  }
+
+  /** Token da conta desta aba (o gravado agora: outra aba pode ter renovado o login); null = a conta não existe mais. */
   public getToken(): string | null {
-    const activeToken = localStorage.getItem(
-      `${this.derivTokenScope}active_token`
-    );
-    return activeToken || this.getVirtualToken()?.token || null;
+    const known = this.knownTokens();
+    const current = (acct: string | null) => (acct ? known.find(t => t.acct === acct)?.token : undefined);
+    if (this.pageAccount) return current(this.pageAccount) ?? null;
+    const saved = localStorage.getItem(`${this.derivTokenScope}active_token`);
+    // gravado de um login anterior (conta fora da lista) não vale
+    const valid = known.length ? current(this.accountOf(saved)) : saved;
+    return valid || this.getVirtualToken()?.token || this.getStorageDerivAccount()?.[0]?.activeToken || null;
   }
 
   private getVirtualToken(): TokenData | undefined {
@@ -1671,7 +1745,7 @@ export class DerivService {
   /**
    * Conta em que uma compra enviada AGORA sairia; null = canal de trading fechado ou trocando de conta.
    * Não é a da tela: `switchAccount` troca o socket antes de avisar a conta nova, `send` enfileira a compra
-   * e a reconexão usa o token do localStorage, que outra aba pode ter mudado.
+   * e a reconexão leva um tempo até autorizar.
    */
   public getTradingAccountId(): string | null {
     if (!this.isConnected || !this.isAuthorized) return null;

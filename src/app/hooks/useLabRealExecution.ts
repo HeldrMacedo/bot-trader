@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { labLease } from './realLeases';
 import { activeAccountId } from './useLabMarketFeed';
 import { DerivService } from '../services/DerivService';
-import { persistBotOperation } from '../services/botOperationPersistence';
+import { operationOwner, persistBotOperation } from '../services/botOperationPersistence';
 import { extractLastDigit } from '../services/bearbot2.types';
 import { REAL_ACCOUNT_CHANGED } from '../services/patternLab/PatternLabEngine';
 import { LabRealExecutor, errorText, type LabTradingPort, type SettledContract } from '../services/patternLab/realExecutor';
@@ -172,7 +172,14 @@ export function useLabRealExecution({ enabled, ready, accountInfo, actions, mode
     const journal = new RealJournal({
       store: sharedStore,
       lookup: lookupOrder,
-      persist: (raw, account) => persistBotOperation(raw, accountInfoFor(account)),
+      persist: (raw, account, buyer) => (buyer
+        ? persistBotOperation(raw, { name: buyer.name, activeToken: account, tokens: [{ token: account, is_virtual: buyer.virtual }] }, buyer.owner)
+        : persistBotOperation(raw, accountInfoFor(account))),
+      buyer: (account) => {
+        const info = accountRef.current; // a conta desta página: a guardada no navegador pode ser a de outra aba
+        const token = info?.tokens?.find((t: any) => (t.acct ?? t.loginid) === account);
+        return token ? { owner: operationOwner(), name: info.name, virtual: token.is_virtual === true } : null;
+      },
       now: () => Date.now(),
       // canal próprio por aviso: a página pode já ter fechado o dela quando o contrato liquida
       changed: () => { if (typeof BroadcastChannel === 'undefined') return; const c = new BroadcastChannel(REAL_CHANNEL); c.postMessage('changed'); c.close(); },

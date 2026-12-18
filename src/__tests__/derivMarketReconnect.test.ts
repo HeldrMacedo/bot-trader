@@ -151,6 +151,94 @@ describe('DerivService — reconexão do canal público', () => {
     expect(out).toEqual(['na fila Timeout']);
   });
 
+  // Dívida 53
+  it('disconnect com a reconexão já agendada: o canal não reabre sozinho', async () => {
+    const d = DerivService.getInstance();
+    markets().at(-1)!.open();
+    markets().at(-1)!.drop();
+    const n = markets().length;
+    d.disconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(markets()).toHaveLength(n);
+  });
+
+  it('canal que cai durante a espera do forget: o disconnect continua valendo', async () => {
+    const d = DerivService.getInstance();
+    const ws = markets().at(-1)!;
+    ws.open();
+    sub(d, 'R_100');
+    ws.accept(); await settle();
+    const n = markets().length;
+    d.disconnect();
+    ws.drop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(markets()).toHaveLength(n);
+  });
+
+  it('troca de conta antes de a Deriv confirmar a assinatura: ela volta no canal novo', async () => {
+    localStorage.setItem('deriv_accounts', JSON.stringify([{ activeToken: 'x', tokens: [] }]));
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    sub(d, 'R_100');
+    d.disconnect();
+    d.connect();
+    await settle();
+    const next = markets().at(-1)!;
+    expect(next).not.toBe(first);
+    next.open(); await settle();
+    expect(next.ticks()).toEqual(['R_100']);
+  });
+
+  it('assinatura confirmada durante a espera do forget também volta', async () => {
+    localStorage.setItem('deriv_accounts', JSON.stringify([{ activeToken: 'x', tokens: [] }]));
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    const confirm = (sym: string) => { const m = first.sent.find(x => x.ticks === sym); first.fire('message', { data: JSON.stringify({ msg_type: 'tick', req_id: m.req_id, subscription: { id: `s-${sym}` } }) }); };
+    sub(d, 'R_100'); confirm('R_100'); await settle();
+    sub(d, 'R_50');
+    d.disconnect();
+    d.connect();
+    confirm('R_50'); await settle();
+    const forget = first.sent.find(m => m.forget);
+    first.fire('message', { data: JSON.stringify({ msg_type: 'forget', forget: 1, req_id: forget.req_id }) });
+    await settle();
+    const next = markets().at(-1)!;
+    next.open(); await settle();
+    expect(next.ticks().sort()).toEqual(['R_100', 'R_50']);
+  });
+
+  it('reconexão do trading agendada não reabre nada depois do disconnect', async () => {
+    localStorage.setItem('deriv_accounts', JSON.stringify([{ activeToken: 'x', tokens: [] }]));
+    const d = DerivService.getInstance();
+    const trading = FakeWebSocket.all.find(w => !w.url.endsWith('/options/ws/public'))!;
+    trading.drop();
+    d.disconnect();
+    const n = FakeWebSocket.all.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeWebSocket.all).toHaveLength(n);
+  });
+
+  it.each(['aberto', 'caído'])('disconnect seguido de connect (troca de conta) com o canal %s: os ticks voltam', async (state) => {
+    localStorage.setItem('deriv_accounts', JSON.stringify([{ activeToken: 'x', tokens: [] }]));
+    const d = DerivService.getInstance();
+    const first = markets().at(-1)!;
+    first.open();
+    sub(d, 'R_100');
+    first.accept(); await settle();
+    if (state === 'caído') first.drop();
+    d.disconnect();
+    d.connect();
+    const forget = first.sent.find(m => m.forget);
+    if (forget) first.fire('message', { data: JSON.stringify({ msg_type: 'forget', forget: 1, req_id: forget.req_id }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const next = markets().at(-1)!;
+    expect(next).not.toBe(first);
+    next.open(); await settle();
+    expect(next.ticks()).toEqual(['R_100']);
+  });
+
   it('assinatura recusada pode ser pedida de novo', async () => {
     const d = DerivService.getInstance();
     const ws = markets().at(-1)!;

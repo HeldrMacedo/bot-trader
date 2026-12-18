@@ -40,6 +40,9 @@ export function planHistoryRequests(lastEpoch: number | null, nowEpoch: number, 
   return { replace: false, requests: [{ end: 'latest', count: Math.max(1, gap) }] };
 }
 
+/** Tick mais antigo que a Deriv tinha do sym: sem isto, cada carga pediria de novo o que não existe. */
+const endKey = (sym: string) => `lab_hist_end_${sym}`;
+
 /** Une dois trechos: dedupe por epoch (o existente vence), ordem crescente, mantém os `keep` mais novos. */
 export function mergeHistory(existing: LabTick[], incoming: LabTick[], keep: number): LabTick[] {
   const byEpoch = new Map<number, LabTick>();
@@ -57,8 +60,35 @@ export interface HistoryDeps {
   nowEpoch(): number;
   /** Só guarda ticks depois deste epoch (os de antes foram apagados por LIMPAR; o pedido leva folga e os traria de volta). */
   after?: number;
+  /** Lacuna com o laboratório ligado: os ticks ao vivo esperam na fila, então não pede também as páginas antigas. Ausência maior que uma página ainda recarrega tudo: senão ficaria buraco. */
+  gapOnly?: boolean;
   /** A carga não vale mais (LIMPAR, laboratório desligado): para de pedir e de gravar. */
   cancelled?(): boolean;
+}
+
+/** Histórico salvo menor que `keep` (config aumentada, carga interrompida): pede as páginas antigas que faltam, emendadas no que há. */
+async function loadOlder(sym: string, deps: HistoryDeps, keep: number): Promise<void> {
+  const { store } = deps;
+  const saved = await store.last(sym, keep);
+  if (!saved.length || saved.length >= keep || await store.getState(endKey(sym)) === saved[0].epoch) return;
+  let oldest = saved[0].epoch;
+  for (let have = saved.length; have < keep;) {
+    if (deps.cancelled?.()) return;
+    const count = Math.min(HISTORY_PAGE, keep - have);
+    const res = await deps.fetch({ sym, end: oldest - 1, count }).catch(() => null);
+    if (!res || deps.cancelled?.()) return; // a próxima carga tenta de novo
+    if (!res.times.length) { await store.setState(endKey(sym), oldest); return; } // só a resposta vazia diz que acabou
+    const page: LabTick[] = [];
+    res.times.forEach((epoch, i) => {
+      const digit = deps.toDigit(res.prices[i], sym);
+      if (digit !== null && epoch < oldest) page.push({ sym, epoch, digit });
+    });
+    if (!page.length) return; // nada aproveitável: não é prova de que acabou
+    await store.append(page);
+    const first = page.reduce((m, t) => Math.min(m, t.epoch), oldest);
+    oldest = first;
+    have += page.length;
+  }
 }
 
 /**
@@ -106,6 +136,8 @@ export async function loadHistory(sym: string, deps: HistoryDeps, cfg: { history
         await (i === 0 && plan.replace ? store.replace(sym, page) : store.append(page));
       }
     }
+    if (cancelled()) return [];
+    if (pages.length && !plan.replace && !deps.gapOnly) await loadOlder(sym, deps, keep);
     if (cancelled()) return [];
     await store.trim(sym, keep);
   } catch {

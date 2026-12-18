@@ -3,6 +3,8 @@ import { LabRuntime, type LabRuntimeDeps } from '../app/services/patternLab/labR
 import { memoryTickStore } from '../app/services/patternLab/tickStore';
 import { clampLabConfig } from '../app/services/patternLab/contracts';
 import { MARKETS } from '../app/services/bearbot2.types';
+import * as discoveryRunner from '../app/services/patternLab/discoveryRunner';
+import * as digitRunner from '../app/services/digitLab/digitRunner';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -38,6 +40,31 @@ describe('LabRuntime', () => {
     expect(deps.fetchHistory).toHaveBeenCalledTimes(MARKETS.length); // 7 requisições
     for (const m of MARKETS) expect(engine.getView().syms[m.sym].historyCount).toBe(400);
     expect(rt.status.storeFallback).toBe(false);
+  });
+
+  // Dívida 49: desligar e religar rápido não pode derrubar os jobs do laboratório novo.
+  it('os workers do runtime antigo são soltos já no stop, antes de outro começar', async () => {
+    const digits = vi.spyOn(digitRunner, 'disposeDigitWorker'), found = vi.spyOn(discoveryRunner, 'disposeDiscoveryWorker');
+    const calls = () => [digits.mock.calls.length, found.mock.calls.length];
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    const slow = memoryTickStore();
+    const setState = slow.setState.bind(slow);
+    let hold = false, stores = 0;
+    const { deps } = makeDeps({ openStore: async () => (stores++ ? memoryTickStore() : { ...slow, setState: async (k: string, v: unknown) => { if (hold) await gate; await setState(k, v); } }) });
+    const rt = new LabRuntime(deps);
+    const old = await rt.start(cfg());
+    old.resetPaper(); // algo a gravar no desligamento
+    hold = true;
+    const before = calls();
+    rt.stop();
+    const after = calls();
+    expect(after).toEqual(before.map(n => n + 1));
+    await rt.start(cfg());
+    release(); // a gravação antiga só termina com o novo já rodando
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls()).toEqual(after);
+    digits.mockRestore(); found.mockRestore();
   });
 
   it('sinaliza fallback quando o store cai para memória', async () => {

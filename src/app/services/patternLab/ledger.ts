@@ -193,8 +193,10 @@ export class PaperLedger {
       this.tot = { ...t! };
       for (const p of s.patterns!) this.pat.set(`${p.sym}|${p.key}|${p.pattern}`, { ...p });
       for (const [k, v] of s.contracts!) this.con.set(k, { ...v });
-      if (isDays(s.days)) for (const [day, pairs] of s.days) this.days.set(day, new Map(pairs.map(([k, v]) => [k, { ...v }])));
-      else for (const r of [...records].reverse()) this.accumulateDay(r); // snapshot anterior ao R09
+      // lista completa (nada cortado nem inválido): os registros mandam no resumo do dia
+      const whole = records.length === this.tot.entries;
+      if (!whole && isDays(s.days)) for (const [day, pairs] of s.days) this.days.set(day, new Map(pairs.map(([k, v]) => [k, { ...v }])));
+      else for (const r of [...records].reverse()) this.accumulateDay(r); // e snapshot anterior ao R09
       return;
     }
     for (const r of [...records].reverse()) this.accumulate(r);

@@ -139,16 +139,10 @@ export const TicksTest = () => {
     "above" | "below" | "even" | "odd" | "diff" | null
   >(null);
   const [activeDigit, setActiveDigit] = useState<number | null>(null);
-  const [isVirtual, setIsVirtual] = useState(true);
 
   useEffect(() => {
-    const savedAccounts = localStorage.getItem("deriv_accounts");
-    if (savedAccounts) {
-      const accounts: AccountInfo[] = JSON.parse(savedAccounts);
-      if (accounts.length > 0) {
-        setAccountInfo(accounts[0]);
-      }
-    }
+    const accounts = deriv.getStorageDerivAccount();
+    if (accounts?.length) setAccountInfo(accounts[0]);
   }, []);
 
   const fetchUserData = useCallback(async () => {
@@ -214,7 +208,6 @@ export const TicksTest = () => {
       if (accounts && accounts.length > 0) {
         setAccountInfo(accounts[0]);
         setValorEntrada(accounts[0].amount.toString());
-        setIsVirtual(accounts[0].tokens.find((t) => t.token === token)?.is_virtual ?? true);
       }
     } catch (error) {
       console.error("Erro ao trocar de conta:", error);
@@ -238,7 +231,7 @@ export const TicksTest = () => {
         amount: numericValue,
       };
 
-      localStorage.setItem("deriv_accounts", JSON.stringify([updatedAccount]));
+      deriv.saveAccount(updatedAccount);
       deriv.setAccountData(updatedAccount);
     }
 
@@ -697,7 +690,6 @@ export const TicksTest = () => {
           <BuyTable
             authToken={selectedAccount?.token}
             currency={selectedAccount?.currency}
-            isVirtual={isVirtual}
             multiplicadorProp={handleMultiplicador}
             onPurchaseStatusChange={setPurchaseStatus}
             onHoverTradeType={setHoveredTradeType}

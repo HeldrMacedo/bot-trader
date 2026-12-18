@@ -8,7 +8,7 @@ import type { LabPattern, ValidationStats } from './lifecycle';
 import { sprtBounds, wilsonLowerBound } from './stats';
 import { compareRanked, mergeOrigins } from './ranking';
 import { breakEven, isForming, naturalRate, normalizePattern, rawMaxLossRun, scanPatterns, scorePattern, toTape, validatePattern } from './patternMath';
-import type { DigitLabView } from '../digitLab/DigitLabAnalyzer';
+import { neededTicksFor, type DigitLabView } from '../digitLab/DigitLabAnalyzer';
 import { patternFamily } from './patternKind';
 import type { LabConfig, LabMode, LabStatus, LabTick, LabTradeRecord, PatternOrigin, PatternStats, ScoredStats } from './types';
 
@@ -97,7 +97,10 @@ export interface DigitPatternRow {
 
 export interface DigitSymView {
   sym: string;
+  /** Ticks que a última análise usou; 0 antes dela. */
   ticks: number;
+  /** Ticks no histórico agora: base do aviso de histórico curto. */
+  historySize: number;
   neededTicks: number;
   payoutSource: 'real' | 'fixo';
   patterns: DigitPatternRow[];
@@ -202,6 +205,7 @@ export interface DigitSymViewInput {
   cfg: LabConfig;
   /** Último ranking de dígitos do sym; undefined antes da primeira análise. */
   view: DigitLabView | undefined;
+  historySize: number;
   book: LabPattern[];
   /** Últimos dígitos do sym (bastam os 2 últimos). */
   lastDigits: number[];
@@ -327,17 +331,17 @@ export function buildDigitSymView(i: DigitSymViewInput): DigitSymView {
   const ORDER: Record<string, number> = { aprovado: 0, em_queda: 1, em_prova: 2, candidato: 3 };
   patterns.sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || ((b.profit[1] ?? -Infinity) - (a.profit[1] ?? -Infinity)));
   const ticks = v?.ticks ?? 0;
-  const neededTicks = v?.neededTicks ?? 0;
+  const neededTicks = neededTicksFor(cfg.digitMinCycles);
   let reason: string | null = null;
   if (!patterns.length) {
     if (!v) reason = 'Aguardando a primeira análise.';
     else if (v.reason) reason = v.reason;
     else if (v.payoutSource === 'fixo') reason = 'Payout fixo: indicação desligada.';
     else if (i.digitActiveCount >= cfg.digitMaxActive) reason = 'Cota de padrões de dígito cheia.'; // antes do histórico curto, que já tem aviso próprio na barra
-    else if (ticks < neededTicks) reason = `Histórico curto: ${ticks} ticks; para ${cfg.digitMinCycles} ciclos por sequência são precisos cerca de ${neededTicks}.`;
+    else if (i.historySize < neededTicks) reason = `Histórico curto: ${i.historySize} ticks; para ${cfg.digitMinCycles} ciclos por sequência são precisos cerca de ${neededTicks}.`;
     else reason = 'Nenhuma sequência consistente nos três períodos.';
   }
-  return { sym, ticks, neededTicks, payoutSource: v?.payoutSource ?? (cfg.digitPayout === null ? 'real' : 'fixo'), patterns, reason };
+  return { sym, ticks, historySize: i.historySize, neededTicks, payoutSource: v?.payoutSource ?? (cfg.digitPayout === null ? 'real' : 'fixo'), patterns, reason };
 }
 
 export function buildGeneratedView(i: GeneratedViewInput): GeneratedView {

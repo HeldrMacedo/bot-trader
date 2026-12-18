@@ -10,7 +10,7 @@ import type { LabConfig, LabStatus, PatternOrigin, PatternStats } from './types'
 
 export type BookCfg = Pick<LabConfig,
   'z' | 'historyMax' | 'maxActivePatterns' | 'sprtDelta' | 'sprtAlpha' | 'sprtBeta' | 'sprtMinEntries' | 'sprtMaxEntries'
-  | 'approveMaxBusts' | 'rollingWindow' | 'fallingToSuspend' | 'reevalEvery' | 'suspendMinEntries' | 'suspendDropPts'>;
+  | 'approveMaxBusts' | 'maxGales' | 'rollingWindow' | 'fallingToSuspend' | 'reevalEvery' | 'suspendMinEntries' | 'suspendDropPts'>;
 
 export const TRANSITIONS: Record<LabStatus, LabStatus[]> = {
   candidato: ['em_prova'],
@@ -35,6 +35,8 @@ export interface ValidationStats {
   llr: number;
   /** Estouros de gale da sombra. */
   busts: number;
+  /** Estouros que um padrão no empate teria nos mesmos ciclos, somados com o payout e o gale de cada um. Ausente = prova de versão anterior. */
+  expectedBusts?: number;
   /** Lucro da sombra em $ por $1 de stake base (com gale). */
   unitPnl: number;
   /** Disparos descartados por falta de payout (D17): não entram no LLR. */
@@ -87,7 +89,7 @@ export interface LabPattern {
   log: { t: number; text: string }[];
 }
 
-export interface EntryInput { win: boolean; p0: number; profit: number; bust: boolean }
+export interface EntryInput { win: boolean; p0: number; profit: number; bust: boolean; /** Gales do ciclo desta entrada, congelados no início dele; ausente = os da config. */ maxGales?: number }
 export interface EntryCtx { seq: number; now: number; epoch: number }
 export interface IngestCtx { epochOf(sym: string): number; seqOf(sym: string): number; now: number }
 export interface ReleaseCtx {
@@ -298,6 +300,7 @@ export class PatternBook {
     }
     v.llr = sprtStep(v.llr, e.win, e.p0, cfg.sprtDelta);
     if (e.bust) v.busts++;
+    if (e.win || e.bust) v.expectedBusts = (v.expectedBusts ?? 0) + Math.pow(1 - e.p0, (e.maxGales ?? cfg.maxGales) + 1); // o ciclo terminou
     v.unitPnl = +(v.unitPnl + e.profit).toFixed(4);
     p.lastP0 = e.p0;
     p.rolling.push(e.win);
@@ -408,16 +411,16 @@ export class PatternBook {
   /** Decisão do SPRT para EM PROVA (spec 5.3). */
   private decide(p: LabPattern, ctx: EntryCtx, cfg: BookCfg): void {
     const v = p.validation;
+    const maxBusts = bustLimit(v, cfg);
     const { A, B } = sprtBounds(cfg.sprtAlpha, cfg.sprtBeta);
-    if (v.llr >= A && v.entries >= cfg.sprtMinEntries && v.busts <= cfg.approveMaxBusts) {
+    if (v.llr >= A && v.entries >= cfg.sprtMinEntries && v.busts <= maxBusts) {
       p.approval = { at: ctx.now, entries: v.entries, accuracy: v.wins / v.entries };
       p.postApproval = { entries: 0, wins: 0 };
       p.fallingStreak = 0;
       p.sinceReeval = 0;
       this.move(p, 'aprovado', ctx, `LLR ${v.llr.toFixed(2)} ≥ ${A.toFixed(2)} em ${v.entries} entradas`);
-    } else if (v.busts > cfg.approveMaxBusts) {
-      // a aprovação exige estouros ≤ limite e estouros só crescem: seguir a prova só ocupa vaga
-      this.reject(p, ctx, `estouros acima do limite (${v.busts} > ${cfg.approveMaxBusts})`);
+    } else if (v.busts > maxBusts) {
+      this.reject(p, ctx, `estouros acima do limite (${v.busts} > ${maxBusts})`);
     } else if (v.llr <= B) {
       this.reject(p, ctx, `LLR ${v.llr.toFixed(2)} ≤ ${B.toFixed(2)}`);
     } else if (v.entries >= cfg.sprtMaxEntries) {
@@ -465,6 +468,14 @@ export class PatternBook {
       if (p.status === 'em_queda') this.move(p, 'aprovado', ctx, `Wilson ${(wilson * 100).toFixed(1)}% voltou acima do empate`);
     }
   }
+}
+
+/**
+ * Estouros aceitos na prova: `approveMaxBusts` ou, numa prova longa, os que um padrão no empate teria no mesmo
+ * número de ciclos (dívida 41): senão contrato de taxa intermediária reprova só por durar. 0 = nenhum, sempre.
+ */
+function bustLimit(v: ValidationStats, cfg: BookCfg): number {
+  return cfg.approveMaxBusts === 0 ? 0 : Math.max(cfg.approveMaxBusts, Math.floor(v.expectedBusts ?? 0));
 }
 
 /** Piso absoluto de entradas para aprovar (spec 5.3); o `clampLabConfig` não deixa configurar menos. */
@@ -522,7 +533,7 @@ function normalizePattern(raw: unknown): LabPattern | null {
     ...(typeof x.manualId === 'string' ? { manualId: x.manualId } : {}),
     validation: {
       entries: finite(v.entries), wins: finite(v.wins), losses: finite(v.losses, finite(v.entries) - finite(v.wins)), llr: finite(v.llr),
-      busts: finite(v.busts), unitPnl: finite(v.unitPnl), discarded: finite(v.discarded),
+      busts: finite(v.busts), expectedBusts: Math.min(Math.max(0, finite(v.expectedBusts)), finite(v.entries)), unitPnl: finite(v.unitPnl), discarded: finite(v.discarded),
       lossRun: finite(v.lossRun), lossRuns: finite(v.lossRuns), lossRunTotal: finite(v.lossRunTotal),
       maxLossRun: finite(v.maxLossRun), minLossRun: finite(v.minLossRun),
     },

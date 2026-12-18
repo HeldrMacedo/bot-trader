@@ -11,6 +11,14 @@ import type { LabTradeRecord } from './types';
 /** Liquidação REAL sem os campos que o ledger em memória calcula. */
 export type RealTrade = Omit<LabTradeRecord, 'id' | 'balance'> & { contractId: number };
 
+/** Quem comprou, congelado na compra (sem token): na liquidação o login e a conta guardada podem ser outros. */
+export interface RealBuyer {
+  /** Usuário do app. */
+  owner: number | string | null;
+  name: string;
+  virtual: boolean;
+}
+
 /** Ordem enviada (ou prestes a ser) e ainda sem liquidação gravada. */
 export interface PendingReal {
   id: string;
@@ -20,6 +28,8 @@ export interface PendingReal {
   /** Relógio local, em ms. */
   openedAt: number;
   req: RealEntryRequest;
+  /** Quem comprou; ausente em ordem de versão anterior. */
+  buyer?: RealBuyer;
 }
 
 /** Conta das linhas anteriores a este banco, que não guardavam a conta. */

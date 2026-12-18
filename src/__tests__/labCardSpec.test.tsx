@@ -192,6 +192,15 @@ describe('VolatilityCard — itens 10–11 da spec (#40)', () => {
     expect(pts(within(window_).getAllByTestId('pattern-row')[0], window_, /Vantagem × medida/)).toBeCloseTo((top.stats.rawAccuracy - natural) * 100, 1);
   });
 
+  it('padrão manual sem ocorrências na janela mostra — em vez de 0% (dívida 51)', () => {
+    const { card } = renderCard(engineWith({ topN: 10, rankMinOcc: 1000, manualPatterns: [{ id: 'm1', pattern: 'LLLLLLLL', contractKey: 'all', validate: false }] }));
+    const row = within(card).getByTestId('pattern-row');
+    const heads = within(row.closest('table')!).getAllByRole('columnheader').map(h => h.textContent!);
+    const cell = (name: RegExp) => within(row).getAllByRole('cell')[heads.findIndex(h => name.test(h))].textContent;
+    expect(cell(/^Ocorr/)).toBe('0');
+    expect([cell(/^Bruta/), cell(/^Segura/), cell(/^Vantagem/)]).toEqual(['—', '—', '—']);
+  });
+
   it('a tabela tem a coluna "Prova (LLR / entradas)"', () => {
     const { card } = renderCard(engineWith());
     expect(within(card).getAllByText('Prova (LLR / entradas)').length).toBeGreaterThan(0);

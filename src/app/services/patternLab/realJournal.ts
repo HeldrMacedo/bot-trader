@@ -1,7 +1,7 @@
 import { DERIV_CONTRACT_TYPE } from './contracts';
 import type { RealEntryRequest } from './decision';
 import { REAL_TIMEOUT_MS, type SettledContract } from './realExecutor';
-import { LEGACY_ACCOUNT, type PendingReal, type RealTrade, type RealTradeStore } from './realTradeStore';
+import { LEGACY_ACCOUNT, type PendingReal, type RealBuyer, type RealTrade, type RealTradeStore } from './realTradeStore';
 
 /**
  * Diário das ordens REAL (exec-plan 2026-12-15, persistência, R03, R06 e dívida 47). A ordem é gravada
@@ -13,6 +13,7 @@ import { LEGACY_ACCOUNT, type PendingReal, type RealTrade, type RealTradeStore }
 export interface ProfitRow {
   contract_id?: number | null; contract_type?: string; underlying_symbol?: string;
   buy_price?: number | string; sell_price?: number | string; purchase_time?: number; sell_time?: number | null;
+  shortcode?: string;
 }
 
 export type Lookup =
@@ -26,10 +27,16 @@ export const PROFIT_LIMIT = 500;
 
 const isPrice = (v: unknown): boolean => v != null && v !== '' && Number.isFinite(Number(v));
 
+/** Barreira do contrato de dígito no `shortcode` (`DIGITDIFF_R_100_0.38_1763000000_1T_7_0`); null = formato desconhecido. */
+const barrierOf = (r: ProfitRow): number | null => {
+  const m = /^DIGIT.*_\d+T_(\d)_/.exec(r.shortcode ?? '');
+  return m ? Number(m[1]) : null;
+};
+
 /** Acha no `profit_table` o contrato de uma ordem sem id. Mais de um candidato nunca é escolhido no palpite. */
 export function matchProfitRow(p: PendingReal, rows: ProfitRow[], known: Set<number>): Lookup {
   const opened = p.openedAt / 1000;
-  const hits = rows.filter(r => {
+  let hits = rows.filter(r => {
     const id = Number(r.contract_id);
     if (!id || !r.sell_time || !isPrice(r.sell_price) || !isPrice(r.buy_price)) return false;
     if (p.contractId !== null) return id === p.contractId;
@@ -39,6 +46,12 @@ export function matchProfitRow(p: PendingReal, rows: ProfitRow[], known: Set<num
   });
   // página cheia que acaba antes do fim da janela: a nossa compra pode estar na próxima
   if (p.contractId === null && rows.length >= PROFIT_LIMIT && Number(rows[rows.length - 1].purchase_time) <= opened + AFTER_S) return { kind: 'ambiguous' };
+  if (p.contractId === null) {
+    // outra barreira não é a nossa ordem, mas também não prova que ela não existiu: segue em aberto
+    const other = hits.filter(r => { const b = barrierOf(r); return b !== null && b !== p.req.barrier; });
+    if (other.length === hits.length && hits.length) return { kind: 'ambiguous' };
+    hits = hits.filter(r => !other.includes(r));
+  }
   if (hits.length !== 1) return { kind: hits.length ? 'ambiguous' : 'none' };
   const h = hits[0], buy = Number(h.buy_price), profit = +(Number(h.sell_price) - buy).toFixed(2);
   return {
@@ -56,7 +69,9 @@ export interface JournalDeps {
   /** Pergunta à Deriv (conta da ordem conectada) o que houve com ela. */
   lookup(p: PendingReal, known: Set<number>): Promise<Lookup>;
   /** Grava em `Operation` com a conta da COMPRA; o servidor recusa contrato repetido. */
-  persist(raw: unknown, account: string): void;
+  persist(raw: unknown, account: string, buyer?: RealBuyer): void;
+  /** Quem está comprando agora nesta conta; null = conta não encontrada. */
+  buyer?(account: string): RealBuyer | null;
   now(): number;
   /** Avisa as outras instâncias (abas) de que há linha nova. */
   changed(): void;
@@ -98,7 +113,9 @@ export class RealJournal {
     const db = await this.db();
     if (db.fallback) throw new Error('Sem armazenamento durável neste navegador: REAL indisponível.');
     const id = `${this.deps.now()}-${++seq}-${Math.random().toString(36).slice(2)}`;
-    await db.putPending({ id, account, contractId: null, openedAt: this.deps.now(), req });
+    const buyer = this.deps.buyer?.(account);
+    if (buyer === null) throw new Error('Conta da compra não identificada: ordem não enviada. Recarregue a página.');
+    await db.putPending({ id, account, contractId: null, openedAt: this.deps.now(), req, ...(buyer && { buyer }) });
     return id;
   }
 
@@ -109,8 +126,11 @@ export class RealJournal {
 
   /** Liquidação: true só na primeira vez que o contrato é contado. */
   async settle(id: string, account: string, req: RealEntryRequest, contractId: number, c: SettledContract, at = this.deps.now()): Promise<boolean> {
-    const first = await (await this.db()).settle(account, tradeOf(req, contractId, c, at), id);
-    if (first) { if (c.raw) this.deps.persist(c.raw, account); this.deps.changed(); }
+    const db = await this.db();
+    // lido do registro, e não da memória: a ordem pode ser de outra aba ou de antes da recarga. Falha de leitura rejeita: a ordem fica para a próxima conferência
+    const buyer = (await db.listPending(account)).find(p => p.id === id)?.buyer;
+    const first = await db.settle(account, tradeOf(req, contractId, c, at), id);
+    if (first) { if (c.raw) this.deps.persist(c.raw, account, buyer); this.deps.changed(); }
     return first;
   }
 

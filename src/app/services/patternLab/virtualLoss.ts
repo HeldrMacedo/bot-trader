@@ -126,6 +126,9 @@ export class VirtualLossTracker {
     return [...this.map.keys()].map(id => ({ id, ...this.progress(id) }));
   }
 
+  /** O padrão saiu do livro: sem isto o mapa só cresceria. */
+  forget(id: string): void { this.map.delete(id); }
+
   resetSym(sym: string): void {
     const prefix = `${sym}|`;
     for (const id of [...this.map.keys()]) if (id.startsWith(prefix)) this.map.delete(id);

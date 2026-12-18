@@ -6,7 +6,7 @@ vi.mock('../app/services/operationService', () => ({
   saveOperation: (...args: unknown[]) => saveOperationMock(...args),
 }));
 
-import { persistBotOperation } from '../app/services/botOperationPersistence';
+import { persistBotOperation, flushPendingOperations, setPageOwner, operationOwner } from '../app/services/botOperationPersistence';
 
 const poc = {
   contract_id: 20144452219,
@@ -39,11 +39,9 @@ const account = (activeToken: string) => ({
 describe('persistBotOperation', () => {
   beforeEach(() => {
     saveOperationMock.mockClear();
-    const store: Record<string, string> = { access_token: 'jwt-123' };
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => store[k] ?? null,
-      setItem: (k: string, v: string) => { store[k] = v; },
-    });
+    localStorage.clear();
+    setPageOwner();
+    localStorage.setItem('access_token', 'jwt-123');
   });
 
   it('salva a operação da conta real com os dados completos do contrato', () => {
@@ -85,6 +83,79 @@ describe('persistBotOperation', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(errSpy).toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
+  // Dívida 50: operação cuja gravação falhou fica guardada e é reenviada.
+  const jwt = (userId: number) => `h.${btoa(JSON.stringify({ userId }))}.s`;
+  const queued = () => Object.keys(localStorage).filter((k) => k.startsWith('op_pending:'));
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it.each([
+    ['erro de rede', () => Promise.reject(new Error('offline'))],
+    ['HTTP 500', () => Promise.resolve({ ok: false, status: 500 })],
+    ['token vencido', () => Promise.resolve({ ok: false, status: 404 })],
+  ])('%s: guarda sem o token e reenvia depois com o token atual', async (_n, fail) => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem('access_token', jwt(7));
+    saveOperationMock.mockImplementationOnce(fail);
+    persistBotOperation(poc, account('real'));
+    await settle();
+    expect(queued()).toHaveLength(1);
+    expect(localStorage.getItem(queued()[0])).not.toContain(jwt(7));
+
+    localStorage.setItem('access_token', `${jwt(7)}2`);
+    await flushPendingOperations();
+    expect(saveOperationMock).toHaveBeenLastCalledWith(expect.objectContaining({ operationId: '20144452219', token: `${jwt(7)}2`, isVirtual: false }));
+    expect(queued()).toEqual([]);
+    errSpy.mockRestore();
+  });
+
+  it('gravada, ou já registrada no servidor (400), sai da fila', async () => {
+    localStorage.setItem('access_token', jwt(7));
+    persistBotOperation(poc, account('real'));
+    expect(queued()).toHaveLength(1); // guardada antes do envio: fechar a página não perde
+    await settle();
+    expect(queued()).toEqual([]);
+    saveOperationMock.mockResolvedValueOnce({ ok: false, status: 400 });
+    persistBotOperation(poc, account('real'));
+    await settle();
+    expect(queued()).toEqual([]);
+  });
+
+  it('outra aba entrou como outro usuário antes da liquidação: a operação fica guardada para quem comprou', async () => {
+    localStorage.setItem('access_token', jwt(7));
+    setPageOwner();
+    localStorage.setItem('access_token', jwt(8)); // o localStorage é de todas as abas
+    expect(operationOwner()).toBe(7);
+    persistBotOperation(poc, account('real'));
+    await settle();
+    expect(saveOperationMock).not.toHaveBeenCalled();
+    localStorage.setItem('access_token', jwt(7));
+    await flushPendingOperations();
+    expect(saveOperationMock).toHaveBeenCalledTimes(1);
+    expect(queued()).toEqual([]);
+  });
+
+  it('o dono informado (ordem do diário do laboratório) vale mais que o da página', async () => {
+    localStorage.setItem('access_token', jwt(8));
+    setPageOwner();
+    persistBotOperation(poc, account('real'), 7);
+    await settle();
+    expect(saveOperationMock).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(queued()[0])!).owner).toBe(7);
+  });
+
+  it('a operação de um usuário nunca é enviada com o login de outro', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem('access_token', jwt(7));
+    saveOperationMock.mockRejectedValueOnce(new Error('offline'));
+    persistBotOperation(poc, account('real'));
+    await settle();
+    localStorage.setItem('access_token', jwt(8));
+    await flushPendingOperations();
+    expect(saveOperationMock).toHaveBeenCalledTimes(1);
+    expect(queued()).toHaveLength(1);
     errSpy.mockRestore();
   });
 

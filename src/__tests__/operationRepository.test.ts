@@ -10,6 +10,7 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 import { saveRealOperation } from '../app/services/operationRepository';
+import { toOperationData } from '../app/services/operationData';
 
 const record = {
   operationId: '20144452219',
@@ -60,6 +61,9 @@ describe('saveRealOperation', () => {
     expect(data.purchaseTime).toEqual(new Date(1794353054 * 1000));
     expect(data.expiryTime).toEqual(new Date(1794353056 * 1000));
     expect(data.operationDate).toBeInstanceOf(Date);
+    // reenvio no dia seguinte: vale a hora da liquidação; futuro ou inválido, a de agora
+    expect(toOperationData(1, { ...record, settledAt: 1794353057000 } as any).operationDate).toEqual(new Date(1794353057000));
+    for (const bad of [Date.now() + 86_400_000, 'x', null]) expect(Math.abs(toOperationData(1, { ...record, settledAt: bad } as any).operationDate.getTime() - Date.now())).toBeLessThan(5000);
   });
 
   it('marca como won quando o lucro é positivo', async () => {

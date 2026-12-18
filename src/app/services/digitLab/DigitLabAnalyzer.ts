@@ -13,6 +13,8 @@ export interface DigitLabDeps {
   getHistorySize(sym: string): number;
   /** Payout real (lucro por $1) do contrato; null = indisponível. */
   getPayout(sym: string, key: string): number | null;
+  /** A coleta já respondeu por todos os contratos? Até lá a mudança de payout espera. Ausente = sim. */
+  payoutsKnown?(sym: string): boolean;
 }
 
 export interface DigitLabSettings {
@@ -57,6 +59,7 @@ export function digitSettingsOf(cfg: LabConfig): DigitLabSettings {
  * shortcut: média fixa para o aviso; varia com o contrato e o maxGales — medir no histórico se o aviso enganar.
  */
 export const TICKS_PER_CYCLE = 1300;
+export const neededTicksFor = (minCycles: number): number => Math.ceil(minCycles * TICKS_PER_CYCLE);
 
 /** Tudo que o cálculo precisa, serializável: vai para o worker (dívida 46). */
 export interface DigitComputeInput {
@@ -81,7 +84,7 @@ export function computeDigitView(input: DigitComputeInput): DigitLabView {
   return {
     sym, ticks: digits.length, rows: a.rows, periodTicks: a.periodTicks, payouts,
     payoutSource: input.fixed ? 'fixo' : 'real', galeMult: input.galeMult, maxGales: input.maxGales,
-    neededTicks: Math.ceil(input.minCycles * TICKS_PER_CYCLE),
+    neededTicks: neededTicksFor(input.minCycles),
     reason: noPayout ? 'Sem payout dos contratos: conecte a conta ou fixe um payout para calcular o lucro.'
       : keys.length === 0 ? 'Nenhum contrato ativo.' : null,
   };
@@ -177,7 +180,7 @@ export class DigitLabAnalyzer {
     const reloaded = c !== undefined && Math.abs(size - c.size) > seq - c.seq;
     // payout real que apareceu ou sumiu (conta conectada/desconectada) muda o ranking inteiro; a
     // oscilação normal da cotação espera o próximo recálculo
-    const payoutMoved = c !== undefined && this.settings.payout === null
+    const payoutMoved = c !== undefined && this.settings.payout === null && (this.deps.payoutsKnown?.(sym) ?? true)
       && this.settings.keys.some(k => (this.deps.getPayout(sym, k) === null) !== ((c.view.payouts[k] ?? null) === null));
     if (!force && c && !reloaded && !payoutMoved && c.version === this.version && seq - c.seq < this.settings.recalcEvery) return null;
     const s = this.settings;

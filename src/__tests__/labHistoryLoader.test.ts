@@ -77,7 +77,7 @@ describe('loadHistory', () => {
     await loadHistory('R_10', { fetch: fakeSource(1000), store, toDigit, nowEpoch: () => 1000 }, { historyMax: 5000 });
     const fetch2 = fakeSource(1030);
     const r = await loadHistory('R_10', { fetch: fetch2, store, toDigit, nowEpoch: () => 1030 }, { historyMax: 5000 });
-    expect(fetch2).toHaveBeenCalledTimes(1);
+    expect(fetch2).toHaveBeenCalledTimes(2); // a lacuna e, só desta vez, a confirmação de que não há ticks mais antigos
     expect(fetch2.mock.calls[0][0]).toMatchObject({ end: 'latest', count: 75 });
     expect(r).toHaveLength(1030);
     expect(new Set(r.map(x => x.epoch)).size).toBe(r.length);

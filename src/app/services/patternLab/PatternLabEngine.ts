@@ -1,11 +1,11 @@
 import { MARKETS } from '../derivMarkets';
 import { ControlGroup, controlRate, CONTROL_RATE_WINDOW } from './control';
 import { buildCostTable, formatCents, type CostTableRow } from './cost';
-import { PaperOperator, type OperatorSelection, type RealEntryRequest, type ExternalResult } from './decision';
+import { PaperOperator, stopLossRoom, type OperatorSelection, type RealEntryRequest, type ExternalResult } from './decision';
 import { eligibleForAuto, selectEntry, type AutoCandidate } from './autoSelect';
 import { VolatilityPause } from './pause';
 import { VirtualLossTracker, vlConfigOf } from './virtualLoss';
-import { PaperLedger, exportLabTradesCSV, type LabCsvOptions } from './ledger';
+import { PaperLedger, dayKey, exportLabTradesCSV, type LabCsvOptions } from './ledger';
 import { activeContractKeys, clampLabConfig, outcomeOf, theoreticalP, validateContract } from './contracts';
 import { MIN_DISCOVERY_HISTORY, discover, type DiscoveryInput, type DiscoveryResult } from './discovery';
 import { PatternBook, patternId, validationStreaks, type LabPattern } from './lifecycle';
@@ -47,7 +47,8 @@ const LAB_SAVE_MIN_GAP_MS = 5_000;
  */
 export interface RealBridge {
   fire(req: RealEntryRequest): boolean;
-  gate(): string | null;
+  /** `stake` = o da entrada pedida, para o stop loss. */
+  gate(stake?: number): string | null;
   available(): string | null;
   /** Id estável (`acct`, nunca o token) da conta em que uma ordem sairia agora; null = sem conta ou sem canal de trading. */
   account(): string | null;
@@ -244,7 +245,8 @@ export class PatternLabEngine {
     this.payoutVersion++;
     this.bump(sym);
     // payout que apareceu ou sumiu muda o ranking inteiro; a oscilação da cotação espera o próximo recálculo
-    if (had !== (this.getPayout(sym, key) !== null)) this.payoutMoved(sym);
+    if (had !== (this.getPayout(sym, key) !== null)) this.payoutDirty.add(sym);
+    if (this.payoutDirty.has(sym) && this.payoutsKnown(sym)) this.payoutMoved(sym); // na primeira coleta espera todos os contratos
     this.notify();
   }
 
@@ -257,8 +259,18 @@ export class PatternLabEngine {
     this.notify();
   }
 
+  /** Volatilidades com payout que apareceu ou sumiu e ranking de dígitos ainda não refeito. */
+  private payoutDirty = new Set<string>();
+
+  /** Todos os contratos ativos da volatilidade já tiveram resposta da coleta (com ou sem cotação). */
+  payoutsKnown(sym: string): boolean {
+    const got = this.payouts[sym];
+    return got !== undefined && activeContractKeys(this.cfg).every(k => k in got);
+  }
+
   /** Payout real apareceu ou sumiu: refaz o ranking de dígitos que o usa (com payout fixo nada muda). */
   private payoutMoved(sym: string): void {
+    this.payoutDirty.delete(sym);
     if (this.cfg.digitPayout === null && this.getHistorySize(sym)) this.runDigits(sym, true);
   }
 
@@ -461,6 +473,7 @@ export class PatternLabEngine {
     }
     const r = this.operator.select(sel, this.getDigits(sel.sym).slice(-8));
     if (r.ok) {
+      this.releaseKeptVirtual();
       this.operator.prime(sel.sym, this.history[sel.sym] ?? []);
       this.realAck = opts.confirmUnvalidated && this.realAccount !== null ? ackKey(this.realAccount, id) : null;
       this.touchPaper();
@@ -470,7 +483,7 @@ export class PatternLabEngine {
 
   clearManual(): { ok: true } | { ok: false; reason: string } {
     const r = this.operator.clear();
-    if (r.ok) { this.operator.unfollowAborted(); this.touchPaper(); } // resultado tardio não traz de volta o alvo solto
+    if (r.ok) { this.releaseKeptVirtual(); this.operator.unfollowAborted(); this.touchPaper(); } // resultado tardio não traz de volta o alvo solto
     return r;
   }
 
@@ -708,7 +721,7 @@ export class PatternLabEngine {
 
   private buildDigitSymView(sym: string): DigitSymView {
     return buildDigitSymView({
-      sym, cfg: this.cfg, view: this.digitViews[sym], book: this.book.list(),
+      sym, cfg: this.cfg, view: this.digitViews[sym], historySize: this.getHistorySize(sym), book: this.book.list(),
       lastDigits: (this.history[sym] ?? []).slice(-2).map(t => t.digit), digitActiveCount: this.book.digitActiveCount(),
     });
   }
@@ -796,10 +809,19 @@ export class PatternLabEngine {
 
   private runLabUnsafe(t: LabTick): string[] {
     let triggered: string[] = [];
+    this.releaseKeptVirtual();
     const structure = this.book.structure();
     if (structure !== this.prunedStructure) {
       this.prunedStructure = structure;
-      this.validator.prune(new Set(this.book.list().map(p => p.id)));
+      const ids = new Set(this.book.list().map(p => p.id));
+      this.validator.prune(ids);
+      const sel = this.operator.selection;
+      const cur = sel ? patternId(sel.sym, sel.key, sel.pattern) : null;
+      this.prunedIds.forEach(id => {
+        if (ids.has(id)) return;
+        if (id === cur) this.vlKept = id; else this.forgetVirtual(id);
+      });
+      this.prunedIds = ids;
     }
     if (this.book.validating(t.sym).length) {
       const r = this.validator.onTick(t.sym, t.epoch, t.digit, {
@@ -873,6 +895,24 @@ export class PatternLabEngine {
   }
 
   private prunedStructure = -1;
+  /** Alvo atual que saiu do livro: a contagem dele vale até a seleção mudar. */
+  private vlKept: string | null = null;
+
+  private forgetVirtual(id: string): void {
+    this.vl.forget(id);
+    const sym = id.split('|')[0];
+    if (this.vlPending[sym]) this.vlPending[sym] = this.vlPending[sym].filter(p => p !== id); // senão o próximo tick recriaria o contador
+  }
+
+  private releaseKeptVirtual(): void {
+    const sel = this.operator.selection;
+    if (this.vlKept === null || (sel && patternId(sel.sym, sel.key, sel.pattern) === this.vlKept)) return;
+    this.forgetVirtual(this.vlKept);
+    this.vlKept = null;
+  }
+
+  /** Livro na última poda: o loss virtual esquece só quem saiu dele (padrão da janela nunca esteve). */
+  private prunedIds = new Set<string>();
 
   private touchPaper(): void {
     this.paperVersion++;
@@ -897,7 +937,7 @@ export class PatternLabEngine {
         if (galeLevel === 0) this.vl.onCycleOpen(patternId(sel.sym, sel.key, sel.pattern));
       },
       fireReal: (req: RealEntryRequest) => this.bridge?.fire(req) ?? false,
-      realGate: () => (this.bridge ? (this.realEntryBlock() ?? this.bridge.gate()) : 'Ponte com o engine real indisponível.'),
+      realGate: (stake: number) => (this.bridge ? (this.realEntryBlock() ?? this.bridge.gate(stake)) : 'Ponte com o engine real indisponível.'),
     };
   }
 
@@ -1024,7 +1064,9 @@ export class PatternLabEngine {
     const sel = op.selection;
     if (!sel || op.galeLevel === 0 || op.hasPending()) return;
     if (op.mode === 'REAL') {
-      const why = this.realEligibility(sel);
+      // gale que não cabe no stop nunca seria aceito: sem encerrar, o ciclo ficaria preso
+      const next = op.nextGaleStake();
+      const why = this.realEligibility(sel) ?? (next === null ? null : stopLossRoom(this.realLimits(), next));
       if (!why) return;
       this.endCycle();
       op.gateReason = why; // depois do endCycle, que limpa o motivo
@@ -1172,8 +1214,13 @@ export class PatternLabEngine {
   }
 
   /** Stops do laboratório e PnL REAL do dia lidos na hora (a view atrasa até 250 ms). */
-  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } {
-    return { stopWin: this.cfg.stopWin, stopLoss: this.cfg.stopLoss, pnlToday: this.operator.realSummaryToday(this.deps.now()).pnl };
+  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number; pnlForWin: number } {
+    const now = this.deps.now();
+    // linha antiga não diz a conta (contrato negativo): o prejuízo dela conta, o lucro não compensa perda desta conta
+    let old = 0;
+    const pnl = this.operator.realSummaryToday(now).pnl;
+    for (const t of this.realTrades.values()) if (t.contractId < 0 && dayKey(Date.parse(t.t)) === dayKey(now)) old += Math.max(0, t.profit);
+    return { stopWin: this.cfg.stopWin, stopLoss: this.cfg.stopLoss, pnlToday: +(pnl - old).toFixed(2), pnlForWin: pnl };
   }
 
   /** Por que não trocar manual × automático agora; null = pode (itens 13 e 15: nada muda no meio do ciclo). */

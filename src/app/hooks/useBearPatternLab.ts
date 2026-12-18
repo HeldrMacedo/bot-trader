@@ -77,7 +77,7 @@ export interface LabActions {
   /** Stops e PnL REAL do dia lidos na hora; null = laboratório carregando. */
   /** Por que a ordem REAL do padrão travado não pode sair agora; null = pode. */
   realEntryBlock(): string | null;
-  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
+  realLimits(): { stopWin: number; stopLoss: number; pnlToday: number; pnlForWin: number } | null;
   legacyRealTrades(): RealTrade[];
   loadRealTrades(account: string, trades: RealTrade[]): void;
   /** Encerra o ciclo de gale sem entrada aberta. */

@@ -55,6 +55,50 @@ describe('RealJournal', () => {
   }
   const noClaim = () => null;
 
+  it('a gravação leva o usuário que comprou, mesmo se outro entrou antes da liquidação ou da volta', async () => {
+    const store = memoryRealTradeStore(), persist = vi.fn();
+    let buyer = { owner: 7, name: 'A', virtual: false };
+    const mk = () => new RealJournal({ store: async () => store, lookup: async (p) => ({ kind: 'settled', contractId: p.contractId!, c: settled(1) }), persist, now: () => T0, changed: () => {}, buyer: () => buyer });
+    const j = mk();
+    const a = await j.open('CR1', REQ), b = await j.open('CR1', REQ);
+    await j.bought(b, 21);
+    buyer = { owner: 8, name: 'B', virtual: true };
+    await j.settle(a, 'CR1', REQ, 20, settled(1));
+    await mk().sync('CR1', noClaim, () => {});
+    expect(persist.mock.calls.map(c => [c[1], c[2]])).toEqual(Array(2).fill(['CR1', { owner: 7, name: 'A', virtual: false }]));
+  });
+
+  it('sem identificar quem compra a ordem não é registrada (e sem registro não há compra)', async () => {
+    const store = memoryRealTradeStore();
+    const j = new RealJournal({ store: async () => store, lookup: async () => ({ kind: 'none' }), persist: vi.fn(), now: () => T0, changed: () => {}, buyer: () => null });
+    await expect(j.open('CR1', REQ)).rejects.toThrow(/Conta da compra/);
+    expect(await store.listPending('CR1')).toEqual([]);
+  });
+
+  it('ordem de outra aba, liquidada por ela durante a consulta: gravada uma vez, com quem comprou', async () => {
+    const store = memoryRealTradeStore();
+    const deps = { store: async () => store, persist: vi.fn(), now: () => T0, changed: () => {}, buyer: () => ({ owner: 7, name: 'A', virtual: false }) };
+    const a = new RealJournal({ ...deps, lookup: async () => ({ kind: 'none' }) });
+    const id = await a.open('CR1', REQ);
+    await a.bought(id, 30);
+    const b = new RealJournal({ ...deps, lookup: async () => { await a.settle(id, 'CR1', REQ, 30, settled(1)); return { kind: 'settled', contractId: 30, c: settled(1) }; } });
+    await b.sync('CR1', noClaim, () => {});
+    expect(deps.persist.mock.calls).toEqual([[{ profit: 1 }, 'CR1', { owner: 7, name: 'A', virtual: false }]]);
+  });
+
+  it('falha ao ler a pendência não liquida sem saber quem comprou: fica para a próxima conferência', async () => {
+    const store = memoryRealTradeStore(), persist = vi.fn();
+    const j = new RealJournal({ store: async () => store, lookup: async () => ({ kind: 'none' }), persist, now: () => T0, changed: () => {}, buyer: () => ({ owner: 7, name: 'A', virtual: false }) });
+    const id = await j.open('CR1', REQ);
+    const list = store.listPending;
+    store.listPending = async () => { throw new Error('banco ocupado'); };
+    await expect(j.settle(id, 'CR1', REQ, 40, settled(1))).rejects.toThrow('banco ocupado');
+    store.listPending = list;
+    expect(await store.listPending('CR1')).toHaveLength(1);
+    await j.settle(id, 'CR1', REQ, 40, settled(1));
+    expect(persist).toHaveBeenCalledWith({ profit: 1 }, 'CR1', { owner: 7, name: 'A', virtual: false });
+  });
+
   it('sem carga o REAL espera; carregado e sem pendência, libera', async () => {
     const t = setup();
     expect(t.j.block('CR1')).toMatch(/Carregando/);

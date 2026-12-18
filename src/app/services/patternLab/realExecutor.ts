@@ -1,4 +1,4 @@
-import type { ExternalResult, RealEntryRequest } from './decision';
+import { stopLossRoom, type ExternalResult, type RealEntryRequest } from './decision';
 import type { RealBridge } from './PatternLabEngine';
 import { DERIV_CONTRACT_TYPE } from './contracts';
 import type { RealJournal } from './realJournal';
@@ -69,8 +69,8 @@ export interface ExecutorDeps {
   lockedBy(): string | null;
   /** Posse exclusiva do REAL confirmada pelo navegador, conferida a cada ordem (R08). */
   leaseHeld(): boolean;
-  /** Stops do laboratório e PnL REAL do dia. */
-  limits(): { stopWin: number; stopLoss: number; pnlToday: number } | null;
+  /** Stops do laboratório e PnL REAL do dia; `pnlForWin` quando o stop win olha outro valor (lucro de linha antiga sem conta). */
+  limits(): { stopWin: number; stopLoss: number; pnlToday: number; pnlForWin?: number } | null;
   /** Por que o engine não autoriza mais a ordem em andamento (padrão, conta); null = autorizada. */
   entryBlock(): string | null;
 }
@@ -104,25 +104,25 @@ export class LabRealExecutor implements RealBridge {
 
   account(): string | null { return this.deps.accountId(); }
 
-  gate(): string | null {
+  gate(stake = 0): string | null {
     const why = this.available();
     if (why) return why;
     if (!this.deps.leaseHeld()) return 'Aguardando a trava exclusiva do REAL.';
     const waiting = this.deps.journal.block(this.deps.accountId()!);
     if (waiting) return waiting;
-    const stop = this.stopBlock();
+    const stop = this.stopBlock(stake);
     if (stop) return stop;
     if (this.open) return 'Operação em andamento.';
     if (this.late) return 'Aguardando o contrato anterior liquidar na Deriv.';
     return null;
   }
 
-  private stopBlock(): string | null {
+  private stopBlock(stake: number): string | null {
     const l = this.deps.limits();
     if (!l) return 'O laboratório ainda está carregando.';
     if (l.pnlToday <= -Math.abs(l.stopLoss)) return 'Stop Loss do REAL do laboratório atingido.';
-    if (l.pnlToday >= Math.abs(l.stopWin)) return 'Stop Win do REAL do laboratório atingido.';
-    return null;
+    if ((l.pnlForWin ?? l.pnlToday) >= Math.abs(l.stopWin)) return 'Stop Win do REAL do laboratório atingido.';
+    return stopLossRoom(l, stake);
   }
 
   fire(req: RealEntryRequest): boolean {
@@ -141,7 +141,7 @@ export class LabRealExecutor implements RealBridge {
     e.id = await this.deps.journal.open(e.account, e.req);
     // o registro é assíncrono: conta, posse, padrão, payout e stops podem ter mudado desde a porta
     if (e.phase !== 'open' || this.deps.accountId() !== e.account || !this.deps.leaseHeld()) return { error: 'Ordem cancelada antes do envio.' };
-    const barred = this.deps.entryBlock() ?? this.stopBlock();
+    const barred = this.deps.entryBlock() ?? this.stopBlock(e.req.stake);
     if (barred) return { error: barred };
     return this.deps.port.buy({ sym: e.req.sym, contractType: DERIV_CONTRACT_TYPE[e.req.kind], barrier: e.req.barrier, stake: e.req.stake });
   }

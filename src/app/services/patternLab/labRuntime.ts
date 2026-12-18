@@ -86,7 +86,10 @@ export class LabRuntime {
     this.poller = null;
     const engine = this.engine;
     const store = this.store;
-    void (engine ? engine.whenIdle().then(() => engine.flush()) : Promise.resolve()).finally(() => { store?.close(); disposeDiscoveryWorker(); disposeDigitWorker(); });
+    // já, e não depois da gravação: os workers são do módulo, e um runtime religado nesse meio-tempo perderia os jobs dele
+    disposeDiscoveryWorker();
+    disposeDigitWorker();
+    void (engine ? engine.whenIdle().then(() => engine.flush()) : Promise.resolve()).finally(() => store?.close());
     this.engine = null;
     this.store = null;
     this.pendingCfg = null;
@@ -153,7 +156,7 @@ export class LabRuntime {
       await engine.flush(true); // a lacuna é contada a partir do último tick gravado
       const historyMax = engine.getConfig().historyMax;
       const loaded = await loadHistory(sym, {
-        fetch: this.deps.fetchHistory, store, toDigit: this.deps.toDigit, nowEpoch: this.deps.nowEpoch, cancelled,
+        fetch: this.deps.fetchHistory, store, toDigit: this.deps.toDigit, nowEpoch: this.deps.nowEpoch, cancelled, gapOnly: true,
         after: floor[sym] && floor[sym].epoch - 1,
       }, { historyMax }).catch((): LabTick[] => []);
       if (aborted()) return;

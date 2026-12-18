@@ -23,7 +23,7 @@ const fake = {
 };
 vi.mock('../app/services/DerivService', () => ({ DerivService: { getInstance: () => fake } }));
 const persist = vi.fn();
-vi.mock('../app/services/botOperationPersistence', () => ({ persistBotOperation: (...a: unknown[]) => persist(...a) }));
+vi.mock('../app/services/botOperationPersistence', () => ({ persistBotOperation: (...a: unknown[]) => persist(...a), operationOwner: () => 7 }));
 
 import { useLabRealExecution, resetSharedStore } from '../app/hooks/useLabRealExecution';
 import { TRADING_LOCK_KEY } from '../app/services/tradingLock';
@@ -96,7 +96,7 @@ describe('useLabRealExecution', () => {
     expect(a.recordRealResult).not.toHaveBeenCalled();
     act(() => fake.emit('deriv.proposal_open_contract', poc(555)));
     expect(a.recordRealResult).toHaveBeenCalledWith({ win: true, profit: 0.3, stake: 1.5, account: 'CR1', contractId: 555, entryDigit: 6, exitDigit: 0 });
-    await waitFor(() => expect(persist).toHaveBeenCalledWith(poc(555).proposal_open_contract, expect.objectContaining({ activeToken: 'a' })));
+    await waitFor(() => expect(persist).toHaveBeenCalledWith(poc(555).proposal_open_contract, expect.objectContaining({ tokens: [expect.objectContaining({ is_virtual: false })] }), 7));
   });
 
   it('erro da Deriv na compra devolve a entrada com o texto da Deriv', async () => {

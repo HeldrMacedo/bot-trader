@@ -25,6 +25,12 @@ const epochToDate = (value: unknown): Date | null => {
   return seconds === null ? null : new Date(seconds * 1000);
 };
 
+// Settlement time sent by the client (ms); now when absent, invalid or in the future.
+const settledDate = (value: unknown): Date => {
+  const now = Date.now();
+  return new Date(typeof value === 'number' && value > 0 && value <= now ? value : now);
+};
+
 export interface OperationPayload {
   operationId: string;
   account: string;
@@ -45,6 +51,7 @@ export interface OperationPayload {
   expiryTime?: unknown;
   shortcode?: unknown;
   audit?: unknown;
+  settledAt?: unknown;
 }
 
 export function toOperationData(userId: number, payload: OperationPayload) {
@@ -52,7 +59,7 @@ export function toOperationData(userId: number, payload: OperationPayload) {
   return {
     operationId: payload.operationId,
     account: payload.account,
-    operationDate: new Date(),
+    operationDate: settledDate(payload.settledAt),
     deposit: parseFloat(String(payload.deposit)),
     result: profit,
     // Settled on is_valid_to_sell, when Deriv still reports status "open": the profit sign decides.

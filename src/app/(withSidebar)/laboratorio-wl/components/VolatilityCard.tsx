@@ -292,9 +292,9 @@ export default function VolatilityCard({ sym, name, view, config, paper, actions
                   {r.status ? <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold ${STATUS[r.status].tone}`}>{STATUS[r.status].label}</span> : '—'}
                 </td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences}</td>
-                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.rawAccuracy)}</td>
-                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{fmtPct(r.stats.wilson)}</td>
-                <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.stats.advantagePts > 0 ? 'text-green-400' : r.stats.advantagePts < 0 ? 'text-red-400' : ''}`}>{fmtPts(r.stats.advantagePts)}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences ? fmtPct(r.stats.rawAccuracy) : '—'}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.occurrences ? fmtPct(r.stats.wilson) : '—'}</td>
+                <td className={`px-2 py-1.5 text-right font-mono tabular-nums ${r.stats.advantagePts > 0 ? 'text-green-400' : r.stats.advantagePts < 0 ? 'text-red-400' : ''}`}>{r.stats.occurrences ? fmtPts(r.stats.advantagePts) : '—'}</td>
                 <td data-testid="cell-margin" className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa]">{r.stats.margin === null ? '—' : fmtPts(r.stats.margin * 100)}</td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums text-[#8593aa] whitespace-nowrap">{fmtCents(r.stats.expectationPer1)}</td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums">{r.stats.maxLossStreak}</td>

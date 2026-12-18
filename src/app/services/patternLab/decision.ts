@@ -66,8 +66,8 @@ export interface OperatorTickCtx {
   metaFor(sel: OperatorSelection): LabTradeMeta;
   /** REAL: pede a entrada à ponte; false = recusada (nada fica pendente). */
   fireReal?(req: RealEntryRequest): boolean;
-  /** REAL: motivo para NÃO entrar agora (conta, elegibilidade, posse, stop, ordem aberta); null = liberado. */
-  realGate?(): string | null;
+  /** REAL: motivo para NÃO entrar agora com este stake (conta, elegibilidade, posse, stop, ordem aberta); null = liberado. */
+  realGate?(stake: number): string | null;
   /**
    * Porta do loss virtual (plano 2026-12-10): false = o padrão formou mas não pode abrir ciclo.
    * Só vale no nível 0; o gale nunca é bloqueado. Ausente = sempre aberta.
@@ -104,6 +104,11 @@ interface Pending {
   payout: number;
   entryDigit: number;
   meta: LabTradeMeta;
+}
+
+/** Motivo se perder este stake passaria do stop loss do dia; null = cabe (chegar exatamente ao stop pode). */
+export function stopLossRoom(l: { stopLoss: number; pnlToday: number }, stake: number): string | null {
+  return +(l.pnlToday - stake).toFixed(2) < -Math.abs(l.stopLoss) ? `Entrada de $${stake.toFixed(2)} passaria do Stop Loss do REAL do laboratório.` : null;
 }
 
 const targetId = (s: OperatorSelection): string => `${s.sym}|${s.key}|${s.pattern}`;
@@ -268,6 +273,9 @@ export class PaperOperator {
 
   /** Último tick gasto pelo alvo, no manual ou no automático; null = nenhum. */
   spentUntil(id: string): number | null { return this.spent.get(id) ?? null; }
+
+  /** Stake do próximo nível do ciclo de gale em andamento; null fora de ciclo. */
+  nextGaleStake(): number | null { return this.galeLevel > 0 && this.cycle ? this.stakeFor(this.cycle, this.galeLevel) : null; }
 
   /** Há entrada aberta (papel aguardando o tick, ou real aguardando a Deriv). */
   hasPending(): boolean { return this.pending !== null; }
@@ -588,7 +596,7 @@ export class PaperOperator {
     this.curStake = real ? 0 : stake;
 
     if (real) {
-      const gate = ctx.realGate?.() ?? null;
+      const gate = ctx.realGate?.(stake) ?? null;
       this.gateReason = gate;
       if (gate) return false;
     } else if (this.checkStops(ctx.params)) {
